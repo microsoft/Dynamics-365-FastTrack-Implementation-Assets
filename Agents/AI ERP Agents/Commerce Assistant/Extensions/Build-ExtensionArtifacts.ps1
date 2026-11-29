@@ -21,6 +21,12 @@ if (-not $ApimEndpoint.IsAbsoluteUri -or $ApimEndpoint.Scheme -ne 'https' -or
 if ($ApimEndpoint.AbsolutePath.TrimEnd('/') -match '/(chat|attachments)$') {
     throw 'Supply the APIM base URL, not a chat or attachments operation URL.'
 }
+# Version the packages after the SDK they are built with, for example 9.59.1.52 for SDK 9.59.26259.5 and build
+# number 1.52. Otherwise the major version in repo.props applies.
+$versionProperties = @()
+if ($CommerceSdkPackagesVersion -match '^\[?(\d+)\.(\d+)\.') {
+    $versionProperties = @("/p:MajorVersion=$($Matches[1]).$($Matches[2])")
+}
 
 if (-not $MSBuildPath) {
     $command = Get-Command MSBuild.exe -ErrorAction SilentlyContinue
@@ -50,7 +56,7 @@ try {
         # Installer packaging consumes POS outputs before its normal project-reference build.
         $target = if ($project.StartsWith('ScaleUnit\')) { 'Rebuild' } else { 'Build' }
         & $MSBuildPath (Join-Path $PSScriptRoot $project) /restore "/t:$target" /nologo /v:minimal `
-            /p:Configuration=Release "/p:BuildNumber=$BuildNumber" `
+            /p:Configuration=Release "/p:BuildNumber=$BuildNumber" @versionProperties `
             "/p:CommerceSdkPackagesVersion=$CommerceSdkPackagesVersion" `
             "/p:ContosoApimEndpoint=$($ApimEndpoint.AbsoluteUri.TrimEnd('/'))"
         if ($LASTEXITCODE -ne 0) { throw "Commerce extension build failed: $project" }

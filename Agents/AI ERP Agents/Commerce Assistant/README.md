@@ -59,7 +59,7 @@ See the [usage guide](docs/using-commerce-assistant.md) for examples.
 Start with a nonproduction Commerce environment, Commerce MCP enabled, an activated POS
 device, and a signed-in associate. The Azure setup requires permission to create
 resources and assign roles; the POS build requires Windows development tools and
-Commerce SDK **9.61** packages matching your target release.
+Commerce SDK packages matching your target release (tested with **9.59.26259.5**).
 
 Follow the guides **in order**:
 
