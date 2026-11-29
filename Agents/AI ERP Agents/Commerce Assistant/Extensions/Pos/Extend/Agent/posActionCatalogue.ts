@@ -38,6 +38,7 @@ import { createCustomerOrderAsync, ICustomerOrderExecutionResult } from "./Custo
 import { IShipCartExecutionResult, shipCartAsync } from "./ShipCartHelper";
 import { buildCartPlanAsync, ICartPlanExecutionResult } from "./CartPlanHelper";
 import { retryCustomerOrderLookupAsync } from "./CustomerOrderLookup";
+import { createProductDetailsNavigationParameters } from "./ProductDetailsNavigation";
 
 /** Opens the POS product details page for one product. */
 export const PRODUCT_DETAILS_ACTION: string = "navigateToProductDetails";
@@ -165,7 +166,7 @@ const navigateToProductDetails: IPosActionDefinition = {
         }
 
         const parameters: ClientEntities.SimpleProductDetailsNavigationParameters =
-            new ClientEntities.SimpleProductDetailsNavigationParameters(productId);
+            createProductDetailsNavigationParameters(productId);
 
         context.navigator.navigateToPOSView(PRODUCT_DETAILS_VIEW, parameters);
 

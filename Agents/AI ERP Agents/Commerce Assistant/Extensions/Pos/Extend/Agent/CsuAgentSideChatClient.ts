@@ -888,7 +888,13 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
 
         const outputText: string = result.output_text || parts.join("\n");
         if (StringExtensions.isNullOrWhitespace(outputText)) {
-            return { reply: { displayMessage: "The assistant did not return a response.", posActions: [] } };
+            const posActions: IAgentPosAction[] = supportedActions?.indexOf(PRODUCT_RECOMMENDATIONS_ACTION) >= 0
+                ? CsuAgentSideChatClient.readPreparedSearchActions(output, true) : [];
+            return { reply: {
+                displayMessage: posActions.length > 0 ? "Here are the matching products." : "The assistant did not return a response.",
+                posActions: posActions,
+                toolActivities: toolActivities
+            } };
         }
 
         // Responses API output_text concatenates every assistant message. Tool-driven responses
@@ -934,18 +940,22 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
     /**
      * Reads display-only candidates from the latest search call, never from an older failed refinement.
      */
-    private static readPreparedSearchActions(output: any[]): IAgentPosAction[] {
+    private static readPreparedSearchActions(output: any[], standardSearchOnly: boolean = false): IAgentPosAction[] {
         let search: any;
         for (let index: number = output.length - 1; index >= 0; index--) {
             const item: any = output[index];
             if (item?.type === "mcp_call"
                 && (item.name === "extension_search_products_with_variants"
-                    || item.name === "search_products_with_variants")) {
+                    || item.name === "search_products_with_variants"
+                    || item.name === "search_products")) {
                 search = item;
                 break;
             }
         }
         if (!search || search.status !== "completed" || search.error || typeof search.output !== "string") {
+            return [];
+        }
+        if (standardSearchOnly && search.name !== "search_products") {
             return [];
         }
 
@@ -956,8 +966,25 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
             return [];
         }
 
-        if (!result || result.error || result.isError
-            || !Array.isArray(result.products) || result.products.length > 20
+        if (!result || result.error || result.isError || !Array.isArray(result.products)) {
+            return [];
+        }
+
+        if (search.name === "search_products") {
+            if (result.products.length === 0 || result.products.length > 100) {
+                return [];
+            }
+            const productIds: number[] = result.products.map((product: any): unknown => product?.productId);
+            if (!productIds.every((id: number): boolean =>
+                typeof id === "number" && id > 0 && id <= 9007199254740991 && Math.floor(id) === id)) {
+                return [];
+            }
+            return [{ action: PRODUCT_RECOMMENDATIONS_ACTION, details: {
+                productIds: productIds.filter((id: number, index: number): boolean => productIds.indexOf(id) === index)
+            } }];
+        }
+
+        if (result.products.length > 20
             || !Array.isArray(result.posActions) || result.posActions.length !== 1) {
             return [];
         }

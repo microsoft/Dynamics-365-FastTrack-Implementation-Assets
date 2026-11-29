@@ -29,7 +29,7 @@
 
 import * as Views from "PosApi/Create/Views";
 import * as SideChat from "ContosoSideChat";
-import { ClientEntities, ProxyEntities } from "PosApi/Entities";
+import { ProxyEntities } from "PosApi/Entities";
 import { ArrayExtensions, StringExtensions } from "PosApi/TypeExtensions";
 import {
     IResolvedProductCards,
@@ -40,6 +40,7 @@ import { getShownInventory } from "../../../Extend/Agent/ProductInventory";
 import { filterProductsAsync, getProductFacetsAsync } from "../../../Extend/Agent/ProductFacetResolver";
 import { IProductFacets, matchCardsToFacets } from "../../../Extend/Agent/ProductFilters";
 import { getCurrentStoreAsync } from "../../../Extend/Agent/CurrentStoreHelper";
+import { createProductDetailsNavigationParameters } from "../../../Extend/Agent/ProductDetailsNavigation";
 
 /** The view's title when the agent gave no headline. */
 const DEFAULT_TITLE: string = "Recommended products";
@@ -257,7 +258,7 @@ export default class AgentProductResultsView extends Views.CustomViewControllerB
                 // hands off to the real product page rather than reimplementing it.
                 this.context.navigator.navigateToPOSView(
                     "SimpleProductDetailsView",
-                    new ClientEntities.SimpleProductDetailsNavigationParameters(recordId));
+                    createProductDetailsNavigationParameters(recordId));
             },
             onAddToCart: (recordId: number): Promise<void> => {
                 return this._addToCartAsync(recordId);

@@ -3139,9 +3139,6 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
                         {messages.map((message) => {
                             const messageReceipts: ReadonlyArray<IActionReceipt> =
                                 receiptsByMessageId[message.id] ?? [];
-                            const firstCardReceiptIndex: number = messageReceipts.findIndex(hasRecommendationCards);
-                            const hideAssistantText: boolean =
-                                message.role === "assistant" && firstCardReceiptIndex >= 0;
 
                             return (
                                 <React.Fragment key={message.id}>
@@ -3152,27 +3149,25 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
                                         </div>
                                     )}
 
-                                    {!hideAssistantText && (
-                                        <div
-                                            className={message.role === "user"
-                                                ? styles.bubbleUser
-                                                : styles.bubbleAssistant}
-                                            data-message-start={message.origin === "cartSuggestion"
-                                                ? undefined
-                                                : message.id}>
-                                            {message.attachments && message.attachments.length > 0 && (
-                                                <MessageAttachments
-                                                    attachments={message.attachments}
-                                                    hasText={message.text.length > 0}
-                                                />
-                                            )}
-                                            {message.role === "assistant"
-                                                ? <KnowledgeReplyText text={message.text} />
-                                                : message.text}
-                                        </div>
-                                    )}
+                                    <div
+                                        className={message.role === "user"
+                                            ? styles.bubbleUser
+                                            : styles.bubbleAssistant}
+                                        data-message-start={message.origin === "cartSuggestion"
+                                            ? undefined
+                                            : message.id}>
+                                        {message.attachments && message.attachments.length > 0 && (
+                                            <MessageAttachments
+                                                attachments={message.attachments}
+                                                hasText={message.text.length > 0}
+                                            />
+                                        )}
+                                        {message.role === "assistant"
+                                            ? <KnowledgeReplyText text={message.text} />
+                                            : message.text}
+                                    </div>
 
-                                    {message.role === "assistant" && !hideAssistantText && (
+                                    {message.role === "assistant" && (
                                         <KnowledgeReplyFooter
                                             text={message.text}
                                             toolActivities={message.toolActivities}
@@ -3204,11 +3199,6 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
                                             {receipt.outcome === "ran" && receipt.productPreview && (
                                                 <ProductPreview
                                                     preview={receipt.productPreview}
-                                                    messageStartId={hideAssistantText
-                                                        && message.origin !== "cartSuggestion"
-                                                        && index === firstCardReceiptIndex
-                                                        ? message.id
-                                                        : undefined}
                                                     onProductActivated={props.onPreviewProductActivated}
                                                     onAddToSale={props.onPreviewAddToSale}
                                                     onViewAll={props.onPreviewViewAll}
