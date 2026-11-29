@@ -70,7 +70,7 @@ then [rebuild and redeploy](../Extensions/README.md#build) the extension.
 1. Find a product, select its variant, add it to the sale, and verify its quantity and price.
 2. Try a comparison, a cart suggestion, and a counter-order item list.
 3. Test shipping and customer-order tasks with valid test customers and addresses.
-4. If using documents or attachments, verify a policy answer and a file or photo request.
+4. If using documents or photos, verify a policy answer and a photo request.
 5. Start a new chat, sign out, and lock the terminal. Confirm another associate does not inherit the conversation.
 
 Voice input requires browser support and microphone permission.
@@ -83,6 +83,6 @@ Voice input requires browser support and microphone permission.
 | Chat fails to connect | Confirm the build used the `apimGatewayUrl` from your deployment. Check authentication and that the gateway allows the POS origin; Windows Store Commerce also uses `https://local.storecommerce.dynamics.com`. |
 | Product search returns no usable results | Confirm the products are available in the active channel and Commerce MCP is enabled and reachable. |
 | A policy answer is missing | Confirm the document is available to the assistant using the [document guide](../AzureResources/docs/add-knowledge-documents.md). |
-| A photo or file request fails | Check the file format and size, model support, and the deployed attachment endpoint. |
+| A photo request fails | Check that the photo is PNG, JPEG, WebP, or GIF, then check its size, model support, and the deployed attachment endpoint. |
 
 [Back to Commerce Assistant](../README.md)

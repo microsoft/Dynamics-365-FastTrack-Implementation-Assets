@@ -55,8 +55,8 @@ import { StoreOperations } from "../../DataService/DataServiceRequests.g";
 /** Most files one message can carry. The panel holds its box to the same number. */
 const MAX_ATTACHMENTS: number = 3;
 
-/** The files the assistant can read: photos and PDFs. */
-const ATTACHMENT_TYPES: string[] = ["image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf"];
+/** The files an operator can attach: photos only. */
+const ATTACHMENT_TYPES: string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
 /**
  * Most base64 characters of files one message can carry, about 1.3 MB once decoded. The panel uses
@@ -117,7 +117,7 @@ interface IContentFilterHit {
  * Sends side panel prompts to the AI Foundry agent through the APIM gateway.
  */
 export default class CsuAgentSideChatClient implements ISideChatClient {
-    /** Photos and PDFs the operator attaches go to the agent with their message. */
+    /** Photos the operator attaches go to the agent with their message. */
     public readonly acceptsAttachments: boolean = true;
 
     private readonly _context: IExtensionContext;
@@ -172,7 +172,7 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
      * @param {string} prompt The latest operator prompt. Empty when they sent only files.
      * @param {ReadonlyArray<SideChatMessage>} history The conversation so far, including this prompt.
      * @param {string | null} viewContext The POS view that was open when the prompt was sent.
-     * @param {ReadonlyArray<ISideChatAttachment>} [attachments] The photos and PDFs sent with the prompt.
+     * @param {ReadonlyArray<ISideChatAttachment>} [attachments] The photos sent with the prompt.
      * @returns {Promise<ISideChatReply>} The reply and any actions POS should run.
      */
     public async sendAsync(
@@ -341,7 +341,7 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
      * change something, such as the cart, is reported, not returned.
      * @param {IExtensionContext} context The POS extension context.
      * @param {IAgentRequestEnvelope} requestEnvelope What to send. Its attachments are filled in from the files.
-     * @param {ReadonlyArray<ISideChatAttachment>} [attachments] The photos and PDFs to send with it.
+     * @param {ReadonlyArray<ISideChatAttachment>} [attachments] The photos to send with it.
      * @param {string} [correlationId] The correlation identifier for logging. A new one is used when absent.
      * @returns {Promise<ISideChatReply>} The reply and the actions the agent asked for, which the caller
      * checks and runs itself.
@@ -740,7 +740,7 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
         const files: ISideChatAttachment[] = attachments.map((attachment: ISideChatAttachment): ISideChatAttachment => {
             const name: string = CsuAgentSideChatClient.cleanAttachmentName(attachment?.name);
             if (ATTACHMENT_TYPES.indexOf(attachment?.type) < 0) {
-                throw new Error(`"${name}" can't be sent. Attach a photo (PNG, JPEG, WebP or GIF) or a PDF.`);
+                throw new Error(`"${name}" can't be sent. Only photos can be attached (PNG, JPEG, WebP or GIF).`);
             }
 
             if (typeof attachment.data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(attachment.data)) {

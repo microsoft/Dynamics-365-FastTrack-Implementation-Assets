@@ -18,8 +18,8 @@ export interface ISideChatAttachment {
     /** The file's name, as the operator's device named it. */
     name: string;
     /**
-     * The media type of `data`: "image/jpeg", "image/png", "image/webp", "image/gif" or
-     * "application/pdf". The panel sends every photo as JPEG, shrunk on the device.
+     * The media type of `data`: "image/jpeg", "image/png", "image/webp" or "image/gif".
+     * The panel sends every photo as JPEG, shrunk on the device.
      */
     type: string;
     /** The content, base64 encoded, without a `data:` prefix. */
@@ -32,7 +32,7 @@ export interface ISideChatAttachment {
 export interface ISideChatAttachmentPreview {
     name: string;
     type: string;
-    /** A small copy of a photo, as a data URL. Absent for a PDF. */
+    /** A small copy of the photo, as a data URL. Absent when one couldn't be made. */
     thumbnailUrl?: string;
 }
 

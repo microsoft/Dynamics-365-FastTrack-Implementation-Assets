@@ -21,8 +21,8 @@ declare module "ContosoSideChat" {
         /** The file's name, as the operator's device named it. */
         name: string;
         /**
-         * The media type of `data`: "image/jpeg", "image/png", "image/webp", "image/gif" or
-         * "application/pdf". The panel sends every photo as JPEG, shrunk on the device.
+         * The media type of `data`: "image/jpeg", "image/png", "image/webp" or "image/gif".
+         * The panel sends every photo as JPEG, shrunk on the device.
          */
         type: string;
         /** The content, base64 encoded, without a `data:` prefix. */
@@ -35,7 +35,7 @@ declare module "ContosoSideChat" {
     export interface ISideChatAttachmentPreview {
         name: string;
         type: string;
-        /** A small copy of a photo, as a data URL. Absent for a PDF. */
+        /** A small copy of the photo, as a data URL. Absent when one couldn't be made. */
         thumbnailUrl?: string;
     }
 
@@ -453,7 +453,7 @@ declare module "ContosoSideChat" {
     export interface IAgentAttachmentInfo {
         /** The file's name, as the associate's device named it. */
         name: string;
-        /** Its media type, such as "image/jpeg" or "application/pdf". */
+        /** Its media type, such as "image/jpeg". */
         type: string;
     }
 

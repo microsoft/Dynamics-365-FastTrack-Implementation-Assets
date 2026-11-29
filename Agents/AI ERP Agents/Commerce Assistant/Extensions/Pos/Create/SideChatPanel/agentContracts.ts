@@ -375,7 +375,7 @@ export interface IAgentRequestEnvelope {
 export interface IAgentAttachmentInfo {
     /** The file's name, as the associate's device named it. */
     name: string;
-    /** Its media type, such as "image/jpeg" or "application/pdf". */
+    /** Its media type, such as "image/jpeg". */
     type: string;
 }
 
