@@ -43,7 +43,7 @@ through conversation in **Cloud POS** or **Windows Store Commerce**.
 | Prepare a customer order | Ask for help with customer-order and shipping tasks. |
 | Enter a counter order | Paste item IDs and quantities, or add an item list from a photo. |
 | Ask about store information | Ask questions using the product guides and policies you provide. |
-| Use voice and attachments | Speak a request or attach a file when supported by the browser and configured model. |
+| Use voice and attachments | Speak a request or attach a photo when supported by the browser and configured model. |
 
 Available actions depend on your Commerce configuration, channel data, and model capabilities.
 See the [usage guide](docs/using-commerce-assistant.md) for examples.
@@ -59,7 +59,7 @@ See the [usage guide](docs/using-commerce-assistant.md) for examples.
 Start with a nonproduction Commerce environment, Commerce MCP enabled, an activated POS
 device, and a signed-in associate. The Azure setup requires permission to create
 resources and assign roles; the POS build requires Windows development tools and
-Commerce SDK **9.61** packages matching your target release.
+Commerce SDK packages matching your target release (tested with **9.59.26259.5**).
 
 Follow the guides **in order**:
 
@@ -99,7 +99,7 @@ Customer-order lookup starts in demonstration mode. See the
 
 ![Commerce Assistant deployment components and request flow](docs/images/deployment-components.svg)
 
-1. **Ask in POS.** The associate opens the chat panel and sends a request, optionally with a photo or PDF.
+1. **Ask in POS.** The associate opens the chat panel and sends a request, optionally with a photo.
 2. **Route through the gateway.** Azure API Management validates the caller, loads the assistant instructions from Blob Storage, and sends the request to Microsoft Foundry.
 3. **Use Commerce and store knowledge.** The model can call Commerce MCP tools for products, customers, carts, and orders, or retrieve guidance from the Foundry IQ knowledge base in Azure AI Search.
 4. **Continue the sale.** POS displays the answer, product cards, and available actions. POS operations use the current Commerce environment.

@@ -9,7 +9,7 @@
 
 import * as Views from "PosApi/Create/Views";
 import * as SideChat from "ContosoSideChat";
-import { ClientEntities } from "PosApi/Entities";
+import { createProductDetailsNavigationParameters } from "../../../Extend/Agent/ProductDetailsNavigation";
 
 export interface IAgentProductCompareViewOptions {
     products?: SideChat.IAgentProductCard[];
@@ -41,7 +41,7 @@ export default class AgentProductCompareView extends Views.CustomViewControllerB
             onProductActivated: (recordId: number): void => {
                 this.context.navigator.navigateToPOSView(
                     "SimpleProductDetailsView",
-                    new ClientEntities.SimpleProductDetailsNavigationParameters(recordId));
+                    createProductDetailsNavigationParameters(recordId));
             }
         });
     }

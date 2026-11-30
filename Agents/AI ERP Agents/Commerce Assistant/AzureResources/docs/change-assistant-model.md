@@ -2,7 +2,7 @@
 
 Use this procedure to switch the model used by POS.
 
-The replacement must be deployed in the same Foundry resource and support the Responses API, tool calling, image input, and PDF file input. Confirm regional availability, quota, context size, and output-token limits before making the change.
+The replacement must be deployed in the same Foundry resource and support the Responses API, tool calling, and image input. Confirm regional availability, quota, context size, and output-token limits before making the change.
 
 This starter kit is configured for OpenAI-format models. Customers can update the APIM policy to support partner/community models or models that use a different endpoint format.
 
@@ -44,7 +44,7 @@ Test each behavior before removing the old deployment:
 - A normal assistant question
 - A Commerce action that calls a Commerce MCP tool
 - A question answered from Foundry IQ
-- An image attachment and a PDF attachment
+- An image attachment
 - A follow-up question in the same conversation
 
 Check APIM and Foundry metrics for authentication errors, unsupported features, `429` throttling, and token-limit errors.

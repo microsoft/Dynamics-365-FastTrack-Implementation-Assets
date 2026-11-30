@@ -8,14 +8,14 @@
  */
 
 /**
- * Attachments for the side chat's message box. The associate adds photos or PDFs with the paperclip,
+ * Attachments for the side chat's message box. The associate adds photos with the paperclip,
  * by pasting them, or by dropping them on the panel. Each shows as a chip above the box, where it can
  * be removed, and goes with the next message, which can also be files alone.
  *
  * Photos are prepared on the device before they are sent. Each is redrawn as a JPEG on a white
  * background, at most 1600 pixels on its longest side and about 400 KB. That keeps uploads quick on
- * a POS device, and leaves the photo's metadata, such as where it was taken, behind. A PDF is sent
- * as it is, so it has to be small.
+ * a POS device, and leaves the photo's metadata, such as where it was taken, behind. Only photos can
+ * be attached.
  *
  * Files are read into data URLs rather than object URLs, because Cloud POS's content security policy
  * allows data: images but not blob: ones.
@@ -23,7 +23,7 @@
 
 import * as React from "react";
 import { Button, Spinner, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
-import { AddRegular, AttachRegular, DismissRegular, DocumentPdfRegular, ErrorCircleRegular } from "@fluentui/react-icons";
+import { AddRegular, AttachRegular, DismissRegular, ErrorCircleRegular, ImageRegular } from "@fluentui/react-icons";
 import { ISideChatAttachment, ISideChatAttachmentPreview } from "./sideChatClient";
 
 /** The most files one message can carry. */
@@ -34,9 +34,6 @@ const MB: number = 1024 * KB;
 
 /** The largest photo the panel opens. A bigger one takes too long to shrink on a POS device. */
 const MAX_PHOTO_INPUT_BYTES: number = 20 * MB;
-
-/** A PDF is sent as it is, so it has to be small. */
-const MAX_PDF_BYTES: number = MB;
 
 /** What a photo is shrunk to, at most, when it can be. */
 const MAX_PHOTO_BYTES: number = 400 * KB;
@@ -65,14 +62,13 @@ const PHOTO_TYPES: ReadonlyArray<string> = ["image/png", "image/jpeg", "image/jp
 /** The extensions of those types, for devices that don't report a file's type. */
 const PHOTO_EXTENSIONS: ReadonlyArray<string> = ["png", "jpg", "jpeg", "webp", "gif"];
 
-/** What the file picker offers. */
-const PICKER_ACCEPT: string =
-    "image/png,image/jpeg,image/webp,image/gif,application/pdf,.png,.jpg,.jpeg,.webp,.gif,.pdf";
+/** What the file picker offers. Only photos can be sent. */
+const PICKER_ACCEPT: string = "image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif";
 
-const SUPPORTED_FILES_HINT: string = "Attach a photo (PNG, JPEG, WebP or GIF) or a PDF.";
+const SUPPORTED_FILES_HINT: string = "Only photos can be attached (PNG, JPEG, WebP or GIF).";
 const FULL_MESSAGE: string = `A message can carry up to ${MAX_ATTACHMENTS} files. Send these first, or remove one.`;
 
-type AttachmentKind = "photo" | "pdf";
+type AttachmentKind = "photo";
 
 /** One file in the message box. */
 export interface IComposerAttachment {
@@ -124,16 +120,12 @@ interface IPreparedFile {
 }
 
 /**
- * Works out whether a file is a photo, a PDF or neither.
+ * Works out whether a file is a photo the panel can send.
  * @param file The file.
  * @returns Its kind, or undefined when it can't be sent.
  */
 function getKind(file: File): AttachmentKind | undefined {
     const type: string = (file.type || "").toLowerCase();
-    if (type === "application/pdf") {
-        return "pdf";
-    }
-
     if (PHOTO_TYPES.indexOf(type) >= 0) {
         return "photo";
     }
@@ -144,22 +136,17 @@ function getKind(file: File): AttachmentKind | undefined {
 
     const match: RegExpExecArray | null = /\.([a-z0-9]+)$/i.exec(file.name || "");
     const extension: string = match ? match[1].toLowerCase() : "";
-    if (extension === "pdf") {
-        return "pdf";
-    }
-
     return PHOTO_EXTENSIONS.indexOf(extension) >= 0 ? "photo" : undefined;
 }
 
 /**
  * Tidies a file's name for the chip and the agent, keeping its extension when it is shortened.
  * @param name The name the device gave the file.
- * @param kind What the file is, for a name to use when it has none, as a pasted picture may not.
- * @returns The name.
+ * @returns The name, or "Pasted image" when it has none, as a pasted picture may not.
  */
-function cleanName(name: string, kind: AttachmentKind | undefined): string {
+function cleanName(name: string): string {
     const cleaned: string = (name || "").replace(/[\u0000-\u001f\u007f]+/g, "").replace(/\s+/g, " ").trim();
-    const value: string = cleaned.length > 0 ? cleaned : kind === "pdf" ? "Document.pdf" : "Pasted image";
+    const value: string = cleaned.length > 0 ? cleaned : "Pasted image";
     if (value.length <= MAX_NAME_LENGTH) {
         return value;
     }
@@ -214,20 +201,6 @@ function base64Of(dataUrl: string): string {
 function decodedSize(base64: string): number {
     const padding: number = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
     return Math.floor(base64.length * 3 / 4) - padding;
-}
-
-/**
- * Checks for the "%PDF-" header, which a PDF has within its first kilobyte.
- * @param base64 The file's content.
- * @returns True when the file looks like a PDF.
- */
-function looksLikePdf(base64: string): boolean {
-    try {
-        // 1,368 characters are 1,026 bytes, and a whole number of base64 groups.
-        return atob(base64.slice(0, 1368)).indexOf("%PDF-") >= 0;
-    } catch {
-        return false;
-    }
 }
 
 /**
@@ -289,27 +262,17 @@ function drawJpeg(image: HTMLImageElement, maxEdge: number, quality: number): st
 }
 
 /**
- * Gets a file ready to send.
+ * Gets a photo ready to send.
  * @param file The file.
- * @param kind What it is.
  * @param name Its tidied name.
  * @returns The file as it will be sent, and a small copy of a photo.
  */
-async function prepareAsync(file: File, kind: AttachmentKind, name: string): Promise<IPreparedFile> {
+async function prepareAsync(file: File, name: string): Promise<IPreparedFile> {
     let dataUrl: string;
     try {
         dataUrl = await readAsDataUrl(file);
     } catch {
         throw new AttachmentError(`"${name}" couldn't be read. Try attaching it again.`);
-    }
-
-    if (kind === "pdf") {
-        const pdf: string = base64Of(dataUrl);
-        if (!looksLikePdf(pdf)) {
-            throw new AttachmentError(`"${name}" couldn't be opened as a PDF. ${SUPPORTED_FILES_HINT}`);
-        }
-
-        return { attachment: { name, type: "application/pdf", data: pdf, size: decodedSize(pdf) } };
     }
 
     let image: HTMLImageElement;
@@ -419,7 +382,7 @@ export function useComposerAttachments(): IComposerAttachments {
 
                 let prepared: IPreparedFile;
                 try {
-                    prepared = await prepareAsync(file, item.kind, item.name);
+                    prepared = await prepareAsync(file, item.name);
                 } catch (reason) {
                     if (isStillAttached()) {
                         drop(reason instanceof AttachmentError
@@ -459,7 +422,7 @@ export function useComposerAttachments(): IComposerAttachments {
         const accepted: Array<{ file: File; item: IComposerAttachment }> = [];
         for (const file of files) {
             const kind: AttachmentKind | undefined = getKind(file);
-            const name: string = cleanName(file.name, kind);
+            const name: string = cleanName(file.name);
             if (!kind) {
                 message = `"${name}" can't be attached. ${SUPPORTED_FILES_HINT}`;
                 continue;
@@ -475,12 +438,7 @@ export function useComposerAttachments(): IComposerAttachments {
                 continue;
             }
 
-            if (kind === "pdf" && file.size > MAX_PDF_BYTES) {
-                message = `"${name}" is too large to send. Attach a PDF under 1 MB, or a photo of the page.`;
-                continue;
-            }
-
-            if (kind === "photo" && file.size > MAX_PHOTO_INPUT_BYTES) {
+            if (file.size > MAX_PHOTO_INPUT_BYTES) {
                 message = `"${name}" is too large to open. Attach a photo under 20 MB.`;
                 continue;
             }
@@ -590,11 +548,6 @@ const useStyles = makeStyles({
         ...shorthands.borderRadius("6px"),
         backgroundColor: tokens.colorNeutralBackground4,
         color: tokens.colorNeutralForeground3
-    },
-
-    pdfTile: {
-        backgroundColor: tokens.colorPaletteRedBackground1,
-        color: tokens.colorPaletteRedForeground1
     },
 
     chipImage: {
@@ -774,7 +727,7 @@ export const AttachButton = React.forwardRef<IAttachButtonHandle, IAttachButtonP
                 shape="circular"
                 icon={<AddRegular />}
                 aria-label="Attach files"
-                title={props.isFull ? `A message can carry up to ${MAX_ATTACHMENTS} files` : "Attach a photo or PDF"}
+                title={props.isFull ? `A message can carry up to ${MAX_ATTACHMENTS} files` : "Attach a photo"}
                 onClick={openPicker}
             />
             <input
@@ -807,7 +760,7 @@ export interface IAttachmentChipsProps {
 }
 
 /**
- * The files attached to the next message, each with a small copy or a PDF icon, its name and size,
+ * The photos attached to the next message, each with a small copy, its name and size,
  * and a button to remove it. Renders nothing when there are none.
  * @param props The files and what removing one does.
  * @returns The rendered chips.
@@ -822,18 +775,18 @@ export const AttachmentChips: React.FC<IAttachmentChipsProps> = (props) => {
         <div className={styles.chips} role="list" aria-label="Attached files">
             {props.items.map((item: IComposerAttachment) => {
                 const detail: string = item.prepared
-                    ? `${item.kind === "pdf" ? "PDF" : "Photo"} \u00b7 ${formatFileSize(item.prepared.size)}`
+                    ? `Photo \u00b7 ${formatFileSize(item.prepared.size)}`
                     : "Preparing\u2026";
 
                 return (
                     <div key={item.id} className={styles.chip} role="listitem">
-                        <div className={mergeClasses(styles.chipTile, item.kind === "pdf" && styles.pdfTile)} aria-hidden="true">
+                        <div className={styles.chipTile} aria-hidden="true">
                             {!item.prepared ? (
                                 <Spinner size="extra-tiny" />
                             ) : item.thumbnailUrl ? (
                                 <img className={styles.chipImage} src={item.thumbnailUrl} alt="" />
                             ) : (
-                                <DocumentPdfRegular fontSize={20} />
+                                <ImageRegular fontSize={20} />
                             )}
                         </div>
                         <div className={styles.chipText}>
@@ -896,7 +849,7 @@ export const AttachmentDropOverlay: React.FC = () => {
     return (
         <div className={styles.dropOverlay} aria-hidden="true">
             <AttachRegular fontSize={32} />
-            <span>Drop photos or PDFs to attach</span>
+            <span>Drop photos to attach</span>
         </div>
     );
 };
@@ -909,7 +862,7 @@ export interface IMessageAttachmentsProps {
 }
 
 /**
- * The files an associate sent, at the top of their message: photos as small squares, PDFs by name.
+ * The photos an associate sent, at the top of their message, as small squares, or by name when there is no small copy.
  * @param props The files.
  * @returns The rendered files.
  */
@@ -931,7 +884,7 @@ export const MessageAttachments: React.FC<IMessageAttachmentsProps> = (props) =>
                         <img className={styles.messagePhoto} src={attachment.thumbnailUrl} alt={attachment.name} />
                     ) : (
                         <>
-                            <DocumentPdfRegular className={styles.messageFileIcon} aria-hidden="true" />
+                            <ImageRegular className={styles.messageFileIcon} aria-hidden="true" />
                             <span className={styles.messageFileName}>{attachment.name}</span>
                         </>
                     )}

@@ -55,8 +55,8 @@ import { StoreOperations } from "../../DataService/DataServiceRequests.g";
 /** Most files one message can carry. The panel holds its box to the same number. */
 const MAX_ATTACHMENTS: number = 3;
 
-/** The files the assistant can read: photos and PDFs. */
-const ATTACHMENT_TYPES: string[] = ["image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf"];
+/** The files an operator can attach: photos only. */
+const ATTACHMENT_TYPES: string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
 /**
  * Most base64 characters of files one message can carry, about 1.3 MB once decoded. The panel uses
@@ -117,7 +117,7 @@ interface IContentFilterHit {
  * Sends side panel prompts to the AI Foundry agent through the APIM gateway.
  */
 export default class CsuAgentSideChatClient implements ISideChatClient {
-    /** Photos and PDFs the operator attaches go to the agent with their message. */
+    /** Photos the operator attaches go to the agent with their message. */
     public readonly acceptsAttachments: boolean = true;
 
     private readonly _context: IExtensionContext;
@@ -172,7 +172,7 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
      * @param {string} prompt The latest operator prompt. Empty when they sent only files.
      * @param {ReadonlyArray<SideChatMessage>} history The conversation so far, including this prompt.
      * @param {string | null} viewContext The POS view that was open when the prompt was sent.
-     * @param {ReadonlyArray<ISideChatAttachment>} [attachments] The photos and PDFs sent with the prompt.
+     * @param {ReadonlyArray<ISideChatAttachment>} [attachments] The photos sent with the prompt.
      * @returns {Promise<ISideChatReply>} The reply and any actions POS should run.
      */
     public async sendAsync(
@@ -341,7 +341,7 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
      * change something, such as the cart, is reported, not returned.
      * @param {IExtensionContext} context The POS extension context.
      * @param {IAgentRequestEnvelope} requestEnvelope What to send. Its attachments are filled in from the files.
-     * @param {ReadonlyArray<ISideChatAttachment>} [attachments] The photos and PDFs to send with it.
+     * @param {ReadonlyArray<ISideChatAttachment>} [attachments] The photos to send with it.
      * @param {string} [correlationId] The correlation identifier for logging. A new one is used when absent.
      * @returns {Promise<ISideChatReply>} The reply and the actions the agent asked for, which the caller
      * checks and runs itself.
@@ -740,7 +740,7 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
         const files: ISideChatAttachment[] = attachments.map((attachment: ISideChatAttachment): ISideChatAttachment => {
             const name: string = CsuAgentSideChatClient.cleanAttachmentName(attachment?.name);
             if (ATTACHMENT_TYPES.indexOf(attachment?.type) < 0) {
-                throw new Error(`"${name}" can't be sent. Attach a photo (PNG, JPEG, WebP or GIF) or a PDF.`);
+                throw new Error(`"${name}" can't be sent. Only photos can be attached (PNG, JPEG, WebP or GIF).`);
             }
 
             if (typeof attachment.data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(attachment.data)) {
@@ -888,7 +888,13 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
 
         const outputText: string = result.output_text || parts.join("\n");
         if (StringExtensions.isNullOrWhitespace(outputText)) {
-            return { reply: { displayMessage: "The assistant did not return a response.", posActions: [] } };
+            const posActions: IAgentPosAction[] = supportedActions?.indexOf(PRODUCT_RECOMMENDATIONS_ACTION) >= 0
+                ? CsuAgentSideChatClient.readPreparedSearchActions(output, true) : [];
+            return { reply: {
+                displayMessage: posActions.length > 0 ? "Here are the matching products." : "The assistant did not return a response.",
+                posActions: posActions,
+                toolActivities: toolActivities
+            } };
         }
 
         // Responses API output_text concatenates every assistant message. Tool-driven responses
@@ -934,18 +940,22 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
     /**
      * Reads display-only candidates from the latest search call, never from an older failed refinement.
      */
-    private static readPreparedSearchActions(output: any[]): IAgentPosAction[] {
+    private static readPreparedSearchActions(output: any[], standardSearchOnly: boolean = false): IAgentPosAction[] {
         let search: any;
         for (let index: number = output.length - 1; index >= 0; index--) {
             const item: any = output[index];
             if (item?.type === "mcp_call"
                 && (item.name === "extension_search_products_with_variants"
-                    || item.name === "search_products_with_variants")) {
+                    || item.name === "search_products_with_variants"
+                    || item.name === "search_products")) {
                 search = item;
                 break;
             }
         }
         if (!search || search.status !== "completed" || search.error || typeof search.output !== "string") {
+            return [];
+        }
+        if (standardSearchOnly && search.name !== "search_products") {
             return [];
         }
 
@@ -956,8 +966,25 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
             return [];
         }
 
-        if (!result || result.error || result.isError
-            || !Array.isArray(result.products) || result.products.length > 20
+        if (!result || result.error || result.isError || !Array.isArray(result.products)) {
+            return [];
+        }
+
+        if (search.name === "search_products") {
+            if (result.products.length === 0 || result.products.length > 100) {
+                return [];
+            }
+            const productIds: number[] = result.products.map((product: any): unknown => product?.productId);
+            if (!productIds.every((id: number): boolean =>
+                typeof id === "number" && id > 0 && id <= 9007199254740991 && Math.floor(id) === id)) {
+                return [];
+            }
+            return [{ action: PRODUCT_RECOMMENDATIONS_ACTION, details: {
+                productIds: productIds.filter((id: number, index: number): boolean => productIds.indexOf(id) === index)
+            } }];
+        }
+
+        if (result.products.length > 20
             || !Array.isArray(result.posActions) || result.posActions.length !== 1) {
             return [];
         }

@@ -6,7 +6,7 @@ Build and install the Commerce Assistant chat experience for Cloud POS or Window
 
 - Windows and Visual Studio with MSBuild and the .NET development tools required by the [Store Commerce extension SDK](https://learn.microsoft.com/dynamics365/commerce/dev-itpro/pos-extension/pos-extension-overview), including .NET Framework 4.7.2 targeting support for the installers.
 - Node.js and npm on `PATH`.
-- Access to Commerce SDK NuGet packages matching the target Commerce release. This sample targets Commerce SDK **9.61**.
+- Access to Commerce SDK NuGet packages matching the target Commerce release. This sample is built and tested with Commerce SDK **9.59.26259.5**.
 - An activated POS device and a signed-in associate, with channel/product/customer/order data appropriate to the scenario.
 - The [Azure resources](../AzureResources/README.md) deployed for your environment, with Commerce MCP enabled and accessible to the assistant.
 
@@ -22,7 +22,7 @@ Supply the `apimGatewayUrl` returned by Azure deployment, without `/chat` or `/a
     -CommerceSdkPackagesVersion "<exact-sdk-version-for-your-release>"
 ```
 
-The script restores dependencies and builds the CSU deployment ZIP and Windows Store Commerce installer. No separate build commands are required. Supply `-MSBuildPath` if automatic discovery cannot find your installation. `-BuildNumber` defaults to `1.0`; the package version combines the sample's major version with that build number.
+The script restores dependencies and builds the CSU deployment ZIP and Windows Store Commerce installer. No separate build commands are required. Supply `-MSBuildPath` if automatic discovery cannot find your installation. `-BuildNumber` defaults to `1.0`; the package version combines the SDK's major and minor version with that build number. For example, `-CommerceSdkPackagesVersion "9.59.26259.5" -BuildNumber "1.52"` produces package version `9.59.1.52`.
 
 Package restore requires access to the configured NuGet and npm feeds. If a corporate network blocks a feed or causes TLS errors, configure an approved reachable mirror through NuGet or MSBuild's `RestoreSources` setting before running the script; do not disable certificate validation.
 

@@ -21,6 +21,7 @@
         "Create/SideChatPanel/sideChatClient.ts",
         "Create/SideChatPanel/panelState.ts",
         "Create/SideChatPanel/cartSuggestionState.ts",
+        "Create/SideChatPanel/agentContracts.ts",
         "Create/SideChatPanel/posErrorState.ts",
         "Create/SideChatPanel/tabsterCompatibility.ts"
     ]

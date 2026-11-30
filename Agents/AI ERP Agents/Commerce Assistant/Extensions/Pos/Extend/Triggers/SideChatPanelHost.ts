@@ -23,7 +23,6 @@
 
 import * as SideChat from "ContosoSideChat";
 import { IExtensionContext } from "PosApi/Framework/ExtensionContext";
-import { ClientEntities } from "PosApi/Entities";
 import { CurrencyFormatter } from "PosApi/Consume/Formatters";
 import CsuAgentSideChatClient from "../Agent/CsuAgentSideChatClient";
 import { resetCartSuggestions, runWhileAgentActionsRun, scheduleCartSuggestions } from "../Agent/CartSuggestionScheduler";
@@ -31,6 +30,7 @@ import { executePosActionsAsync } from "../Agent/PosActionExecutor";
 import { filterProductsAsync } from "../Agent/ProductFacetResolver";
 import { addProductsToSaleAsync, addProductToSaleAsync } from "../Agent/ProductSaleHelper";
 import { resetCustomerOrderLookup } from "../Agent/CustomerOrderLookup";
+import { createProductDetailsNavigationParameters } from "../Agent/ProductDetailsNavigation";
 
 /** Id of the container appended to document.body. Also the idempotency key for install/remove. */
 const HOST_ELEMENT_ID: string = "contosoSideChatHost";
@@ -141,7 +141,7 @@ export function showSideChatPanel(context: IExtensionContext): void {
         onPreviewProductActivated: (recordId: number): void => {
             context.navigator.navigateToPOSView(
                 "SimpleProductDetailsView",
-                new ClientEntities.SimpleProductDetailsNavigationParameters(recordId));
+                createProductDetailsNavigationParameters(recordId));
         },
         onPreviewAddToSale: (recordId: number): Promise<void> => {
             return addProductToSaleAsync(recordId, context);

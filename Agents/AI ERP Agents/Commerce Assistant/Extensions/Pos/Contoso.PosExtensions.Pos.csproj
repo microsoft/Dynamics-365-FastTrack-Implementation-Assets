@@ -41,7 +41,10 @@
     <TypeScriptCompile Remove="Create\SideChatPanel\sideChatClient.ts" />
     <TypeScriptCompile Remove="Create\SideChatPanel\panelState.ts" />
     <TypeScriptCompile Remove="Create\SideChatPanel\cartSuggestionState.ts" />
+    <TypeScriptCompile Remove="Create\SideChatPanel\agentContracts.ts" />
     <Content Remove="Create\SideChatPanel\node_modules\**\*" />
+    <!-- The panel's npm and TypeScript settings are build inputs, not POS content. -->
+    <Content Remove="Create\SideChatPanel\*.json" />
     <None Remove="Create\SideChatPanel\node_modules\**\*" />
   </ItemGroup>
 
