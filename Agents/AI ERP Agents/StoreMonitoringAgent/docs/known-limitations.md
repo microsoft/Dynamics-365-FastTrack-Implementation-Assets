@@ -20,6 +20,10 @@
 
 ## Copilot Studio Agent
 
+- **30-day device validation window** — A real device with no Heartbeat, Event, or Perf records in the last 30 days cannot pass device validation.
+- **Checkout counts are not sales totals** — Successful checkout API records do not establish unique completed sales, revenue, or complete offline transaction coverage.
+- **Missing data is inconclusive** — No matching records does not prove that a device is healthy or that an activity never occurred.
+- **Memory is not available in every conversation context** — The agent uses per-user Memory to remember the selected POS device and monitoring time range across conversations. Memory is unavailable in Microsoft Teams channels and group chats. When Memory is unavailable, the agent uses active-conversation context only; users may need to supply the device and time range again in a new conversation. Monitoring queries remain available, but device selection and time range cannot be assumed to persist. Memory never supplies monitoring results or proves current device health.
 - **Non-deterministic response generation** — the AI may produce inaccurate summaries or miss relevant details for complex or ambiguous questions.
 - **Large telemetry result sets may produce a no-information response** — when the selected time range returns a large volume of telemetry data, the agent may return "No information was found that could help answer this." Restrict the time range and run the query again to reduce the number of returned records.
 - **Predefined topics only** — queries outside predefined topics require custom topic authoring.
