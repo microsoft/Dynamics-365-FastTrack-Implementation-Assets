@@ -1,46 +1,54 @@
 # Period Close Agent – hands-on lab
 
-**Solution:** PeriodCloseAgentV2 1.1.1.0 · **Company:** USMF · **Period:** October 2026
+**Solution:** PeriodCloseAgentV2 1.2.1.0 · **Company:** USMF · **Period:** October 2026
 
 ## Start here
 
-Choose one way to follow the lab:
+Two wizards, two jobs. Download them and open them in Edge or Chrome. Each saves your progress in
+the browser and works offline.
 
-- **Option A – interactive wizard.** Download
-  [`PeriodCloseAgent_HOL_Wizard.html`](PeriodCloseAgent_HOL_Wizard.html) and open it in Edge or
-  Chrome. It walks you through every step with checklists, copy buttons for agent prompts,
-  enlargeable screenshots and built-in file downloads. Progress is saved in your browser, and it
-  works offline.
-- **Option B – Word guide.**
-  1. Open [`HOL_PeriodCloseAgent_External.docx`](HOL_PeriodCloseAgent_External.docx). If the page
-     numbers in the Contents show 1, right-click the Contents and select **Update Field** >
-     **Update entire table** (or press F9 in Word).
-  2. Follow Part 1 (install and configure), Part 2 (run close scenarios) and Part 3 (add business
-     skills).
-  3. Appendix B covers troubleshooting and how to reset the lab for the next learner.
+1. **Install the agent –
+   [`../Install/PeriodCloseAgent_Install_Wizard.html`](../Install/PeriodCloseAgent_Install_Wizard.html).**
+   The Install Wizard sits in its own [`Install/`](../Install) folder because it is the core
+   installation and is also used without the lab. Eight short
+   steps: check the prerequisites, import the solution, turn on the flows, connect your SharePoint
+   site, choose which tasks the agent runs and run a first test. Allow 45–60 minutes. The solution
+   file is built in. Do this once per environment; a lab administrator can do it for all attendees.
+2. **Run the hands-on lab –
+   [`PeriodCloseAgent_HOL_Wizard.html`](PeriodCloseAgent_HOL_Wizard.html).** Assumes the agent is
+   installed. It checks the installation, prepares the October 2026 sample data for USMF (Lab
+   Setup 1–4), runs four close scenarios (Part 1) and, optionally, adds your own business skill
+   (Part 2). Appendix B covers troubleshooting and resetting the lab for the next learner.
 
-## What is in this package
+> [!NOTE]
+> Each wizard has a Word guide with the same steps, for printing and offline reading:
+> [`../Install/PeriodCloseAgent_Install_Guide.docx`](../Install/PeriodCloseAgent_Install_Guide.docx)
+> for the installation and [`HOL_PeriodCloseAgent_External.docx`](HOL_PeriodCloseAgent_External.docx)
+> for the lab. The wizards are the master; the Word guides are generated from them.
+
+## What you need
 
 | Item | Purpose |
 | --- | --- |
-| [`HOL_PeriodCloseAgent_External.docx`](HOL_PeriodCloseAgent_External.docx) | The lab guide. |
-| [`PeriodCloseAgent_HOL_Wizard.html`](PeriodCloseAgent_HOL_Wizard.html) | Interactive step-by-step version of the guide (works offline). |
-| [`../Solutions/PeriodCloseAgentV2_1_1_1_0_unmanaged.zip`](../Solutions/PeriodCloseAgentV2_1_1_1_0_unmanaged.zip) | The solution to import in Step 8. The wizard also has a download button for it. |
-| [`Sample journals/`](Sample%20journals) | Payroll, IFRS 9 and IFRS 16 CSV files to upload to SharePoint in Step 7. |
-| [`Business skill/PeriodClose_MonthlyDepreciation.md`](Business%20skill/PeriodClose_MonthlyDepreciation.md) | Sample skill added in Part 3 (Steps 16–19). |
-| [`Business skill/PeriodClose_SkillTemplate.md`](Business%20skill/PeriodClose_SkillTemplate.md) | Blank template for writing your own skill (Step 20). |
+| [`../Install/PeriodCloseAgent_Install_Wizard.html`](../Install/PeriodCloseAgent_Install_Wizard.html) | Installation and configuration, with the solution file built in (works offline). Do this first. |
+| [`../Install/PeriodCloseAgent_Install_Guide.docx`](../Install/PeriodCloseAgent_Install_Guide.docx) | The installation steps in Word. |
+| [`PeriodCloseAgent_HOL_Wizard.html`](PeriodCloseAgent_HOL_Wizard.html) | The hands-on lab: lab setup, close scenarios and business skills (works offline). |
+| [`HOL_PeriodCloseAgent_External.docx`](HOL_PeriodCloseAgent_External.docx) | The lab steps in Word (lab setup, close scenarios, business skills). |
+| [`../Solutions/PeriodCloseAgentV2_1_2_1_0_unmanaged.zip`](../Solutions/PeriodCloseAgentV2_1_2_1_0_unmanaged.zip) | The solution to import in Install Wizard Step 2. |
+| [`Sample journals/`](Sample%20journals) | Payroll, IFRS 9 and IFRS 16 CSV files to upload to SharePoint in Lab Setup 2. |
+| [`Business skill/pca-monthly-depreciation.md`](Business%20skill/pca-monthly-depreciation.md) | Sample skill added in Part 2 (Steps 2–5) of the lab. |
+| [`Business skill/pca-skill-template.md`](Business%20skill/pca-skill-template.md) | Blank template for writing your own skill (Part 2, Step 6). |
 
 ## Before you run the lab in your own tenant
 
-- Create your own SharePoint site and folders (Step 7) and enter its URL in the four skills
-  (Step 12). The solution ships with the placeholder `{{SHAREPOINT_SITE_URL}}` in those four
-  skills; replace it with your site URL.
+- Complete the Install Wizard. Its Step 5 creates your SharePoint site and base folder, the
+  **SharePoint Configuration** row in the **Period Close Agent Admin** app and the **Period Close
+  Agent User** role assignment. No skill needs editing.
+- Make sure Work IQ is on for the environment and the 14 **pca-** business skills are shared with
+  the lab users (Install Wizard Step 5). Otherwise the skills are hidden and the agent finds none.
 - Give each responsible worker on agent-enabled tasks an email address, or review emails are not
   sent.
 - Scenario 2 (Accounts payable currency revaluation) posts directly. Use a test environment.
-- Your administrator enables the Period Close Agent capability, the ERP MCP server and the virtual
-  tables.
-
 > [!IMPORTANT]
 > Production use is gated and controlled by Microsoft. Microsoft enables the Period Close Agent
 > capability for production environments on request; register through the

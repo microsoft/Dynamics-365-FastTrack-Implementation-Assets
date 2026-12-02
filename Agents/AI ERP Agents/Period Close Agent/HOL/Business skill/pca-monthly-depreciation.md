@@ -1,6 +1,7 @@
 ---
-name: PeriodClose_MonthlyDepreciation
-description: Submits the monthly fixed asset depreciation proposal for the closing period as a batch job for accountant review and posting. Match when the task Name explicitly contains monthly depreciation; Fixed assets Area is corroborating only. Supplies a blocking precheck that refuses to run while unposted Post fixed assets journals exist for the legal entity, plus the period-end proposal date, one-period-per-run, scope, batch-only, never-post and review-handoff policy. Excludes acquisition, reconciliation, disposal, journal import, generic asset review, multi-period proposals and any posting request. Read-only for journals it did not create; never posts.
+name: pca-monthly-depreciation
+description: |
+  Period Close Agent: Submits the monthly fixed asset depreciation proposal for the closing period as a batch job for accountant review and posting. Match when the task Name explicitly contains monthly depreciation; Fixed assets Area is corroborating only. Supplies a blocking precheck that refuses to run while unposted Post fixed assets journals exist for the legal entity, plus the period-end proposal date, one-period-per-run, scope, batch-only, never-post and review-handoff policy. Excludes acquisition, reconciliation, disposal, journal import, generic asset review, multi-period proposals and any posting request. Read-only for journals it did not create; never posts.
 ---
 
 # Monthly fixed asset depreciation (lab skill)

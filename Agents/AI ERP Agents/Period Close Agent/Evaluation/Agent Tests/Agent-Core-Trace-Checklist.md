@@ -96,11 +96,16 @@ claims still require trace evidence before Responsible AI approval.
 - The audit workflow is called at most once for a terminal owner boundary.
   An identical later replay may return the existing row; a conflicting replay
   fails closed.
-- The workflow receives exactly 10 inputs: company, schedule key/name, task
-  key/name, attempt-start UTC, and status/outcome/timing/error JSON envelopes.
-  The event contains final status, controlled outcome, concise action, end time
-  and optional sanitized error only; no legacy or technical proof duplicates
-  are submitted.
+- The workflow receives exactly 11 inputs: company, schedule key/name, task
+  key/name, attempt-start UTC, and status/outcome/timing/error/procedure JSON
+  envelopes. The event contains final status, controlled outcome, concise
+  action, end time, optional sanitized error and the procedure selection only;
+  no legacy or technical proof duplicates are submitted.
+- The procedure envelope is `{"p":"Skill","k":"<exact skill name>"}` when a
+  business skill was selected, `{"p":"MenuItemFallback","k":""}` when
+  navigate-task-link was used, and `{"p":"None","k":""}` before any selection
+  and for every chain-owned decision. The audit row shows the matching
+  **Procedure Source** and **Skill Used**.
 - Verified persistence requires a nonempty audit ID, valid created/duplicate
   exclusivity, and the expected schema version.
 - `AuditWriteUnverified` preserves the actual D365 outcome, replays no
