@@ -1,5 +1,5 @@
 ---
-name: PeriodClose_<YourSkillName>
+name: pca-<your-skill-name>
 description: <One paragraph the agent reads first. Say what the skill does, which closing schedule task names it matches (exact words), which Area corroborates it, what it excludes, and whether it is read-only, draft-only or allowed to post.>
 ---
 
