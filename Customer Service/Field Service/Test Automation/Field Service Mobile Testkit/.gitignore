@@ -1,0 +1,44 @@
+# Pulled APKs (large, for offline inspection only)
+**/fsmobile-base.apk
+**/*.apk
+
+# dependencies / local caches
+node_modules/
+logs/
+.env
+.env.*
+config/fixture.local.json
+config/control-adapters.local.mjs
+
+# generated run artifacts
+benchmark-output/
+storyboard-output/
+battery-output/
+playwright-report/
+test-results/
+pcf-loop-reports/
+local-artifacts/
+artifacts/
+evidence-bundles/
+docs/reports/*-internal.html
+
+# Local solution exports and reports
+/sample Solutions/
+/docs/reports/field-service-mobile-performance-customer.html
+/docs/D365_TestFriendly_Attributes.png
+
+# local scratch evidence
+*.log
+RecordIsUnavailableImage*.png
+xrm-control-dom.json
+xrm-form-structure.json
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local experiments and runtime captures
+/spikes/
+
+# Generated documents
+*.docx

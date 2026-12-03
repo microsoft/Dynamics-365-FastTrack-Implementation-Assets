@@ -1,0 +1,37 @@
+name: Field Service Mobile Testkit
+
+on:
+  pull_request:
+    paths:
+      - 'Customer Service/Field Service/Test Automation/Field Service Mobile Testkit/**'
+      - '.github/workflows/field-service-mobile-testkit.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'Customer Service/Field Service/Test Automation/Field Service Mobile Testkit/**'
+      - '.github/workflows/field-service-mobile-testkit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  no-device:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Customer Service/Field Service/Test Automation/Field Service Mobile Testkit
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.0'
+          cache: npm
+          cache-dependency-path: Customer Service/Field Service/Test Automation/Field Service Mobile Testkit/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - name: Validate without a device or cloud connection
+        run: npm run release:check:no-device
