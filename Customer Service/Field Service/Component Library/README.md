@@ -1,5 +1,11 @@
 # Field Service Component Library
 
+## Developer Tools
+
+- [PCF Workbench](Tools/PCF-Workbench) - Local PCF development and testing
+  harness with mock data, device emulation, saved scenarios, and diagnostics.
+  See its migration guide for source provenance and existing npm distribution.
+
 ## Universal Resource Scheduling (URS) Components
 
 Microsoft's FastTrack implementation assets for Universal Resource Scheduling (URS) in Dynamics 365 Field Service provide components for managing schedule board settings, including both standard and virtual configurations. These components help organizations customize and optimize their resource scheduling capabilities within Field Service implementations.
