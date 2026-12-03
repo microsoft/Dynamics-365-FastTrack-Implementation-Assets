@@ -1,0 +1,63 @@
+name: Field Service InfoCard
+
+on:
+  pull_request:
+    paths:
+      - 'Customer Service/Field Service/Component Library/FSMobile/InfoCard/**'
+      - '.github/workflows/field-service-infocard.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'Customer Service/Field Service/Component Library/FSMobile/InfoCard/**'
+      - '.github/workflows/field-service-infocard.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Customer Service/Field Service/Component Library/FSMobile/InfoCard/InfoCardControl
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Customer Service/Field Service/Component Library/FSMobile/InfoCard/InfoCardControl/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm audit --omit=dev
+      - run: npm run build -- --buildMode production
+      - run: npm test -- --ci --runInBand
+  packages:
+    needs: control
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Customer Service/Field Service/Component Library/FSMobile/InfoCard
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Customer Service/Field Service/Component Library/FSMobile/InfoCard/InfoCardControl/package-lock.json
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+      - run: npm ci
+        working-directory: Customer Service/Field Service/Component Library/FSMobile/InfoCard/InfoCardControl
+      - name: Build and verify solution packages
+        shell: pwsh
+        run: .\scripts\Build-Release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: infocard-shipping-solutions
+          path: Customer Service/Field Service/Component Library/FSMobile/InfoCard/artifacts/
+          if-no-files-found: error

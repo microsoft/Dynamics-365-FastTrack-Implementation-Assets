@@ -1,0 +1,144 @@
+{
+  "contact": [
+    {
+      "contactid": "00000000-0000-0000-0000-000000000001",
+      "fullname": "Fictional Technician One",
+      "jobtitle": "Sample Technician",
+      "mobilephone": "+1-202-555-0101",
+      "telephone1": "+1-202-555-0102",
+      "emailaddress1": "technician.one@example.com",
+      "websiteurl": "https://example.com/technician",
+      "address1_line1": "1 Fictional Lane",
+      "address1_city": "Mocktown",
+      "address1_postalcode": "00000",
+      "address1_country": "Exampleland",
+      "address1_latitude": 0,
+      "address1_longitude": 0,
+      "_parentcustomerid_value": "00000000-0000-0000-0000-000000000002",
+      "_parentcustomerid_value@OData.Community.Display.V1.FormattedValue": "Fictional Sample Company",
+      "_parentcustomerid_value@Microsoft.Dynamics.CRM.lookuplogicalname": "account"
+    }
+  ],
+  "account": [
+    {
+      "accountid": "00000000-0000-0000-0000-000000000002",
+      "name": "Fictional Sample Company",
+      "telephone1": "+1-202-555-0103",
+      "telephone2": "+1-202-555-0104",
+      "emailaddress1": "sample.company@example.com",
+      "websiteurl": "https://example.com/company",
+      "address1_line1": "2 Fictional Avenue",
+      "address1_composite": "2 Fictional Avenue\nMocktown\n00000\nExampleland",
+      "address1_city": "Mocktown",
+      "address1_postalcode": "00000",
+      "address1_country": "Exampleland",
+      "address1_latitude": 0,
+      "address1_longitude": 0,
+      "revenue": 125000,
+      "numberofemployees": 250,
+      "industrycode": 16,
+      "industrycode@OData.Community.Display.V1.FormattedValue": "Sample Industry",
+      "statecode": 0,
+      "statuscode": 1,
+      "statuscode@OData.Community.Display.V1.FormattedValue": "Active",
+      "_primarycontactid_value": "00000000-0000-0000-0000-000000000001",
+      "_primarycontactid_value@OData.Community.Display.V1.FormattedValue": "Fictional Technician One",
+      "_primarycontactid_value@Microsoft.Dynamics.CRM.lookuplogicalname": "contact"
+    }
+  ],
+  "msdyn_workorder": [
+    {
+      "msdyn_workorderid": "00000000-0000-0000-0000-000000000003",
+      "msdyn_name": "MOCK-WO-001",
+      "msdyn_workordersummary": "Fictional demonstration task. No customer or equipment history.",
+      "msdyn_phoneNumber": "+1-202-555-0105",
+      "msdyn_address1": "3 Fictional Workshop Road",
+      "msdyn_instructions": "Use the fictional demonstration entrance.",
+      "msdyn_latitude": 0,
+      "msdyn_longitude": 0,
+      "msdyn_systemstatus": 690970001,
+      "msdyn_systemstatus@OData.Community.Display.V1.FormattedValue": "Scheduled",
+      "_msdyn_serviceaccount_value": "00000000-0000-0000-0000-000000000002",
+      "_msdyn_serviceaccount_value@OData.Community.Display.V1.FormattedValue": "Fictional Sample Company",
+      "_msdyn_serviceaccount_value@Microsoft.Dynamics.CRM.lookuplogicalname": "account",
+      "_msdyn_workordertype_value": "00000000-0000-0000-0000-000000000009",
+      "_msdyn_workordertype_value@OData.Community.Display.V1.FormattedValue": "Sample Inspection",
+      "_msdyn_workordertype_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_workordertype",
+      "_msdyn_primaryincidenttype_value": "00000000-0000-0000-0000-000000000010",
+      "_msdyn_primaryincidenttype_value@OData.Community.Display.V1.FormattedValue": "Sample Task",
+      "_msdyn_primaryincidenttype_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_incidenttype",
+      "_msdyn_priority_value": "00000000-0000-0000-0000-000000000006",
+      "_msdyn_priority_value@OData.Community.Display.V1.FormattedValue": "Standard",
+      "_msdyn_priority_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_priority"
+    }
+  ],
+  "bookableresourcebooking": [
+    {
+      "bookableresourcebookingid": "00000000-0000-0000-0000-000000000004",
+      "name": "MOCK-BK-001",
+      "_msdyn_workorder_value": "00000000-0000-0000-0000-000000000003",
+      "_msdyn_workorder_value@OData.Community.Display.V1.FormattedValue": "MOCK-WO-001",
+      "_msdyn_workorder_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_workorder",
+      "_resource_value": "00000000-0000-0000-0000-000000000008",
+      "_resource_value@OData.Community.Display.V1.FormattedValue": "Fictional Resource One",
+      "_resource_value@Microsoft.Dynamics.CRM.lookuplogicalname": "bookableresource",
+      "_bookingstatus_value": "00000000-0000-0000-0000-000000000005",
+      "_bookingstatus_value@OData.Community.Display.V1.FormattedValue": "Scheduled",
+      "_bookingstatus_value@Microsoft.Dynamics.CRM.lookuplogicalname": "bookingstatus",
+      "starttime": "2026-01-01T09:00:00Z",
+      "endtime": "2026-01-01T11:00:00Z",
+      "duration": 120,
+      "bookingtype": 1,
+      "bookingtype@OData.Community.Display.V1.FormattedValue": "Solid",
+      "msdyn_latitude": 0,
+      "msdyn_longitude": 0,
+      "statecode": 0,
+      "statuscode": 1
+    }
+  ],
+  "bookingstatus": [
+    {
+      "bookingstatusid": "00000000-0000-0000-0000-000000000005",
+      "name": "Scheduled",
+      "msdyn_statuscolor": "49F249",
+      "msdyn_fieldservicestatus": "Scheduled"
+    }
+  ],
+  "msdyn_priority": [
+    {
+      "msdyn_priorityid": "00000000-0000-0000-0000-000000000006",
+      "msdyn_name": "Standard",
+      "msdyn_prioritycolor": "00FF00",
+      "msdyn_priorityvalue": 1
+    }
+  ],
+  "msdyn_customerasset": [
+    {
+      "msdyn_customerassetid": "00000000-0000-0000-0000-000000000007",
+      "msdyn_name": "Fictional Demonstration Widget",
+      "msdyn_deviceid": "MOCK-DEVICE-001",
+      "msdyn_assettag": "MOCK-ASSET-001",
+      "msdyn_latitude": 0,
+      "msdyn_longitude": 0,
+      "statuscode": 1,
+      "_msdyn_product_value": "00000000-0000-0000-0000-000000000011",
+      "_msdyn_product_value@OData.Community.Display.V1.FormattedValue": "Fictional Widget",
+      "_msdyn_product_value@Microsoft.Dynamics.CRM.lookuplogicalname": "product",
+      "_msdyn_account_value": "00000000-0000-0000-0000-000000000002",
+      "_msdyn_account_value@OData.Community.Display.V1.FormattedValue": "Fictional Sample Company",
+      "_msdyn_account_value@Microsoft.Dynamics.CRM.lookuplogicalname": "account"
+    }
+  ],
+  "bookableresource": [
+    { "bookableresourceid": "00000000-0000-0000-0000-000000000008", "name": "Fictional Resource One", "resourcetype": 3 }
+  ],
+  "msdyn_workordertype": [
+    { "msdyn_workordertypeid": "00000000-0000-0000-0000-000000000009", "msdyn_name": "Sample Inspection" }
+  ],
+  "msdyn_incidenttype": [
+    { "msdyn_incidenttypeid": "00000000-0000-0000-0000-000000000010", "msdyn_name": "Sample Task" }
+  ],
+  "product": [
+    { "productid": "00000000-0000-0000-0000-000000000011", "name": "Fictional Widget" }
+  ]
+}
