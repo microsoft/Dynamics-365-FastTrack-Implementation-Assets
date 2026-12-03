@@ -1,0 +1,2848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PCF Workbench &mdash; Feature Showcase</title>
+<style>
+/* ── Reset & Base ──────────────────────────────────────── */
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+body{font-family:'Segoe UI Variable','Segoe UI',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#242424;background:#fafafa;line-height:1.5;overflow-x:hidden}
+
+/* ── Design Tokens ─────────────────────────────────────── */
+:root{
+  --brand:#0078d4;--brand-hover:#106ebe;--brand-dark:#004578;--brand-light:#deecf9;
+  --accent:#005a9e;--accent2:#2b88d8;--accent-orange:#ff8c00;
+  --success:#107c10;--warning:#ffb900;--error:#d13438;
+  --neutral-0:#000;--neutral-10:#242424;--neutral-30:#616161;--neutral-40:#707070;
+  --neutral-60:#adadad;--neutral-80:#d1d1d1;--neutral-90:#ededed;--neutral-95:#f5f5f5;--neutral-100:#fff;
+  --shadow-4:0 2px 4px rgba(0,0,0,.14);--shadow-8:0 4px 8px rgba(0,0,0,.14);--shadow-16:0 8px 16px rgba(0,0,0,.14);--shadow-28:0 14px 28px rgba(0,0,0,.18);
+  --radius-m:8px;--radius-l:12px;--radius-xl:16px;
+  --max-w:1200px;--section-gap:96px;
+}
+
+/* ── Typography ────────────────────────────────────────── */
+h1{font-size:clamp(2.2rem,5vw,3.5rem);font-weight:700;letter-spacing:-.02em;line-height:1.1}
+h2{font-size:1.75rem;font-weight:600;letter-spacing:-.01em;margin-bottom:.5rem}
+h3{font-size:1.15rem;font-weight:600;margin-bottom:.35rem}
+p{color:var(--neutral-30)}
+
+/* ── Utility ───────────────────────────────────────────── */
+.container{max-width:var(--max-w);margin:0 auto;padding:0 24px}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.badge{display:inline-block;padding:2px 10px;border-radius:100px;font-size:.75rem;font-weight:600;letter-spacing:.02em;vertical-align:middle}
+.badge-blue{background:var(--brand-light);color:var(--brand-dark)}
+.badge-green{background:#dff6dd;color:#0b6a0b}
+.badge-amber{background:#fff4ce;color:#6d5700}
+.badge-red{background:#fde7e9;color:#a4262c}
+.badge-new{background:#e8f5e8;color:#0b6a0b;border:1px solid #b7dfb7}
+
+/* ── Hero ──────────────────────────────────────────────── */
+.hero{position:relative;padding:80px 24px 64px;text-align:center;background:linear-gradient(170deg,#e8f4fd 0%,#fff 50%,#f0f6ff 100%);overflow:hidden}
+.hero::before{content:'';position:absolute;top:-120px;right:-80px;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(0,120,212,.08) 0%,transparent 70%);pointer-events:none}
+.hero::after{content:'';position:absolute;bottom:-100px;left:-60px;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(0,120,212,.05) 0%,transparent 70%);pointer-events:none}
+.hero-logo{width:92px;height:92px;margin:0 auto 16px;filter:drop-shadow(0 8px 16px rgba(0,120,212,.25));animation:float 6s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.hero-eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 16px;background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:100px;font-size:.8rem;font-weight:600;color:var(--brand);margin-bottom:20px;box-shadow:var(--shadow-4)}
+.hero-eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--success);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.hero h1{margin-bottom:16px;color:var(--neutral-10)}
+.hero h1 span{color:var(--brand)}
+.hero-sub{font-size:1.15rem;color:var(--neutral-30);max-width:680px;margin:0 auto 32px;line-height:1.6}
+.hero-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 24px;border-radius:var(--radius-m);font-size:.9rem;font-weight:600;text-decoration:none;border:none;cursor:pointer;transition:all .15s ease}
+.btn-primary{background:var(--brand);color:#fff;box-shadow:0 1px 2px rgba(0,120,212,.3)}
+.btn-primary:hover{background:var(--brand-hover);box-shadow:var(--shadow-8);transform:translateY(-1px)}
+.btn-outline{background:transparent;color:var(--brand);border:1.5px solid var(--brand)}
+.btn-outline:hover{background:var(--brand-light)}
+
+/* ── Stats Bar ─────────────────────────────────────────── */
+.stats-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:var(--neutral-90);border-radius:var(--radius-l);overflow:hidden;box-shadow:var(--shadow-4);margin-top:40px}
+.stat-item{background:var(--neutral-100);padding:20px 16px;text-align:center}
+.stat-value{font-size:1.7rem;font-weight:700;color:var(--brand);line-height:1}
+.stat-label{font-size:.72rem;color:var(--neutral-40);margin-top:4px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+
+/* ── View Tab Switcher (top-level) ─────────────────────── */
+.view-tabs{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--neutral-90);transition:box-shadow .2s}
+.view-tabs.scrolled{box-shadow:var(--shadow-4)}
+.view-tabs-inner{max-width:var(--max-w);margin:0 auto;padding:0 24px;display:flex;align-items:center;gap:4px;height:56px;overflow-x:auto;scrollbar-width:none}
+.view-tabs-inner::-webkit-scrollbar{display:none}
+.view-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:.92rem;color:var(--neutral-10);margin-right:16px;white-space:nowrap;flex-shrink:0}
+.view-brand svg{width:26px;height:26px;flex-shrink:0}
+.view-tab{padding:8px 18px;border:none;background:none;font-size:.88rem;font-weight:600;color:var(--neutral-40);cursor:pointer;border-radius:var(--radius-m);white-space:nowrap;transition:all .15s;display:inline-flex;align-items:center;gap:6px}
+.view-tab:hover{color:var(--neutral-10);background:var(--neutral-95)}
+.view-tab.active{color:var(--brand);background:var(--brand-light)}
+.view-tab .tab-icon{width:16px;height:16px}
+.view-tab-right{margin-left:auto;display:flex;gap:10px;align-items:center}
+
+/* ── View Panels ───────────────────────────────────────── */
+.view-panel{display:none}
+.view-panel.active{display:block;animation:viewFade .3s ease}
+@keyframes viewFade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── Sub-Nav (inside Features view) ────────────────────── */
+.subnav{position:sticky;top:56px;z-index:90;background:rgba(255,255,255,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--neutral-90)}
+.subnav-inner{max-width:var(--max-w);margin:0 auto;padding:0 24px;display:flex;align-items:center;height:42px;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.subnav-inner::-webkit-scrollbar{display:none}
+.subnav-link{padding:5px 10px;border-radius:var(--radius-m);font-size:.76rem;font-weight:500;color:var(--neutral-30);text-decoration:none;white-space:nowrap;transition:all .12s}
+.subnav-link:hover{background:var(--neutral-95);color:var(--neutral-10)}
+
+/* ── Inline Tabs (within panels) ───────────────────────── */
+.tab-strip{display:flex;gap:0;border-bottom:2px solid var(--neutral-90);margin-bottom:24px;overflow-x:auto;scrollbar-width:none}
+.tab-strip::-webkit-scrollbar{display:none}
+.tab-btn{padding:10px 20px;border:none;background:none;font-size:.85rem;font-weight:600;color:var(--neutral-40);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap;transition:all .15s}
+.tab-btn:hover{color:var(--neutral-10);background:var(--neutral-95)}
+.tab-btn.active{color:var(--brand);border-bottom-color:var(--brand)}
+.tab-panel{display:none;animation:fadeIn .25s ease}
+.tab-panel.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── Feature Sections ──────────────────────────────────── */
+.section{padding:var(--section-gap) 0}
+.section:nth-child(even){background:var(--neutral-100)}
+.section-header{margin-bottom:48px}
+.section-header p{max-width:720px;font-size:1.05rem;margin-top:8px}
+.section-number{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;font-size:.75rem;font-weight:700;margin-right:10px;flex-shrink:0}
+
+/* ── Feature Grid ──────────────────────────────────────── */
+.feature-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px}
+.feature-card{position:relative;background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-l);padding:28px;transition:all .2s ease;overflow:hidden}
+.feature-card:hover{border-color:var(--accent2);box-shadow:var(--shadow-8);transform:translateY(-2px)}
+.feature-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--brand);opacity:0;transition:opacity .2s}
+.feature-card:hover::before{opacity:1}
+.card-icon{width:40px;height:40px;border-radius:var(--radius-m);display:flex;align-items:center;justify-content:center;margin-bottom:16px;font-size:1.1rem;font-weight:700;color:var(--neutral-100)}
+.card-icon.blue{background:var(--brand)}
+.card-icon.green{background:var(--success)}
+.card-icon.amber{background:#d29200}
+.card-icon.red{background:var(--error)}
+.card-icon.dark{background:var(--neutral-10)}
+.card-icon.purple{background:#8764b8}
+.card-icon.orange{background:var(--accent-orange)}
+.feature-card h3{font-size:1rem}
+.feature-card p{font-size:.87rem;color:var(--neutral-40);line-height:1.55}
+.card-detail{margin-top:12px;padding-top:12px;border-top:1px solid var(--neutral-90)}
+.card-detail ul{list-style:none;font-size:.82rem;color:var(--neutral-30)}
+.card-detail li{padding:3px 0;padding-left:18px;position:relative}
+.card-detail li::before{content:'';position:absolute;left:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--brand);opacity:.5}
+
+/* ── Code Blocks ───────────────────────────────────────── */
+.code-block{position:relative;background:#1e1e1e;color:#d4d4d4;border-radius:var(--radius-m);padding:20px 24px;font-family:'Cascadia Code','Fira Code','SF Mono',Consolas,monospace;font-size:.82rem;line-height:1.7;overflow-x:auto;margin-top:16px;box-shadow:var(--shadow-4)}
+.code-block .comment{color:#6a9955}
+.code-block .string{color:#ce9178}
+.code-block .keyword{color:#569cd6}
+.code-block .var{color:#9cdcfe}
+.code-block .flag{color:#c586c0}
+.code-block .func{color:#dcdcaa}
+.code-copy{position:absolute;top:10px;right:10px;padding:4px 12px;border-radius:4px;background:rgba(255,255,255,.1);color:#aaa;border:1px solid rgba(255,255,255,.1);font-size:.72rem;font-weight:600;cursor:pointer;transition:all .15s}
+.code-copy:hover{background:rgba(255,255,255,.2);color:#fff}
+.code-copy.copied{background:var(--success);color:#fff;border-color:var(--success)}
+.code-label{position:absolute;top:0;left:0;padding:3px 12px;background:rgba(255,255,255,.07);border-radius:var(--radius-m) 0 var(--radius-m) 0;font-size:.68rem;font-weight:600;color:#888;letter-spacing:.04em;text-transform:uppercase}
+
+/* ── Expand / Collapse ─────────────────────────────────── */
+.expandable{border:1px solid var(--neutral-90);border-radius:var(--radius-m);margin-top:12px;overflow:hidden}
+.expand-header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--neutral-95);cursor:pointer;font-size:.85rem;font-weight:600;color:var(--neutral-10);transition:background .12s;user-select:none}
+.expand-header:hover{background:var(--neutral-90)}
+.expand-chevron{width:16px;height:16px;transition:transform .2s;flex-shrink:0}
+.expand-chevron svg{fill:var(--neutral-40)}
+.expandable.open .expand-chevron{transform:rotate(90deg)}
+.expand-body{max-height:0;overflow:hidden;transition:max-height .3s ease}
+.expandable.open .expand-body{max-height:1200px}
+.expand-content{padding:16px}
+
+/* ── Diagram / Visual ──────────────────────────────────── */
+.visual-box{background:var(--neutral-95);border:1px solid var(--neutral-90);border-radius:var(--radius-l);padding:32px;margin-top:24px;overflow:hidden}
+.device-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:16px}
+.device-card{text-align:center;padding:20px 12px;background:var(--neutral-100);border-radius:var(--radius-m);border:1px solid var(--neutral-90);transition:all .2s}
+.device-card:hover{border-color:var(--brand);box-shadow:var(--shadow-4)}
+.device-frame{width:48px;height:68px;border:2.5px solid var(--neutral-30);border-radius:6px;margin:0 auto 10px;position:relative;transition:border-color .2s}
+.device-card:hover .device-frame{border-color:var(--brand)}
+.device-frame.desktop{width:72px;height:48px;border-radius:4px}
+.device-frame.desktop::after{content:'';position:absolute;bottom:-10px;left:50%;transform:translateX(-50%);width:24px;height:4px;background:var(--neutral-30);border-radius:2px}
+.device-frame.tablet{width:56px;height:72px}
+.device-frame.phone{width:36px;height:68px;border-radius:8px}
+.device-frame.phone::before{content:'';position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:10px;height:2px;background:var(--neutral-60);border-radius:2px}
+.device-name{font-size:.78rem;font-weight:600;color:var(--neutral-10)}
+.device-res{font-size:.7rem;color:var(--neutral-40);margin-top:2px}
+
+/* ── Network Viz ───────────────────────────────────────── */
+.network-modes{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.net-pill{display:flex;align-items:center;gap:8px;padding:10px 18px;border-radius:var(--radius-m);border:1.5px solid var(--neutral-90);background:var(--neutral-100);font-size:.82rem;font-weight:600;cursor:default;transition:all .2s}
+.net-pill:hover{border-color:var(--brand);transform:translateY(-1px);box-shadow:var(--shadow-4)}
+.net-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.net-dot.online{background:var(--success)}
+.net-dot.offline{background:var(--error)}
+.net-dot.slow{background:var(--warning);animation:pulse 1.5s infinite}
+.net-dot.fast{background:#ffaa44}
+.net-dot.custom{background:var(--brand)}
+.net-latency{font-size:.7rem;color:var(--neutral-40);font-weight:400}
+
+/* ── Console Viz ───────────────────────────────────────── */
+.console-demo{background:#1e1e1e;border-radius:var(--radius-m);padding:16px;font-family:'Cascadia Code','Fira Code',Consolas,monospace;font-size:.75rem;line-height:1.8;overflow-x:auto;box-shadow:var(--shadow-8)}
+.console-line{display:flex;gap:10px;align-items:baseline}
+.console-time{color:#666;flex-shrink:0}
+.console-cat{padding:1px 6px;border-radius:3px;font-size:.68rem;font-weight:600;flex-shrink:0}
+.cat-lifecycle{background:rgba(0,120,212,.2);color:#5ba9e8}
+.cat-webapi{background:rgba(16,124,16,.2);color:#73c073}
+.cat-navigation{background:rgba(209,52,56,.2);color:#e87578}
+.cat-device{background:rgba(255,185,0,.2);color:#ffcc44}
+.cat-mode{background:rgba(135,100,184,.2);color:#b894e8}
+.cat-utils{background:rgba(0,90,158,.2);color:#4da6e8}
+.cat-factory{background:rgba(200,100,50,.2);color:#e8a060}
+.cat-data{background:rgba(100,160,80,.2);color:#8cc870}
+.cat-scenario{background:rgba(180,80,160,.2);color:#d890c8}
+.console-msg{color:#ccc}
+
+/* ── Structure Tree ────────────────────────────────────── */
+.tree{font-family:'Cascadia Code','Fira Code',Consolas,monospace;font-size:.8rem;line-height:1.9;color:var(--neutral-30);padding:20px 24px;background:var(--neutral-95);border-radius:var(--radius-m)}
+.tree .dir{color:var(--brand);font-weight:600}
+.tree .file{color:var(--neutral-30)}
+.tree .comment{color:var(--neutral-60);font-style:italic}
+
+/* ── Performance Sparkline ─────────────────────────────── */
+.sparkline-demo{display:flex;align-items:end;gap:2px;height:48px;padding:8px 0}
+.spark-bar{width:6px;border-radius:2px 2px 0 0;background:var(--brand);transition:height .3s;opacity:.7}
+.spark-bar:hover{opacity:1}
+.spark-bar.over{background:var(--error)}
+
+/* ── Property Editors ──────────────────────────────────── */
+.prop-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.prop-row{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--neutral-95);border-radius:6px;font-size:.82rem}
+.prop-name{font-weight:600;color:var(--neutral-10);min-width:120px}
+.prop-type{font-size:.72rem;padding:2px 8px;border-radius:100px;background:var(--brand-light);color:var(--brand-dark);font-weight:600}
+.prop-editor{flex:1;text-align:right;color:var(--neutral-40);font-size:.78rem}
+.mock-toggle{display:inline-block;width:36px;height:18px;border-radius:9px;background:var(--neutral-80);position:relative;transition:background .2s;cursor:pointer}
+.mock-toggle.on{background:var(--brand)}
+.mock-toggle::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .2s}
+.mock-toggle.on::after{left:18px}
+
+/* ── OData Table ───────────────────────────────────────── */
+.odata-table{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:12px}
+.odata-table th{text-align:left;padding:8px 12px;background:var(--neutral-95);color:var(--neutral-30);font-weight:600;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--neutral-90)}
+.odata-table td{padding:8px 12px;border-bottom:1px solid var(--neutral-90)}
+.odata-table code{background:var(--neutral-95);padding:2px 6px;border-radius:4px;font-size:.78rem;color:var(--brand-dark)}
+
+/* ── Why Page: Problem / Value / Comparison ────────────── */
+.why-hero{padding:64px 0 32px;text-align:center}
+.why-hero h2{font-size:clamp(1.8rem,4vw,2.6rem);margin-bottom:12px;letter-spacing:-.01em}
+.why-hero p{font-size:1.08rem;max-width:720px;margin:0 auto;line-height:1.6}
+
+.split{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:32px}
+.split-card{background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-l);padding:32px;position:relative;overflow:hidden}
+.split-card.problem{border-top:4px solid var(--error)}
+.split-card.solution{border-top:4px solid var(--success)}
+.split-card h3{font-size:1.15rem;margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.split-card h3 .pill{font-size:.7rem;padding:2px 10px;border-radius:100px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.problem h3 .pill{background:#fde7e9;color:#a4262c}
+.solution h3 .pill{background:#e8f5e8;color:#0b6a0b}
+.split-card ul{list-style:none;margin-top:8px}
+.split-card li{padding:9px 0;padding-left:26px;position:relative;font-size:.92rem;color:var(--neutral-30);line-height:1.5;border-bottom:1px solid var(--neutral-95)}
+.split-card li:last-child{border-bottom:none}
+.split-card.problem li::before{content:'✕';position:absolute;left:0;top:9px;width:18px;height:18px;border-radius:50%;background:#fde7e9;color:#a4262c;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700}
+.split-card.solution li::before{content:'✓';position:absolute;left:0;top:9px;width:18px;height:18px;border-radius:50%;background:#e8f5e8;color:#0b6a0b;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700}
+
+.value-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;margin-top:32px}
+.value-card{background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-l);padding:28px;transition:all .25s ease}
+.value-card:hover{transform:translateY(-4px);box-shadow:var(--shadow-16);border-color:var(--accent2)}
+.value-emoji{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:var(--radius-m);background:linear-gradient(135deg,var(--brand) 0%,var(--accent2) 100%);color:#fff;margin-bottom:16px;box-shadow:0 6px 14px rgba(0,120,212,.25)}
+.value-card h3{font-size:1.1rem;margin-bottom:10px;color:var(--neutral-10)}
+.value-card p{font-size:.9rem;line-height:1.6}
+.value-stat{margin-top:14px;padding-top:14px;border-top:1px solid var(--neutral-90);font-size:.78rem;color:var(--neutral-40)}
+.value-stat strong{color:var(--brand);font-weight:700;font-size:1.05rem}
+
+/* Persona cards */
+.persona-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:24px}
+.persona-card{background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-l);padding:24px;border-left:4px solid var(--brand)}
+.persona-card.amber{border-left-color:var(--accent-orange)}
+.persona-card.green{border-left-color:var(--success)}
+.persona-card.purple{border-left-color:#8764b8}
+.persona-card h4{font-size:.98rem;font-weight:700;color:var(--neutral-10);margin-bottom:4px}
+.persona-card .persona-role{font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;color:var(--brand);font-weight:700;margin-bottom:10px}
+.persona-card.amber .persona-role{color:var(--accent-orange)}
+.persona-card.green .persona-role{color:var(--success)}
+.persona-card.purple .persona-role{color:#8764b8}
+.persona-card p{font-size:.86rem;line-height:1.55;color:var(--neutral-30)}
+
+/* Comparison matrix */
+.compare-wrap{margin-top:32px;background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-l);overflow:hidden;box-shadow:var(--shadow-4)}
+.compare-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.compare-table thead{background:linear-gradient(135deg,#0078d4 0%,#005a9e 100%);color:#fff}
+.compare-table th{text-align:left;padding:16px 18px;font-weight:700;font-size:.82rem;letter-spacing:.02em}
+.compare-table th:first-child{width:38%}
+.compare-table th:not(:first-child){text-align:center;width:31%}
+.compare-table tbody tr{border-bottom:1px solid var(--neutral-90);transition:background .1s}
+.compare-table tbody tr:hover{background:var(--neutral-95)}
+.compare-table tbody tr:last-child{border-bottom:none}
+.compare-table .cat-row{background:var(--brand-light) !important;color:var(--brand-dark);font-weight:700;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em}
+.compare-table .cat-row td{padding:10px 18px}
+.compare-table td{padding:12px 18px;vertical-align:middle}
+.compare-table td:first-child{font-weight:600;color:var(--neutral-10)}
+.compare-table td:not(:first-child){text-align:center;color:var(--neutral-30);font-size:.84rem}
+.compare-yes{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#e8f5e8;color:#0b6a0b;font-weight:700;font-size:.85rem}
+.compare-no{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#fde7e9;color:#a4262c;font-weight:700;font-size:.85rem}
+.compare-partial{display:inline-flex;align-items:center;justify-content:center;padding:2px 10px;border-radius:100px;background:#fff4ce;color:#6d5700;font-size:.72rem;font-weight:700}
+.compare-desc{display:block;font-size:.72rem;color:var(--neutral-40);margin-top:3px;font-weight:400}
+
+/* Workflow comparison */
+.workflow-compare{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px}
+.workflow-card{background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-l);padding:24px;position:relative}
+.workflow-card.before{border-top:4px solid var(--error)}
+.workflow-card.after{border-top:4px solid var(--success)}
+.workflow-card h4{font-size:.95rem;font-weight:700;margin-bottom:14px;color:var(--neutral-10)}
+.workflow-steps{list-style:none;counter-reset:step}
+.workflow-steps li{counter-increment:step;padding:8px 0 8px 36px;font-size:.86rem;color:var(--neutral-30);position:relative;line-height:1.5;border-bottom:1px dashed var(--neutral-90)}
+.workflow-steps li:last-child{border-bottom:none}
+.workflow-steps li::before{content:counter(step);position:absolute;left:0;top:9px;width:24px;height:24px;border-radius:50%;background:var(--neutral-90);color:var(--neutral-30);display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700}
+.workflow-card.after .workflow-steps li::before{background:var(--brand);color:#fff}
+.workflow-time{margin-top:16px;padding-top:14px;border-top:1px solid var(--neutral-90);display:flex;justify-content:space-between;align-items:center}
+.workflow-time-label{font-size:.76rem;color:var(--neutral-40);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.workflow-time-value{font-weight:700;font-size:1.1rem}
+.workflow-card.before .workflow-time-value{color:var(--error)}
+.workflow-card.after .workflow-time-value{color:var(--success)}
+
+/* CTA Box */
+.cta-box{margin-top:48px;background:linear-gradient(135deg,#0078d4 0%,#005a9e 100%);border-radius:var(--radius-xl);padding:48px 32px;text-align:center;color:#fff;position:relative;overflow:hidden;box-shadow:var(--shadow-16)}
+.cta-box::before{content:'';position:absolute;top:-80px;right:-60px;width:300px;height:300px;border-radius:50%;background:rgba(255,255,255,.08);pointer-events:none}
+.cta-box::after{content:'';position:absolute;bottom:-100px;left:-40px;width:280px;height:280px;border-radius:50%;background:rgba(255,255,255,.05);pointer-events:none}
+.cta-box h3{font-size:1.6rem;margin-bottom:10px;position:relative;color:#fff}
+.cta-box p{font-size:1rem;color:rgba(255,255,255,.85);max-width:540px;margin:0 auto 24px;line-height:1.6;position:relative}
+.cta-box .btn{position:relative}
+.cta-box .btn-primary{background:#fff;color:var(--brand)}
+.cta-box .btn-primary:hover{background:rgba(255,255,255,.92)}
+.cta-box .btn-outline{color:#fff;border-color:rgba(255,255,255,.6)}
+.cta-box .btn-outline:hover{background:rgba(255,255,255,.12)}
+
+/* ── Footer ────────────────────────────────────────────── */
+.footer{padding:48px 24px;text-align:center;border-top:1px solid var(--neutral-90);background:var(--neutral-95)}
+.footer p{font-size:.82rem;color:var(--neutral-40)}
+.footer a{color:var(--brand);text-decoration:none;font-weight:600}
+.footer a:hover{text-decoration:underline}
+.footer-logo{width:32px;height:32px;margin:0 auto 12px;display:block}
+
+/* ── Responsive ────────────────────────────────────────── */
+@media(max-width:768px){
+  :root{--section-gap:64px}
+  .hero{padding:48px 16px 36px}
+  .hero-logo{width:72px;height:72px;margin-bottom:12px}
+  .feature-grid{grid-template-columns:1fr}
+  .device-grid{grid-template-columns:repeat(2,1fr)}
+  .stats-bar{grid-template-columns:repeat(2,1fr)}
+  .container{padding:0 16px}
+  .split,.workflow-compare{grid-template-columns:1fr}
+  .compare-table{font-size:.78rem}
+  .compare-table th,.compare-table td{padding:10px 12px}
+  .compare-table th:first-child{width:44%}
+}
+@media(max-width:480px){
+  .stats-bar{grid-template-columns:1fr}
+  .network-modes{flex-direction:column}
+  .hero-actions{flex-direction:column;align-items:center}
+  .view-tab{padding:8px 12px;font-size:.82rem}
+  .compare-desc{display:none}
+}
+
+/* ── Coverage Visualisation ────────────────────────────── */
+.coverage-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px}
+.coverage-card{background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-l);padding:24px}
+.coverage-card h3{font-size:1rem;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.coverage-card .pct{font-size:1.6rem;font-weight:700;letter-spacing:-.01em}
+.coverage-card.high .pct{color:var(--success)}
+.coverage-card.mid .pct{color:var(--accent-orange)}
+.coverage-card.low .pct{color:var(--error)}
+.coverage-meta{font-size:.78rem;color:var(--neutral-40);margin-bottom:14px}
+.cov-row{display:grid;grid-template-columns:160px 1fr 56px;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed var(--neutral-95);font-size:.82rem}
+.cov-row:last-child{border-bottom:none}
+.cov-name{font-weight:600;color:var(--neutral-10);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cov-name code{background:var(--neutral-95);padding:1px 5px;border-radius:3px;font-size:.74rem}
+.cov-track{position:relative;height:8px;background:var(--neutral-95);border-radius:4px;overflow:hidden}
+.cov-fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.cov-fill.f100{background:linear-gradient(90deg,#5fb15f,#107c10)}
+.cov-fill.f80{background:linear-gradient(90deg,#5fb15f,#107c10)}
+.cov-fill.f50{background:linear-gradient(90deg,#ffcc44,#ff8c00)}
+.cov-fill.f20{background:linear-gradient(90deg,#ffaaaa,#d13438)}
+.cov-fill.f0{background:var(--neutral-80)}
+.cov-pct{font-size:.78rem;font-weight:700;color:var(--neutral-30);text-align:right}
+.cov-pct.h{color:var(--success)}
+.cov-pct.m{color:var(--accent-orange)}
+.cov-pct.l{color:var(--error)}
+.cov-pct.z{color:var(--neutral-60)}
+.coverage-summary{margin-top:24px;padding:18px 22px;background:linear-gradient(135deg,#e8f4fd 0%,#fff 100%);border:1px solid var(--brand-light);border-radius:var(--radius-m);display:flex;align-items:center;gap:14px}
+.coverage-summary .icon{flex-shrink:0;width:36px;height:36px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1rem;font-weight:700}
+.coverage-summary p{font-size:.88rem;color:var(--neutral-30);margin:0;line-height:1.5}
+.coverage-summary strong{color:var(--neutral-10)}
+
+/* ── What's New Strip ──────────────────────────────────── */
+.whatsnew-strip{background:linear-gradient(135deg,#fff8e7 0%,#fff 60%);border-top:1px solid #ffe49e;border-bottom:1px solid var(--neutral-90);padding:14px 0}
+.whatsnew-inner{max-width:var(--max-w);margin:0 auto;padding:0 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.whatsnew-label{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;background:var(--accent-orange);color:#fff;border-radius:100px;font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;flex-shrink:0;box-shadow:0 2px 6px rgba(255,140,0,.3)}
+.whatsnew-label::before{content:'';width:6px;height:6px;border-radius:50%;background:#fff;animation:pulse 1.6s infinite}
+.whatsnew-items{display:flex;gap:8px;flex-wrap:wrap;font-size:.82rem;color:var(--neutral-30)}
+.whatsnew-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:100px;font-weight:600;color:var(--neutral-10);font-size:.77rem}
+.whatsnew-chip .ico{width:6px;height:6px;border-radius:50%;background:var(--accent-orange)}
+
+/* ── Roadmap View ──────────────────────────────────────── */
+.roadmap-hero{padding:64px 0 24px;text-align:center}
+.roadmap-hero h2{font-size:clamp(1.8rem,4vw,2.6rem);margin-bottom:12px;letter-spacing:-.01em}
+.roadmap-hero p{font-size:1.06rem;max-width:760px;margin:0 auto;line-height:1.6}
+.roadmap-legend{display:flex;justify-content:center;gap:18px;margin-top:24px;flex-wrap:wrap}
+.legend-pill{display:inline-flex;align-items:center;gap:8px;font-size:.78rem;font-weight:600;color:var(--neutral-30)}
+.legend-dot{width:12px;height:12px;border-radius:3px;flex-shrink:0}
+.legend-dot.shipped{background:var(--success)}
+.legend-dot.headline{background:var(--accent-orange)}
+.legend-dot.next{background:var(--brand)}
+.legend-dot.later{background:var(--neutral-60)}
+.milestone-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:22px;margin-top:32px}
+.milestone-card{background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-l);padding:26px;position:relative;transition:all .2s}
+.milestone-card:hover{box-shadow:var(--shadow-8);transform:translateY(-2px);border-color:var(--accent2)}
+.milestone-card.shipped{border-top:4px solid var(--success)}
+.milestone-card.headline{border-top:4px solid var(--accent-orange);box-shadow:0 0 0 1px rgba(255,140,0,.15),var(--shadow-4)}
+.milestone-card.next{border-top:4px solid var(--brand)}
+.milestone-card.later{border-top:4px solid var(--neutral-60)}
+.milestone-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:10px}
+.milestone-h h3{font-size:1.05rem;display:flex;align-items:center;gap:10px;color:var(--neutral-10);margin:0}
+.milestone-num{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;font-size:.8rem;font-weight:700;color:#fff;flex-shrink:0}
+.milestone-card.shipped .milestone-num{background:var(--success)}
+.milestone-card.headline .milestone-num{background:var(--accent-orange)}
+.milestone-card.next .milestone-num{background:var(--brand)}
+.milestone-card.later .milestone-num{background:var(--neutral-60)}
+.milestone-pills{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.milestone-size{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:22px;padding:0 7px;border-radius:6px;font-size:.7rem;font-weight:800;letter-spacing:.04em;font-family:'Cascadia Code','Fira Code','SF Mono',Consolas,monospace;flex-shrink:0}
+.size-s{background:#dff6dd;color:#0b6a0b}
+.size-m{background:var(--brand-light);color:var(--brand-dark)}
+.size-l{background:#fff4ce;color:#8a4500}
+.size-xl{background:#fde7e9;color:#a4262c}
+.legend-size{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;font-weight:600;color:var(--neutral-30)}
+.legend-size .milestone-size{min-width:26px;height:20px;font-size:.65rem}
+.milestone-pill{font-size:.66rem;padding:3px 10px;border-radius:100px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;flex-shrink:0;white-space:nowrap}
+.pill-shipped{background:#e8f5e8;color:#0b6a0b}
+.pill-headline{background:#fff4ce;color:#8a4500}
+.pill-next{background:var(--brand-light);color:var(--brand-dark)}
+.pill-later{background:var(--neutral-90);color:var(--neutral-30)}
+.milestone-card .ms-desc{font-size:.86rem;line-height:1.55;color:var(--neutral-30);margin-top:6px}
+.milestone-list{list-style:none;padding:0;margin-top:14px}
+.milestone-list li{padding:7px 0 7px 28px;position:relative;font-size:.82rem;color:var(--neutral-30);line-height:1.5;border-bottom:1px dashed var(--neutral-95)}
+.milestone-list li:last-child{border-bottom:none}
+.milestone-list li::before{content:'';position:absolute;left:0;top:10px;width:14px;height:14px;border-radius:4px;border:1.5px solid var(--neutral-60);background:var(--neutral-100);box-sizing:border-box}
+.milestone-list li.done{color:var(--neutral-40)}
+.milestone-list li.done::before{background:var(--success);border-color:var(--success)}
+.milestone-list li.done::after{content:'';position:absolute;left:3px;top:13px;width:7px;height:4px;border-left:1.8px solid #fff;border-bottom:1.8px solid #fff;transform:rotate(-45deg)}
+.roadmap-cta{margin-top:48px;padding:32px;background:linear-gradient(135deg,#0078d4 0%,#005a9e 100%);border-radius:var(--radius-xl);color:#fff;text-align:center;position:relative;overflow:hidden}
+.roadmap-cta h3{color:#fff;font-size:1.3rem;margin-bottom:8px}
+.roadmap-cta p{color:rgba(255,255,255,.85);max-width:580px;margin:0 auto 18px;font-size:.95rem}
+
+/* ── Scroll animation ──────────────────────────────────── */
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .5s ease,transform .5s ease}
+.reveal.visible{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+
+<!-- ════════ INLINE LOGO SYMBOL ════════ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pcf-logo" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="30" fill="#0078d4"/>
+    <path d="M22 20h20v4H22z" fill="white"/>
+    <rect x="20" y="24" width="24" height="18" rx="2" fill="white" opacity="0.9"/>
+    <line x1="32" y1="24" x2="32" y2="42" stroke="#0078d4" stroke-width="1.5"/>
+    <line x1="20" y1="33" x2="44" y2="33" stroke="#0078d4" stroke-width="1.5"/>
+    <rect x="22" y="26" width="8" height="5" rx="1" fill="#0078d4" opacity="0.3"/>
+    <rect x="34" y="26" width="8" height="5" rx="1" fill="#0078d4" opacity="0.5"/>
+    <rect x="22" y="35" width="8" height="5" rx="1" fill="#0078d4" opacity="0.5"/>
+    <rect x="34" y="35" width="8" height="5" rx="1" fill="#0078d4" opacity="0.3"/>
+    <circle cx="48" cy="16" r="6" fill="#ff8c00"/>
+    <circle cx="48" cy="16" r="3" fill="white"/>
+    <path d="M48 10v2M48 20v2M42 16h2M52 16h2M44 12l1.5 1.5M51 18.5l1.5 1.5M44 20l1.5-1.5M51 13.5l1.5-1.5" stroke="white" stroke-width="1.2"/>
+  </symbol>
+</svg>
+
+<!-- ════════ HERO ════════ -->
+<section class="hero">
+  <div class="container">
+    <svg class="hero-logo" aria-hidden="true"><use href="#pcf-logo"/></svg>
+    <div class="hero-eyebrow"><span class="dot"></span> Open-source dev environment</div>
+    <h1>PCF <span>Workbench</span></h1>
+    <p class="hero-sub">A full-featured development, debugging, and testing harness for Power Apps Component Framework controls. Browse, test, debug, and iterate without deploying to Dataverse.</p>
+    <div class="hero-actions">
+      <a href="#quick-start" class="btn btn-primary" data-view-link="features">Quick Start</a>
+      <a href="#why-open" class="btn btn-outline" data-view-link="why">Why Workbench?</a>
+    </div>
+    <div class="stats-bar">
+      <div class="stat-item"><div class="stat-value">22+</div><div class="stat-label">Feature Modules</div></div>
+      <div class="stat-item"><div class="stat-value">4</div><div class="stat-label">Device Presets</div></div>
+      <div class="stat-item"><div class="stat-value">5</div><div class="stat-label">Network Modes</div></div>
+      <div class="stat-item"><div class="stat-value">8</div><div class="stat-label">Roadmap Milestones</div></div>
+      <div class="stat-item"><div class="stat-value">11</div><div class="stat-label">OData Operators</div></div>
+      <div class="stat-item"><div class="stat-value">0</div><div class="stat-label">MS SDK Code</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════ WHAT'S NEW STRIP ════════ -->
+<div class="whatsnew-strip">
+  <div class="whatsnew-inner">
+    <span class="whatsnew-label">Just shipped</span>
+    <div class="whatsnew-items">
+      <span class="whatsnew-chip"><span class="ico"></span>Xrm globals &amp; <code>execute()</code> mocks</span>
+      <span class="whatsnew-chip"><span class="ico"></span>Dialog v8 / v9 fix</span>
+      <span class="whatsnew-chip"><span class="ico"></span>Date rebase / time travel</span>
+      <span class="whatsnew-chip"><span class="ico"></span>Form notification banner</span>
+      <span class="whatsnew-chip"><span class="ico"></span>Viewport size badge</span>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ TOP-LEVEL VIEW TABS ════════ -->
+<div class="view-tabs" id="view-tabs">
+  <div class="view-tabs-inner">
+    <span class="view-brand"><svg aria-hidden="true"><use href="#pcf-logo"/></svg>PCF Workbench</span>
+    <button class="view-tab active" data-view="features">
+      <svg class="tab-icon" viewBox="0 0 20 20" fill="none"><rect x="2" y="2" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="11" y="2" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="2" y="11" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="11" y="11" width="7" height="7" rx="1.5" fill="currentColor" opacity=".5"/></svg>
+      Features
+    </button>
+    <button class="view-tab" data-view="why">
+      <svg class="tab-icon" viewBox="0 0 20 20" fill="none"><path d="M10 2L3 6v4c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6l-7-4z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/><path d="M7 10l2 2 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Why Workbench?
+    </button>
+    <button class="view-tab" data-view="ai-loop">
+      <svg class="tab-icon" viewBox="0 0 20 20" fill="none"><path d="M10 2v3M10 15v3M2 10h3M15 10h3M4.5 4.5l2 2M13.5 13.5l2 2M4.5 15.5l2-2M13.5 6.5l2-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="3" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+      Building with AI
+    </button>
+    <button class="view-tab" data-view="roadmap">
+      <svg class="tab-icon" viewBox="0 0 20 20" fill="none"><path d="M3 5h14M3 10h14M3 15h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="5" cy="5" r="1.6" fill="currentColor"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><circle cx="13" cy="15" r="1.6" fill="currentColor"/></svg>
+      Roadmap
+    </button>
+    <div class="view-tab-right">
+      <a href="https://github.com/jaduplesms/PCF-Workbench" class="btn btn-outline" style="padding:6px 14px;font-size:.78rem" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- ════════════ VIEW 1: FEATURES ════════════════════════════ -->
+<!-- ════════════════════════════════════════════════════════ -->
+<div class="view-panel active" data-view-panel="features">
+
+<!-- ── Sub-nav ─── -->
+<nav class="subnav" id="subnav">
+  <div class="subnav-inner">
+    <a href="#quick-start" class="subnav-link">Quick Start</a>
+    <a href="#gallery" class="subnav-link">Gallery</a>
+    <a href="#viewport" class="subnav-link">Viewport</a>
+    <a href="#network" class="subnav-link">Network</a>
+    <a href="#webapi" class="subnav-link">WebAPI</a>
+    <a href="#dataset" class="subnav-link">Dataset</a>
+    <a href="#scenarios" class="subnav-link">Scenarios</a>
+    <a href="#properties" class="subnav-link">Properties</a>
+    <a href="#performance" class="subnav-link">Performance</a>
+    <a href="#lifecycle" class="subnav-link">Lifecycle</a>
+    <a href="#leaks" class="subnav-link">Leak Detection</a>
+    <a href="#hotreload" class="subnav-link">Hot Reload</a>
+    <a href="#thumbnails" class="subnav-link">Thumbnails</a>
+    <a href="#resources" class="subnav-link">Resources</a>
+    <a href="#console" class="subnav-link">Console</a>
+    <a href="#context" class="subnav-link">Context</a>
+    <a href="#xrm" class="subnav-link">Xrm &amp; Form</a>
+    <a href="#coverage" class="subnav-link">Coverage</a>
+    <a href="#daterebase" class="subnav-link">Date Rebase</a>
+    <a href="#fluent" class="subnav-link">Fluent UI</a>
+    <a href="#isolation" class="subnav-link">CSS Isolation</a>
+    <a href="#governance" class="subnav-link">Governance</a>
+    <a href="#structure" class="subnav-link">Structure</a>
+  </div>
+</nav>
+
+<!-- ════════ QUICK START ════════ -->
+<section class="section" id="quick-start">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">0</span>Quick Start</h2>
+      <p>Install the published CLI as a devDep in any PCF project. Two subcommands, no config files. (Or clone the repo if you want to contribute.)</p>
+    </div>
+
+    <div class="reveal">
+      <div class="tab-strip" data-tabs="qs">
+        <button class="tab-btn active" data-tab="install-cmd">Install</button>
+        <button class="tab-btn" data-tab="start-cmd">Start (UI)</button>
+        <button class="tab-btn" data-tab="loop-cmd">Loop (headless)</button>
+        <button class="tab-btn" data-tab="clone-cmd">Clone (contribute)</button>
+      </div>
+      <div class="tab-panel active" data-panel="install-cmd">
+        <p style="margin-bottom:8px;font-size:.9rem;">Zero-install &mdash; run via <code>npx</code>. npm caches the package after first run, so subsequent invocations are instant.</p>
+        <div class="code-block">
+          <span class="code-label">Bash / PowerShell</span>
+          <button class="code-copy" onclick="copyCode(this)">Copy</button>
+          <span class="comment"># From inside your PCF project (or any folder):</span><br>
+          <span class="keyword">npx</span> @pcfworkbench/cli start <span class="flag">--path</span> ./MyControl<br><br>
+          <span class="comment"># Or pin it as a devDep if you want lockfile control:</span><br>
+          <span class="keyword">npm</span> i <span class="flag">-D</span> @pcfworkbench/cli
+        </div>
+        <p style="margin-top:8px;font-size:.82rem;color:var(--neutral-50);">First <code>loop</code> run on a fresh machine takes 60&ndash;80s while Fluent UI v9 caches; subsequent runs are 5&ndash;15s.</p>
+      </div>
+      <div class="tab-panel" data-panel="start-cmd">
+        <p style="margin-bottom:8px;font-size:.9rem;">Launch the interactive harness UI in your browser. Pass <code>--path</code> for single-control mode or <code>--workspace</code> to browse a folder of controls.</p>
+        <div class="code-block">
+          <span class="code-label">Bash / PowerShell</span>
+          <button class="code-copy" onclick="copyCode(this)">Copy</button>
+          <span class="comment"># Single control</span><br>
+          <span class="keyword">npx</span> @pcfworkbench/cli start <span class="flag">--path</span> ./MyControl<br><br>
+          <span class="comment"># Gallery mode &mdash; browse all controls in a folder</span><br>
+          <span class="keyword">npx</span> @pcfworkbench/cli start <span class="flag">--workspace</span> ./samples
+        </div>
+      </div>
+      <div class="tab-panel" data-panel="loop-cmd">
+        <p style="margin-bottom:8px;font-size:.9rem;">Headless build &rarr; render &rarr; report cycle. Exits 0 on success with a deterministic <code>report.json</code> + screenshot. The AI / CI gate.</p>
+        <div class="code-block">
+          <span class="code-label">Bash / PowerShell</span>
+          <button class="code-copy" onclick="copyCode(this)">Copy</button>
+          <span class="keyword">npx</span> @pcfworkbench/cli loop <span class="flag">--path</span> ./MyControl <span class="flag">--out</span> ./reports
+        </div>
+      </div>
+      <div class="tab-panel" data-panel="clone-cmd">
+        <p style="margin-bottom:8px;font-size:.9rem;">Want to hack on the harness itself? Clone the repo and run the dev workflow directly.</p>
+        <div class="code-block">
+          <span class="code-label">Bash</span>
+          <button class="code-copy" onclick="copyCode(this)">Copy</button>
+          <span class="keyword">git</span> clone https://github.com/jaduplesms/PCF-Workbench.git<br>
+          <span class="keyword">cd</span> PCF-Workbench/harness<br>
+          <span class="keyword">npm</span> install<br>
+          <span class="keyword">npm</span> run dev
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 1. Gallery Mode ─── -->
+<section class="section" id="gallery">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">1</span>Gallery Mode</h2>
+      <p>Discover and launch every PCF control in your workspace from a searchable dashboard. Each card surfaces everything you need to know at a glance.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="2" y="2" width="7" height="7" rx="1.5" fill="white"/><rect x="11" y="2" width="7" height="7" rx="1.5" fill="white"/><rect x="2" y="11" width="7" height="7" rx="1.5" fill="white"/><rect x="11" y="11" width="7" height="7" rx="1.5" fill="white" opacity=".5"/></svg>
+        </div>
+        <h3>Card Layout</h3>
+        <p>Each control rendered as a card with thumbnail (gif/jpg/png), namespace, version, and control type badge (standard/virtual).</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="8" cy="8" r="5" stroke="white" stroke-width="2" fill="none"/><line x1="12" y1="12" x2="18" y2="18" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Search &amp; Filter</h3>
+        <p>Instantly filter controls by name. Toggle private control visibility with the <code>.pcf-private</code> marker switch.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M6 10l3 3 6-6" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>Build Status Badges</h3>
+        <p>Visual indicators for compiled bundle, test scenarios, and thumbnails &mdash; spot issues before launching.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon amber">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="10" width="3" height="7" rx="1" fill="white"/><rect x="8.5" y="6" width="3" height="11" rx="1" fill="white"/><rect x="14" y="3" width="3" height="14" rx="1" fill="white"/></svg>
+        </div>
+        <h3>Package Size Tracking</h3>
+        <p>Total <code>out/</code> directory size per control with color-coded warnings (amber &gt; 200 KB, red &gt; 500 KB) to catch bloat early.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon dark">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="6" width="14" height="8" rx="1" stroke="white" stroke-width="1.5" fill="none"/><line x1="3" y1="10" x2="17" y2="10" stroke="white" stroke-width="1" opacity=".4"/></svg>
+        </div>
+        <h3>Rich Metadata</h3>
+        <p>Namespace, constructor, version, control type, property count, platform libraries, and last build timestamp on every card.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon purple">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 6h12M4 10h12M4 14h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Virtual &amp; Standard</h3>
+        <p>Differentiates React (virtual) controls from standard DOM controls. Both render through the unified control host.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 2. Control Viewport ─── -->
+<section class="section" id="viewport">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">2</span>Control Viewport &amp; Device Emulation</h2>
+      <p>Render controls in real device dimensions with dark mode, CSS container queries, and automatic form-factor detection.</p>
+    </div>
+    <div class="visual-box reveal">
+      <div class="device-grid">
+        <div class="device-card">
+          <div class="device-frame desktop"></div>
+          <div class="device-name">Desktop</div>
+          <div class="device-res">1280 &times; 720</div>
+        </div>
+        <div class="device-card">
+          <div class="device-frame phone"></div>
+          <div class="device-name">iPhone 14 Pro</div>
+          <div class="device-res">390 &times; 844</div>
+        </div>
+        <div class="device-card">
+          <div class="device-frame phone"></div>
+          <div class="device-name">Pixel 7</div>
+          <div class="device-res">412 &times; 915</div>
+        </div>
+        <div class="device-card">
+          <div class="device-frame tablet"></div>
+          <div class="device-name">iPad</div>
+          <div class="device-res">820 &times; 1180</div>
+        </div>
+      </div>
+    </div>
+    <div class="feature-grid reveal" style="margin-top:24px">
+      <div class="feature-card">
+        <div class="card-icon dark">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="white" stroke-width="2" fill="none"/><path d="M10 3a7 7 0 000 14z" fill="white"/></svg>
+        </div>
+        <h3>Dark Mode Toggle</h3>
+        <p>Instantly flip between light and dark themes. The <code>context.fluentDesignLanguage</code> tokens update so controls respond authentically.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="4" y="4" width="12" height="12" rx="1" stroke="white" stroke-width="2" fill="none"/><path d="M16 12l-3 3-3-3" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>Viewport Resizing</h3>
+        <p>Presets or custom dimensions. Form factor (Desktop=1, Tablet=2, Phone=3) is auto-set in <code>context.client.getFormFactor()</code>.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke="white" stroke-width="1.6" fill="none"/><path d="M7 9l3 3 3-3" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>Container Queries</h3>
+        <p>The viewport is a <code>@container pcf-viewport</code> context. Your <code>@media</code> rules auto-convert to <code>@container</code> so responsive logic fires at the emulated size &mdash; not the browser width.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon purple">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 10h14M10 3v14" stroke="white" stroke-width="1.6" stroke-linecap="round"/><path d="M6 6l-2 2 2 2M14 14l2-2-2-2" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        </div>
+        <h3>Reactive Desktop</h3>
+        <p>The Desktop preset is fluid &mdash; resize the browser and the control's <code>updateView</code> fires with the new <code>allocatedWidth/Height</code>, matching live UCI behaviour. Catches PCFs that re-layout from JS (not just CSS) without needing a real Dataverse form.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 3. Network Conditioning ─── -->
+<section class="section" id="network">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">3</span>Network Conditioning</h2>
+      <p>Simulate real-world network conditions to test offline-first patterns, degraded connectivity, and Mobile Offline Profile behavior.</p>
+    </div>
+    <div class="reveal">
+      <div class="network-modes">
+        <div class="net-pill"><span class="net-dot online"></span>Online<span class="net-latency">0 ms</span></div>
+        <div class="net-pill"><span class="net-dot offline"></span>Offline<span class="net-latency">Routes to offline store</span></div>
+        <div class="net-pill"><span class="net-dot slow"></span>Slow 3G<span class="net-latency">2000 ms</span></div>
+        <div class="net-pill"><span class="net-dot fast"></span>Fast 3G<span class="net-latency">500 ms</span></div>
+        <div class="net-pill"><span class="net-dot custom"></span>Custom<span class="net-latency">User-defined ms</span></div>
+      </div>
+      <div class="expandable" style="margin-top:20px">
+        <div class="expand-header" onclick="toggleExpand(this.parentElement)">
+          <span class="expand-chevron"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          How it works &mdash; mirrors real Dynamics routing
+        </div>
+        <div class="expand-body"><div class="expand-content">
+          <p style="font-size:.87rem;color:var(--neutral-30)">The WebAPI shim mirrors the real Dynamics 365 routing model: <code>context.webAPI</code> auto-routes between online and offline stores, while <code>webAPI.online</code> and <code>webAPI.offline</code> target specific stores directly. In <strong>Offline</strong> mode, online calls reject and auto-routing falls back to the local store. In throttled modes, an artificial delay is injected via <code>setTimeout</code>. A status badge shows the active network state; custom mode lets you set any latency in milliseconds.</p>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 4. WebAPI Mock ─── -->
+<section class="section" id="webapi">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">4</span>WebAPI Mock with OData</h2>
+      <p>A scenario-driven mock supporting full CRUD plus OData <code>$filter</code>, <code>$select</code>, <code>$orderby</code>, <code>$top</code>, and paging. Mock entity records live <strong>inside test scenarios</strong> &mdash; legacy <code>data.json</code> files are auto-migrated into the active scenario on first launch and never read again.</p>
+    </div>
+    <div class="reveal">
+      <div class="tab-strip" data-tabs="webapi">
+        <button class="tab-btn active" data-tab="odata-ops">OData Filters</button>
+        <button class="tab-btn" data-tab="crud-ops">CRUD Operations</button>
+        <button class="tab-btn" data-tab="data-format">Scenario data format</button>
+      </div>
+      <div class="tab-panel active" data-panel="odata-ops">
+        <table class="odata-table">
+          <thead><tr><th>Operator</th><th>Example</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>eq</code></td><td><code>status eq 'active'</code></td><td>Equality comparison (string, number, GUID)</td></tr>
+            <tr><td><code>ne</code></td><td><code>status ne null</code></td><td>Inequality, including null checks</td></tr>
+            <tr><td><code>gt / ge</code></td><td><code>amount gt 100</code></td><td>Greater than / greater-or-equal</td></tr>
+            <tr><td><code>lt / le</code></td><td><code>priority le 2</code></td><td>Less than / less-or-equal</td></tr>
+            <tr><td><code>contains</code></td><td><code>contains(name,'test')</code></td><td>Case-insensitive substring match</td></tr>
+            <tr><td><code>startswith</code></td><td><code>startswith(name,'A')</code></td><td>Case-insensitive prefix match</td></tr>
+            <tr><td><code>endswith</code></td><td><code>endswith(email,'.com')</code></td><td>Case-insensitive suffix match</td></tr>
+            <tr><td><code>and / or</code></td><td><code>status eq 'active' and type ne null</code></td><td>Boolean composition</td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:12px;font-size:.82rem;color:var(--neutral-40)">Also supports <code>$select</code> (column projection), <code>$top</code> (result limit), <code>$orderby asc/desc</code>, and <code>maxPageSize</code> paging with continuation links.</p>
+      </div>
+      <div class="tab-panel" data-panel="crud-ops">
+        <div class="feature-grid" style="margin-top:4px">
+          <div class="feature-card" style="padding:20px">
+            <h3><code>createRecord</code></h3>
+            <p>Returns a generated GUID. Data payload added to in-memory store and logged with entity type.</p>
+          </div>
+          <div class="feature-card" style="padding:20px">
+            <h3><code>retrieveRecord</code></h3>
+            <p>Matches by any ID-like field. Supports <code>$select</code> projection. Throws on not found.</p>
+          </div>
+          <div class="feature-card" style="padding:20px">
+            <h3><code>retrieveMultipleRecords</code></h3>
+            <p>Full OData filter, select, orderby, top, and paging support against the active scenario's entity table.</p>
+          </div>
+          <div class="feature-card" style="padding:20px">
+            <h3><code>updateRecord</code> / <code>deleteRecord</code></h3>
+            <p>Mutates the local store with network latency injection. Response size tracked for perf analysis.</p>
+          </div>
+        </div>
+      </div>
+      <div class="tab-panel" data-panel="data-format">
+        <div class="code-block">
+          <span class="code-label">scenario.dataRecords (or legacy data.json &mdash; auto-migrated)</span>
+          <button class="code-copy" onclick="copyCode(this)">Copy</button>
+{<br>
+&nbsp;&nbsp;<span class="string">"bookableresourcebooking"</span>: [<br>
+&nbsp;&nbsp;&nbsp;&nbsp;{<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="string">"bookableresourcebookingid"</span>: <span class="string">"00000000-0000-0000-0000-000000000001"</span>,<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="string">"name"</span>: <span class="string">"Booking 1"</span>,<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="string">"starttime"</span>: <span class="string">"2025-01-15T09:00:00Z"</span>,<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="string">"bookingstatus@OData.Community.Display.V1.FormattedValue"</span>: <span class="string">"Scheduled"</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;}<br>
+&nbsp;&nbsp;],<br>
+&nbsp;&nbsp;<span class="string">"account"</span>: [<br>
+&nbsp;&nbsp;&nbsp;&nbsp;{ <span class="string">"accountid"</span>: <span class="string">"..."</span>, <span class="string">"name"</span>: <span class="string">"Contoso Ltd"</span> }<br>
+&nbsp;&nbsp;]<br>
+}
+        </div>
+        <p style="margin-top:12px;font-size:.82rem;color:var(--neutral-40)">Keyed by entity logical name. OData annotations like <code>@OData.Community.Display.V1.FormattedValue</code> are respected for lookup and optionset display names.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 5. Dataset Shim ─── -->
+<section class="section" id="dataset">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">5</span>Dataset Shim <span class="badge badge-new">Data-set controls</span></h2>
+      <p>Full <code>ComponentFramework.PropertyTypes.DataSet</code> implementation for data-set bound controls &mdash; the same API surface Dynamics gives you at runtime.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="14" height="14" rx="2" stroke="white" stroke-width="1.5" fill="none"/><line x1="3" y1="8" x2="17" y2="8" stroke="white" stroke-width="1.5"/><line x1="8" y1="3" x2="8" y2="17" stroke="white" stroke-width="1.5"/></svg>
+        </div>
+        <h3>Records &amp; Columns</h3>
+        <p>Reads records from the active test scenario's entity table. Exposes <code>getValue()</code>, <code>getFormattedValue()</code>, and record IDs through the standard <code>EntityRecord</code> interface.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 10a6 6 0 0112 0M4 10a6 6 0 0012 0" stroke="white" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle cx="6" cy="6" r="1.5" fill="white"/></svg>
+        </div>
+        <h3>Lookup Resolution</h3>
+        <p>Auto-resolves <code>_field_value</code>, <code>_field_value@Microsoft.Dynamics.CRM.lookuplogicalname</code>, and formatted-value annotations.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon amber">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M5 10h10M8 5h7M8 15h7" stroke="white" stroke-width="1.8" stroke-linecap="round"/><circle cx="5" cy="5" r="1.5" fill="white"/><circle cx="5" cy="15" r="1.5" fill="white"/></svg>
+        </div>
+        <h3>Paging &amp; Sorting</h3>
+        <p>Paging metadata (<code>pageSize</code>, <code>hasNextPage</code>), plus sort/filter stubs and linked-entity discovery so grid controls work out of the box.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 6. Test Scenarios ─── -->
+<section class="section" id="scenarios">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">6</span>Test Scenarios</h2>
+      <p>Save and restore complete harness state for reproducible testing workflows &mdash; great for demos, bug repros, and CI.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M5 3h10a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="white" stroke-width="1.5" fill="none"/><line x1="7" y1="7" x2="13" y2="7" stroke="white" stroke-width="1.5" stroke-linecap="round"/><line x1="7" y1="10" x2="13" y2="10" stroke="white" stroke-width="1.5" stroke-linecap="round"/><line x1="7" y1="13" x2="10" y2="13" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <h3>State Capture</h3>
+        <p>Captures property values, page context (entityId/entityTypeName), network mode, device preset, and disabled state.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 10l4 4 8-8" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>Save / Load / Delete</h3>
+        <p>Manage scenarios interactively. Saved scenarios persist in <code>localStorage</code> and merge with file-based <code>test-scenarios.json</code>.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon amber">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 3v7l4 4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.5" fill="none"/></svg>
+        </div>
+        <h3>Import / Export JSON</h3>
+        <p>Share scenarios between team members as JSON files. Import pre-configured scenarios for CI testing or demo setups.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon purple">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2l2 4 4 .5-3 3 .8 4L10 12l-3.8 1.5L7 9.5 4 6.5l4-.5L10 2z" fill="white"/></svg>
+        </div>
+        <h3>Auto-Generate</h3>
+        <p>Skeleton scenarios auto-built from the manifest: every device preset, offline mode, slow 3G, disabled state, empty values, entity context.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon dark">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 10h10M9 6l4 4-4 4" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="16" cy="10" r="1.4" fill="white"/></svg>
+        </div>
+        <h3>URL Deep-Link</h3>
+        <p>Load directly into a scenario with <code>?scenario=&lt;name&gt;</code> in the URL. Used by the AI build loop, Copilot CLI's launch action, and CI runs to boot the harness in the exact state under test &mdash; no manual selection.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 7. Properties Panel ─── -->
+<section class="section" id="properties">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">7</span>Properties Panel</h2>
+      <p>Type-aware editors auto-generated from the <code>ControlManifest.Input.xml</code>. Changes trigger <code>updateView</code> with a 50 ms debounce.</p>
+    </div>
+    <div class="reveal">
+      <div class="prop-list">
+        <div class="prop-row">
+          <span class="prop-name">value</span>
+          <span class="prop-type">SingleLine.Text</span>
+          <span class="prop-editor">Text input</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-name">isEnabled</span>
+          <span class="prop-type">TwoOptions</span>
+          <span class="prop-editor"><span class="mock-toggle on" onclick="this.classList.toggle('on')"></span></span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-name">quantity</span>
+          <span class="prop-type">Whole.None</span>
+          <span class="prop-editor">SpinButton</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-name">statusReason</span>
+          <span class="prop-type">OptionSet</span>
+          <span class="prop-editor">Enum Dropdown</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-name">account</span>
+          <span class="prop-type">Lookup.Simple</span>
+          <span class="prop-editor">Entity ID + Type + Name</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-name">notes</span>
+          <span class="prop-type">Multiple</span>
+          <span class="prop-editor">Multi-line textarea</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-name">amount</span>
+          <span class="prop-type">Currency</span>
+          <span class="prop-editor">Numeric input</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-name">startTime</span>
+          <span class="prop-type">DateAndTime</span>
+          <span class="prop-editor">Date &amp; time picker</span>
+        </div>
+      </div>
+      <div class="expandable" style="margin-top:20px">
+        <div class="expand-header" onclick="toggleExpand(this.parentElement)">
+          <span class="expand-chevron"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          Page Context &amp; Type Groups
+        </div>
+        <div class="expand-body"><div class="expand-content">
+          <p style="font-size:.87rem;color:var(--neutral-30)">Controls that read <code>context.page.entityId</code> or <code>context.page.entityTypeName</code> can be tested by setting these values in the page context section. The manifest parser also honors <code>&lt;type-group&gt;</code> definitions so unions like <code>numbers</code> become a type selector, and <code>OptionSet</code> enums render as dropdowns populated from the manifest values.</p>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 8. Performance Monitoring ─── -->
+<section class="section" id="performance">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">8</span>Performance Monitoring</h2>
+      <p>Real-time metrics to identify rendering bottlenecks, slow WebAPI calls, and memory leaks.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><polyline points="3,14 7,8 11,11 17,4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        </div>
+        <h3>Render Timeline</h3>
+        <p>Last 50 <code>updateView</code> durations displayed as a sparkline. A red budget line at 16 ms marks the 60 fps threshold.</p>
+        <div style="position:relative;margin-top:12px">
+          <div class="sparkline-demo" id="sparkline-demo"></div>
+        </div>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="8" width="3" height="9" rx="1" fill="white"/><rect x="8.5" y="4" width="3" height="13" rx="1" fill="white"/><rect x="14" y="6" width="3" height="11" rx="1" fill="white"/></svg>
+        </div>
+        <h3>DOM &amp; Heap Metrics</h3>
+        <p>Tracks render count, DOM node count inside the container, and JS heap usage. Captures heap snapshots labeled by render cycle for leak hunting.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon red">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.5" fill="none"/><line x1="10" y1="7" x2="10" y2="11" stroke="white" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="13.5" r="1" fill="white"/></svg>
+        </div>
+        <h3>WebAPI Call Log</h3>
+        <p>Every WebAPI operation (last 100) with method, entity type, duration, response size, record count, and the OData query string. Surfaces slowest, largest, and failed requests.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 9. Lifecycle Monitor ─── -->
+<section class="section" id="lifecycle">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">9</span>Lifecycle Monitor <span class="badge badge-new">Health checks</span></h2>
+      <p>Track every PCF lifecycle method (<code>init</code>, <code>updateView</code>, <code>getOutputs</code>, <code>destroy</code>, <code>notifyOutputChanged</code>) with precise timing and automated health checks.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 10a7 7 0 0114 0M17 10a7 7 0 01-14 0" stroke="white" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="3" cy="10" r="1.5" fill="white"/><circle cx="17" cy="10" r="1.5" fill="white"/></svg>
+        </div>
+        <h3>Full Lifecycle Log</h3>
+        <p>Each hook logged with duration, parameter snapshot, and call order. Spot unexpected re-renders or missing <code>notifyOutputChanged</code> callbacks.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 10a6 6 0 016-6M10 4v3" stroke="white" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="10" cy="10" r="2" fill="white"/></svg>
+        </div>
+        <h3>Automated Health Checks</h3>
+        <p>Flags common anti-patterns: <code>updateView</code> loops, excessive re-renders from unstable callbacks, missing <code>destroy</code> cleanup, render durations over budget.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon orange">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 3v7l4 2" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.5" fill="none"/></svg>
+        </div>
+        <h3>Virtual Control Support</h3>
+        <p>Identifies React-based (virtual) controls and verifies stable callback references &mdash; the #1 cause of <code>useEffect</code> re-render loops in PCF.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 10. Resource Leak Detection ─── -->
+<section class="section" id="leaks">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">10</span>Resource Leak Detection <span class="badge badge-new">Production guardrail</span></h2>
+      <p>After <code>destroy()</code> is called, the harness reports resources that were not cleaned up &mdash; the leaks that kill Field Service Mobile performance over long sessions.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon red">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M6 2v4M14 2v4M3 8h14" stroke="white" stroke-width="1.6" stroke-linecap="round"/><rect x="3" y="5" width="14" height="12" rx="1.5" stroke="white" stroke-width="1.6" fill="none"/></svg>
+        </div>
+        <h3>Event Listeners</h3>
+        <p>Monkey-patched <code>addEventListener</code> tracks every registration on <code>window</code>, <code>document</code>, and the control container. Unmatched listeners flagged by type, target, and stack trace.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon amber">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.6" fill="none"/><path d="M10 6v4l3 2" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>Timers</h3>
+        <p><code>setInterval</code> calls and long-lived <code>setTimeout</code> (&gt; 5 s) tracked. Uncleaned timers in PCF keep controls alive across navigation &mdash; a major mobile battery drain.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon purple">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="3" stroke="white" stroke-width="1.6" fill="none"/><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.6" fill="none" stroke-dasharray="2 2"/></svg>
+        </div>
+        <h3>Observers</h3>
+        <p><code>MutationObserver</code>, <code>ResizeObserver</code>, <code>IntersectionObserver</code> instances tracked. Unresolved observers hold strong references that prevent GC.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 11. Hot Reload ─── -->
+<section class="section" id="hotreload">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">11</span>Hot Reload</h2>
+      <p>Instant feedback loop: edit your control, rebuild, and see changes with no manual browser refresh.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M14 3a5 5 0 010 7.07L10 14l-4-3.93A5 5 0 1114 3z" stroke="white" stroke-width="1.5" fill="none"/><path d="M10 14v3" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Auto Build Watcher <span class="badge badge-new">M9</span></h3>
+        <p>The harness spawns <code>pcf-scripts</code> in watch mode itself &mdash; one terminal, not two. Edits to your <code>.ts</code> / <code>.tsx</code> trigger rebuild, and the viewport overlays a subtle <em>Rebuilding&hellip;</em> spinner until the new <code>bundle.js</code> hot-reloads.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.5" fill="none"/><path d="M10 6v4l3 2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>500 ms Debounce</h3>
+        <p>Rapid file changes debounced to avoid redundant reloads during incremental builds.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon dark">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 10a6 6 0 0112 0" stroke="white" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="M8 10l2-2 2 2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="10" y1="8" x2="10" y2="14" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Full Control Reinit</h3>
+        <p>On reload the control goes through the full lifecycle: <code>destroy()</code> then <code>init()</code> + <code>updateView()</code>. Metrics and logs reset for a clean baseline.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 12. Thumbnail System ─── -->
+<section class="section" id="thumbnails">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">12</span>Thumbnail Capture</h2>
+      <p>Pixel-perfect thumbnails for gallery cards via SVG <code>foreignObject</code> rendering with inlined styles and images. Scaled to 680 &times; 320 px.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="5" width="14" height="10" rx="1.5" stroke="white" stroke-width="1.5" fill="none"/><circle cx="7" cy="9" r="1.5" fill="white"/><path d="M3 13l4-3 3 2 4-3 3 2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>Auto-Capture</h3>
+        <p>Three seconds after the control loads, a thumbnail is captured automatically. Stylesheets and images are inlined to avoid tainted canvas errors.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon dark">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="3" stroke="white" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.5" fill="none"/><line x1="10" y1="2" x2="10" y2="5" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Manual Capture</h3>
+        <p>Click the camera button to capture on demand &mdash; useful for posing a specific UI state.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="4" y="3" width="12" height="14" rx="1.5" stroke="white" stroke-width="1.5" fill="none"/><path d="M7 10h6M7 13h4" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <h3>JPG / PNG / GIF</h3>
+        <p>Gallery cards display <code>.gif</code>, <code>.jpg</code>, and <code>.png</code> thumbnails. Animated GIFs play inline to show control interactions.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 13. Resource Shim / RESX ─── -->
+<section class="section" id="resources">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">13</span>getResource &amp; RESX Localization</h2>
+      <p>All bundle resources (images, fonts, RESX) preloaded at startup so <code>getResource()</code> returns base64 data synchronously &mdash; matching real Dynamics 365 timing.</p>
+    </div>
+    <div class="reveal" style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+      <div class="feature-card" style="grid-column:span 2">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+          <div>
+            <h3>Preload Cache</h3>
+            <p style="margin-top:8px"><code>context.resources.getResource()</code> returns base64 data <em>synchronously</em> from an in-memory cache populated at startup by scanning the bundle output directory. Matches Dynamics runtime timing so async-related bugs surface locally.</p>
+            <h3 style="margin-top:16px">RESX Parsing</h3>
+            <p>.resx files referenced in the manifest are parsed into a key-value map. <code>context.resources.getString(key)</code> returns the localized string. Uses fast-xml-parser with graceful fallback on errors.</p>
+            <div class="card-detail" style="margin-top:16px">
+              <ul>
+                <li>Extracts <code>&lt;data name="key"&gt;&lt;value&gt;</code> entries</li>
+                <li>Supports multiple .resx files per control</li>
+                <li>Synchronous resource access matches real runtime</li>
+                <li>Handles images, fonts, and localization strings</li>
+              </ul>
+            </div>
+          </div>
+          <div>
+            <div class="code-block" style="margin-top:0;font-size:.76rem">
+              <span class="code-label">strings.resx</span>
+&lt;<span class="keyword">data</span> <span class="var">name</span>=<span class="string">"Button_Save"</span>&gt;<br>
+&nbsp;&nbsp;&lt;<span class="keyword">value</span>&gt;Save Changes&lt;/<span class="keyword">value</span>&gt;<br>
+&lt;/<span class="keyword">data</span>&gt;<br>
+&lt;<span class="keyword">data</span> <span class="var">name</span>=<span class="string">"Label_Status"</span>&gt;<br>
+&nbsp;&nbsp;&lt;<span class="keyword">value</span>&gt;Current Status&lt;/<span class="keyword">value</span>&gt;<br>
+&lt;/<span class="keyword">data</span>&gt;
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 14. Console Panel ─── -->
+<section class="section" id="console">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">14</span>Console Panel</h2>
+      <p>Filterable, timestamped, color-coded log with nine categories covering every shim interaction.</p>
+    </div>
+    <div class="reveal">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px">
+        <span class="badge badge-blue">lifecycle</span>
+        <span class="badge badge-green">webAPI</span>
+        <span class="badge badge-red">navigation</span>
+        <span class="badge badge-amber">device</span>
+        <span class="badge" style="background:#ede4f5;color:#5c2d91">mode</span>
+        <span class="badge badge-blue">utils</span>
+        <span class="badge" style="background:#fde8d8;color:#8a4500">factory</span>
+        <span class="badge badge-green">data</span>
+        <span class="badge" style="background:#f5ddf0;color:#8b2d7a">scenario</span>
+      </div>
+      <div class="console-demo">
+        <div class="console-line"><span class="console-time">14:32:01.204</span><span class="console-cat cat-lifecycle">lifecycle</span><span class="console-msg">init { controlType: "virtual" }</span></div>
+        <div class="console-line"><span class="console-time">14:32:01.218</span><span class="console-cat cat-lifecycle">lifecycle</span><span class="console-msg">updateView { renderNum: 1, durationMs: 12 }</span></div>
+        <div class="console-line"><span class="console-time">14:32:01.450</span><span class="console-cat cat-webapi">webAPI</span><span class="console-msg">retrieveMultipleRecords { entityType: "bookableresourcebooking", filter: "..." }</span></div>
+        <div class="console-line"><span class="console-time">14:32:01.452</span><span class="console-cat cat-webapi">webAPI</span><span class="console-msg">retrieveMultipleRecords.result { count: 12, durationMs: 2, sizeBytes: 4820 }</span></div>
+        <div class="console-line"><span class="console-time">14:32:02.100</span><span class="console-cat cat-navigation">navigation</span><span class="console-msg">openForm { entityName: "bookableresourcebooking", entityId: "a1b2c3d4-..." }</span></div>
+        <div class="console-line"><span class="console-time">14:32:03.005</span><span class="console-cat cat-device">device</span><span class="console-msg">getCurrentPosition { coords: { latitude: 51.5074, longitude: -0.1278 } }</span></div>
+        <div class="console-line"><span class="console-time">14:32:03.520</span><span class="console-cat cat-mode">mode</span><span class="console-msg">isControlDisabled: false</span></div>
+        <div class="console-line"><span class="console-time">14:32:04.110</span><span class="console-cat cat-factory">factory</span><span class="console-msg">requestRender</span></div>
+        <div class="console-line"><span class="console-time">14:32:04.112</span><span class="console-cat cat-lifecycle">lifecycle</span><span class="console-msg">updateView { renderNum: 2, durationMs: 8 }</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 15. Context Shims ─── -->
+<section class="section" id="context">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">15</span>Context Shims <span class="badge badge-new">Complete surface</span></h2>
+      <p>A complete <code>ComponentFramework.Context</code> implementation. Every property your control expects &mdash; wired to safe mocks that log every call.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <h3>context.client</h3>
+        <p><code>isOffline()</code>, <code>getFormFactor()</code>, <code>getClient()</code>, <code>isNetworkAvailable()</code>.</p>
+      </div>
+      <div class="feature-card">
+        <h3>context.navigation</h3>
+        <p><code>openForm()</code>, <code>openUrl()</code>, <code>openAlertDialog()</code>, <code>openConfirmDialog()</code> &mdash; all logged with parameters.</p>
+      </div>
+      <div class="feature-card">
+        <h3>context.mode</h3>
+        <p><code>isControlDisabled</code>, <code>isVisible</code>, <code>allocatedWidth/Height</code>, <code>label</code> &mdash; all respected by the viewport.</p>
+      </div>
+      <div class="feature-card">
+        <h3>context.device</h3>
+        <p><code>captureImage</code>, <code>getBarcodeValue</code>, <code>getCurrentPosition</code>, <code>pickFile</code> &mdash; stubbed with plausible test data.</p>
+      </div>
+      <div class="feature-card">
+        <h3>context.formatting</h3>
+        <p>Date, number, and currency formatting with user locale and timezone from <code>userSettings</code>.</p>
+      </div>
+      <div class="feature-card">
+        <h3>context.userSettings</h3>
+        <p>User locale, timezone, and security roles &mdash; configurable so locale-sensitive rendering can be tested.</p>
+      </div>
+      <div class="feature-card">
+        <h3>context.utils</h3>
+        <p>Entity metadata lookups and lookup dialog stubs so <code>lookupObjects()</code> flows work end-to-end.</p>
+      </div>
+      <div class="feature-card">
+        <h3>context.page</h3>
+        <p><code>entityId</code> and <code>entityTypeName</code> for record-context controls &mdash; settable via properties panel.</p>
+      </div>
+      <div class="feature-card">
+        <h3>context.fluentDesignLanguage</h3>
+        <p>Theme token provider that updates with the dark mode toggle so Fluent UI controls re-theme live.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 16. Fluent UI Stubs ─── -->
+<section class="section" id="fluent">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">16</span>Fluent UI Platform Stubs <span class="badge badge-new">Virtual controls</span></h2>
+      <p>For virtual controls that depend on Fluent UI v8 or v9, the harness provides a Proxy-based stub with functional component implementations &mdash; all original code, no Microsoft source redistributed.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon purple">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="6" height="6" rx="1" fill="white"/><rect x="11" y="3" width="6" height="6" rx="1" fill="white" opacity=".7"/><rect x="3" y="11" width="6" height="6" rx="1" fill="white" opacity=".7"/><rect x="11" y="11" width="6" height="6" rx="1" fill="white" opacity=".4"/></svg>
+        </div>
+        <h3>Component Stubs</h3>
+        <p>Stack, TextField, Dropdown, Checkbox, Toggle, DatePicker, MessageBar, Modal, Dialog, Spinner, Icon, and more &mdash; functional React components that match the Fluent API surface.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.6" fill="none"/><path d="M10 6v4l3 2" stroke="white" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Icon Registry</h3>
+        <p><code>registerIcons()</code> supported. Unicode fallbacks for common Fluent icon names so your icons render without a full icon bundle.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 10a6 6 0 016-6M16 10a6 6 0 01-6 6" stroke="white" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M10 4v6l4 2" stroke="white" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </div>
+        <h3>React Global Aliases</h3>
+        <p>React and ReactDOM exposed as globals matching the Dynamics runtime, so virtual bundles built against <code>externals</code> load without redefinition errors.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 17. CSS Isolation ─── -->
+<section class="section" id="isolation">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">17</span>CSS Isolation <span class="badge badge-new">@layer pcf-control</span></h2>
+      <p>Control CSS is loaded into a CSS layer so Bootstrap resets and global styles from one control can't break the harness UI or sibling controls.</p>
+    </div>
+    <div class="reveal" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">
+      <div>
+        <div class="code-block">
+          <span class="code-label">How it works</span>
+<span class="comment">/* Harness Fluent UI styles — unlayered (highest priority) */</span><br>
+.harness-topbar { <span class="var">background</span>: white; }<br><br>
+<span class="comment">/* Control CSS loaded into pcf-control layer (lower priority) */</span><br>
+<span class="flag">@layer</span> pcf-control {<br>
+&nbsp;&nbsp;* { <span class="var">margin</span>: 0; } <span class="comment">/* Bootstrap reset — won't escape */</span><br>
+&nbsp;&nbsp;body { <span class="var">font-size</span>: 12px; } <span class="comment">/* scoped to control */</span><br>
+}
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="feature-card">
+          <h3>Harness Always Wins</h3>
+          <p>Unlayered styles always take priority over layered ones via CSS cascade rules &mdash; controls can't accidentally restyle harness chrome.</p>
+        </div>
+        <div class="feature-card">
+          <h3>Controls Still Work</h3>
+          <p>Within the control container, layered styles still apply normally. Your <code>body</code> resets and global selectors work; they just don't escape.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 18. Governance / Private Controls ─── -->
+<section class="section" id="governance">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">18</span>Governance &amp; Privacy <span class="badge badge-new">Team mode</span></h2>
+      <p>Small but critical features that keep large workspaces manageable for consulting teams and internal dev groups.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon dark">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="4" y="8" width="12" height="9" rx="1.5" stroke="white" stroke-width="1.5" fill="none"/><path d="M7 8V6a3 3 0 016 0v2" stroke="white" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Private Controls</h3>
+        <p>Drop a <code>.pcf-private</code> marker file in any control directory to hide it from the gallery by default. Toggle visibility with the switch in the toolbar.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon amber">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 14l4-4 3 3 5-5M15 8v5" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        </div>
+        <h3>Package Size Warnings</h3>
+        <p>Gallery cards display <code>out/</code> directory size with color-coded thresholds: amber &gt; 200 KB, red &gt; 500 KB. Catch bundle bloat before deploying.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2L3 6v4c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6l-7-4z" stroke="white" stroke-width="1.6" fill="none" stroke-linejoin="round"/><path d="M7 10l2 2 4-4" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>Zero MS SDK Code</h3>
+        <p>Every shim, stub, and context is original code. No Microsoft SDK source is bundled or redistributed &mdash; safe to fork, share, and embed inside your own repo.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 19. Xrm Globals & Form Context ─── -->
+<section class="section" id="xrm">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">19</span>Xrm Globals &amp; Form Context <span class="badge badge-new">Just shipped</span></h2>
+      <p>Controls that reach beyond <code>context.*</code> and call <code>Xrm.WebApi</code>, <code>Xrm.Navigation</code>, or <code>formContext</code> APIs now run unmodified. The harness installs <code>window.Xrm</code> globals at startup with the same surface a real form provides.</p>
+    </div>
+    <div class="feature-grid reveal">
+      <div class="feature-card">
+        <div class="card-icon blue">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="14" height="14" rx="2" stroke="white" stroke-width="1.5" fill="none"/><path d="M7 7l3 3-3 3M11 13h3" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3><code>Xrm.WebApi</code></h3>
+        <p>Full <code>retrieveRecord</code>, <code>retrieveMultipleRecords</code>, <code>createRecord</code>, <code>updateRecord</code>, <code>deleteRecord</code>, plus <code>execute()</code> and <code>executeMultiple()</code> for custom actions and bound functions &mdash; routed through the same OData mock as <code>context.webAPI</code>.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon purple">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke="white" stroke-width="1.5" fill="none"/><path d="M3 8h14M6 12h8" stroke="white" stroke-width="1.5"/></svg>
+        </div>
+        <h3>Dialog v8 / v9 Compatibility</h3>
+        <p>Recent fix unifies dialog mocking across both Fluent UI v8 and v9 controls. <code>Xrm.Navigation.openAlertDialog</code>, <code>openConfirmDialog</code>, and <code>openErrorDialog</code> render correctly regardless of platform library version.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon green">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 5h14v10H3z" stroke="white" stroke-width="1.5" fill="none"/><circle cx="6" cy="9" r="1.2" fill="white"/><path d="M9 9h6" stroke="white" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Form Notification Banner</h3>
+        <p><code>formContext.ui.setFormNotification()</code> and <code>clearFormNotification()</code> render an authentic notification banner inside the viewport &mdash; positioned exactly where it appears in a real model-driven form.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon amber">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M5 3h10v14H5z" stroke="white" stroke-width="1.5" fill="none"/><path d="M8 7h4M8 10h4M8 13h2" stroke="white" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </div>
+        <h3><code>formContext</code> Surface</h3>
+        <p>Attribute access via <code>getAttribute</code>, control access via <code>getControl</code>, save/refresh hooks, dirty tracking, and event registration (<code>addOnSave</code>, <code>addOnChange</code>) &mdash; enough to run typical onLoad / onSave logic locally.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon dark">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.5" fill="none"/><path d="M10 6v4l3 2" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <h3><code>Xrm.Utility</code></h3>
+        <p><code>getGlobalContext()</code>, <code>showProgressIndicator</code>, <code>closeProgressIndicator</code>, and entity-metadata helpers stubbed with sensible defaults so utility-heavy controls don't blow up at startup.</p>
+      </div>
+      <div class="feature-card">
+        <div class="card-icon orange">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 10a7 7 0 0114 0M10 3v3M10 14v3M3 10h3M14 10h3" stroke="white" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+        </div>
+        <h3>Console-Logged</h3>
+        <p>Every <code>Xrm.*</code> call is logged to the console panel under the <strong>navigation</strong>, <strong>webAPI</strong>, or <strong>utils</strong> categories with full parameters &mdash; so you can see exactly which Xrm call your control is making and what came back.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 20. API Coverage Snapshot ─── -->
+<section class="section" id="coverage">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">20</span>API Coverage Snapshot <span class="badge badge-new">100% — M1 shipped</span></h2>
+      <p>Where the shims sit today against the real PCF runtime. Counted method-by-method against <code>@types/powerapps-component-framework</code> and <code>@types/xrm</code>, validated by the in-repo Conformance Tester grid (58/58 pass, 0 fail, 0 n/a).</p>
+    </div>
+    <div class="reveal">
+      <div class="coverage-grid">
+        <div class="coverage-card high">
+          <h3>ComponentFramework.Context <span class="pct">100%</span></h3>
+          <p class="coverage-meta">A control that lives entirely inside <code>context.*</code> runs unmodified.</p>
+          <div class="cov-row"><span class="cov-name"><code>context.client</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.device</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.factory</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.formatting</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.mode</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.navigation</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.parameters</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.resources</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.userSettings</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.utils</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.webAPI</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.events</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.fluentDesignLanguage</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>context.copilot</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+        </div>
+
+        <div class="coverage-card high">
+          <h3>Xrm.* globals + form APIs <span class="pct">100%</span></h3>
+          <p class="coverage-meta">M1 P1+P2 closed the form-level gap. All Xrm.* namespaces + <code>formContext</code> + <code>executionContext</code> ship at parity with the live UCI host.</p>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.WebApi</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.Navigation</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.Utility</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.Page.ui</code> notif</span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.Page</code> form API</span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>formContext</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>executionContext</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.Device</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.Encoding</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.App</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+          <div class="cov-row"><span class="cov-name"><code>Xrm.Panel</code></span><div class="cov-track"><div class="cov-fill f100" style="width:100%"></div></div><span class="cov-pct h">100%</span></div>
+        </div>
+      </div>
+      <div class="coverage-summary">
+        <div class="icon">✓</div>
+        <p><strong>Milestone 1 (UCI Fidelity &amp; API Coverage) shipped.</strong> The Conformance Tester grid (<code>samples/ConformanceTester</code>) exercises every shim and is the gate that confirms 100%. Multi-control hosting falls out for free &mdash; no separate "form simulator" milestone needed.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 21. Date Rebase / Time Travel ─── -->
+<section class="section" id="daterebase">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2><span class="section-number">21</span>Date Rebase &amp; Time Travel <span class="badge badge-new">Just shipped</span></h2>
+      <p>Test scenarios capture an <em>anchor date</em>. When a scenario is loaded, every date in its entity records is rebased relative to today &mdash; so a saved scenario stays meaningful months later instead of decaying into stale "yesterday's tomorrow."</p>
+    </div>
+    <div class="reveal" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">
+      <div>
+        <div class="feature-card">
+          <h3>Anchor + Offset Model</h3>
+          <p>A scenario records the date it was saved as the anchor. Each entity record's date fields are stored as offsets from that anchor. On load, the harness rebases every offset onto today's date.</p>
+        </div>
+        <div class="feature-card" style="margin-top:14px">
+          <h3>Why It Matters</h3>
+          <p>A "today's bookings" scenario built in March still shows bookings for today in November. Bug repros stay reproducible. Demos don't go stale. Field Service scenarios always test the present.</p>
+        </div>
+      </div>
+      <div>
+        <div class="code-block" style="margin-top:0">
+          <span class="code-label">Saved scenario</span>
+          <button class="code-copy" onclick="copyCode(this)">Copy</button>
+          {<br>
+          &nbsp;&nbsp;<span class="string">"name"</span>: <span class="string">"Today's bookings"</span>,<br>
+          &nbsp;&nbsp;<span class="string">"savedAt"</span>: <span class="string">"2026-03-15T00:00:00Z"</span>,<br>
+          &nbsp;&nbsp;<span class="string">"dateRebase"</span>: {<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;<span class="string">"anchor"</span>: <span class="string">"2026-03-15"</span>,<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;<span class="string">"mode"</span>: <span class="string">"relative"</span><br>
+          &nbsp;&nbsp;}<br>
+          }
+        </div>
+        <p style="margin-top:12px;font-size:.82rem;color:var(--neutral-40)">When you load this scenario today, every <code>starttime</code>, <code>scheduledstart</code>, and <code>endtime</code> in your data is automatically shifted by the same delta &mdash; preserving the original relative gaps between records.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Project Structure ─── -->
+<section class="section" id="structure">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>Project Structure</h2>
+      <p>Expected layout for a PCF control that fully integrates with the Workbench.</p>
+    </div>
+    <div class="reveal">
+      <div class="tree">
+<span class="dir">MyControl/</span><br>
+&nbsp;&nbsp;<span class="dir">MyControl/</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">ControlManifest.Input.xml</span> &nbsp;<span class="comment"># Properties, features, resources (source of truth)</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">index.ts</span> &nbsp;<span class="comment"># PCF lifecycle class (init / updateView / destroy)</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="dir">css/</span> &nbsp;<span class="comment"># Scoped CSS with project-specific prefix</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="dir">generated/</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">ManifestTypes.d.ts</span> &nbsp;<span class="comment"># Auto-generated &mdash; do not hand-edit</span><br>
+&nbsp;&nbsp;<span class="dir">out/</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="dir">controls/MyControl/</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">bundle.js</span> &nbsp;<span class="comment"># Required: compiled control bundle</span><br>
+&nbsp;&nbsp;<span class="file">test-scenarios.json</span> &nbsp;<span class="comment"># Source of truth for mock entity records + harness state</span><br>
+&nbsp;&nbsp;<span class="file">data.json</span> &nbsp;<span class="comment"># Legacy — auto-migrated into the active scenario at first launch (optional)</span><br>
+&nbsp;&nbsp;<span class="file">thumbnail.jpg</span> &nbsp;<span class="comment"># Gallery thumbnail (also .png, .gif)</span><br>
+&nbsp;&nbsp;<span class="file">.pcf-private</span> &nbsp;<span class="comment"># Optional: hide from gallery by default</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+<!-- ════════ END FEATURES VIEW ════════ -->
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- ════════════ VIEW 2: WHY WORKBENCH? ═══════════════════════ -->
+<!-- ════════════════════════════════════════════════════════ -->
+<div class="view-panel" data-view-panel="why">
+
+<div id="why-open"></div>
+
+<!-- ── Why hero ─── -->
+<section style="background:var(--neutral-100);border-bottom:1px solid var(--neutral-90)">
+  <div class="container">
+    <div class="why-hero reveal">
+      <h2>Why PCF Workbench?</h2>
+      <p>The <code>pcf-scripts start</code> test harness was designed to answer one question: "does my control load?" Workbench was built to answer every question that comes after.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── The Problem / The Answer ─── -->
+<section class="section" style="padding-top:64px">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>The problem it solves</h2>
+      <p>Every PCF team hits the same wall. The built-in harness shows the control in isolation on a desktop browser &mdash; but controls in production run on phones, with flaky networks, inside Mobile Offline Profiles, against real Dataverse schemas.</p>
+    </div>
+    <div class="split reveal">
+      <div class="split-card problem">
+        <h3>Standard <code>pcf-scripts start</code> <span class="pill">Pain</span></h3>
+        <ul>
+          <li>One control at a time &mdash; no way to browse a project of 20 controls</li>
+          <li>No device emulation &mdash; you ship to mobile hoping it fits</li>
+          <li>No network simulation &mdash; offline-first is blind until production</li>
+          <li>No WebAPI &mdash; every test requires pushing to a real environment</li>
+          <li>No lifecycle visibility &mdash; re-render loops surface as "it feels slow"</li>
+          <li>No memory / leak detection &mdash; Field Service Mobile dies in the field</li>
+          <li>No reproducible scenarios &mdash; bug repros are tribal knowledge</li>
+          <li>Slow feedback loop &mdash; build, push, open form, reproduce, repeat</li>
+        </ul>
+      </div>
+      <div class="split-card solution">
+        <h3>With PCF Workbench <span class="pill">Win</span></h3>
+        <ul>
+          <li>Gallery of every control, searchable, with thumbnails &amp; build status</li>
+          <li>Four device presets + CSS container queries for true responsive testing</li>
+          <li>Offline / Slow 3G / Fast 3G / Custom latency, applied to every WebAPI call</li>
+          <li>WebAPI mock with full OData <code>$filter</code>, <code>$select</code>, <code>$orderby</code>, paging</li>
+          <li>Lifecycle monitor with health checks for re-render loops and missing cleanup</li>
+          <li>Resource leak detection: listeners, timers, observers reported after destroy</li>
+          <li>Save / load / export test scenarios &mdash; ship bug repros with the PR</li>
+          <li>Hot reload on <code>bundle.js</code> &mdash; no deploys to iterate</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Value Props ─── -->
+<section class="section" style="background:var(--neutral-100)">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>Four reasons to use it</h2>
+      <p>The Workbench is built around the jobs that eat most of a PCF developer's week.</p>
+    </div>
+    <div class="value-grid reveal">
+      <div class="value-card">
+        <div class="value-emoji">
+          <svg width="28" height="28" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="white" stroke-width="1.6" fill="none"/><path d="M10 6v4l3 2" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Ship faster</h3>
+        <p>Iterate without <code>pac pcf push</code>. Build, hot reload, test against mock data, repeat &mdash; all local. The deploy is a release step, not a test step.</p>
+        <div class="value-stat"><strong>Seconds</strong> per iteration vs. minutes per Dataverse push</div>
+      </div>
+      <div class="value-card">
+        <div class="value-emoji">
+          <svg width="28" height="28" viewBox="0 0 20 20" fill="none"><path d="M10 2L3 6v4c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6l-7-4z" stroke="white" stroke-width="1.6" fill="none" stroke-linejoin="round"/><path d="M7 10l2 2 4-4" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>Catch bugs before production</h3>
+        <p>Resource leaks, re-render loops, unstable callbacks, tainted canvas, oversized bundles &mdash; all surfaced in dev. These are the bugs that kill Field Service Mobile in the field.</p>
+        <div class="value-stat"><strong>Every</strong> WebAPI call logged with duration, size, count</div>
+      </div>
+      <div class="value-card">
+        <div class="value-emoji">
+          <svg width="28" height="28" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="5" height="5" rx="1" fill="white"/><rect x="12" y="3" width="5" height="5" rx="1" fill="white" opacity=".7"/><rect x="3" y="12" width="5" height="5" rx="1" fill="white" opacity=".7"/><rect x="12" y="12" width="5" height="5" rx="1" fill="white" opacity=".4"/></svg>
+        </div>
+        <h3>Test real conditions</h3>
+        <p>Offline mode, Slow 3G, iPad in portrait, dark mode, disabled state &mdash; every environment your end user has, reproducible with one click.</p>
+        <div class="value-stat"><strong>Four</strong> device presets &middot; <strong>Five</strong> network modes</div>
+      </div>
+      <div class="value-card">
+        <div class="value-emoji">
+          <svg width="28" height="28" viewBox="0 0 20 20" fill="none"><path d="M4 8h12M4 12h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="8" stroke="white" stroke-width="1.4" fill="none"/></svg>
+        </div>
+        <h3>Share context with your team</h3>
+        <p>Test scenarios are JSON. Attach them to PRs, paste them into bug reports, commit them with the control. A bug repro is now a one-line instruction: "load the <em>edge-case-empty-lookup</em> scenario."</p>
+        <div class="value-stat"><strong>JSON</strong> scenarios, versioned alongside your code</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Who it's for ─── -->
+<section class="section">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>Who it's for</h2>
+      <p>PCF Workbench is valuable at three points in the PCF lifecycle.</p>
+    </div>
+    <div class="persona-grid reveal">
+      <div class="persona-card">
+        <div class="persona-role">Author</div>
+        <h4>PCF developers building new controls</h4>
+        <p>Fast iteration, visibility into every lifecycle hook, property-editor generated from the manifest. Stop pushing half-built controls to a sandbox just to see them render.</p>
+      </div>
+      <div class="persona-card amber">
+        <div class="persona-role">Maintainer</div>
+        <h4>Teams inheriting legacy controls</h4>
+        <p>Resource leak detection and render timeline turn a vague "it's slow on mobile" bug into a specific line in a specific hook. Gallery mode makes a 30-control project browsable.</p>
+      </div>
+      <div class="persona-card green">
+        <div class="persona-role">Reviewer</div>
+        <h4>Tech leads and reviewers</h4>
+        <p>Load any control, load any saved scenario, eyeball the render timeline and WebAPI log. Approve PRs with evidence, not faith.</p>
+      </div>
+      <div class="persona-card purple">
+        <div class="persona-role">Mobile-First Dev</div>
+        <h4>Field Service Mobile engineers</h4>
+        <p>Offline-mode routing, Mobile Offline Profile simulation, CSS container queries for accurate responsive layouts at phone sizes. The mobile bugs that used to need a real device now surface in dev.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Workflow comparison ─── -->
+<section class="section" style="background:var(--neutral-100)">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>What a fix actually costs</h2>
+      <p>A typical iteration &mdash; reproducing and fixing a bug that only appears when the control is disabled on a phone, offline.</p>
+    </div>
+    <div class="workflow-compare reveal">
+      <div class="workflow-card before">
+        <h4>Without the Workbench</h4>
+        <ol class="workflow-steps">
+          <li>Edit TypeScript, run <code>npm run build</code></li>
+          <li><code>pac pcf push --publisher-prefix cli</code></li>
+          <li>Open model-driven app in browser</li>
+          <li>Switch to mobile emulation in DevTools</li>
+          <li>Log in, navigate to the form, open the record</li>
+          <li>Bump manifest version, re-push (cache)</li>
+          <li>Open dev tools, try to repro offline by disabling network</li>
+          <li>Realise disabled state isn't in browser mode &mdash; ship to a real phone</li>
+          <li>Hand phone to tester, hope they can repro</li>
+        </ol>
+        <div class="workflow-time">
+          <span class="workflow-time-label">Typical cycle</span>
+          <span class="workflow-time-value">15&ndash;20 min</span>
+        </div>
+      </div>
+      <div class="workflow-card after">
+        <h4>With PCF Workbench</h4>
+        <ol class="workflow-steps">
+          <li>Edit TypeScript, run <code>npm run build</code></li>
+          <li>Harness hot-reloads the bundle automatically</li>
+          <li>Load saved scenario: <em>offline-phone-disabled</em></li>
+          <li>Check lifecycle + render timeline for the bug</li>
+          <li>Fix. Reload. Confirm leak detector is clean.</li>
+        </ol>
+        <div class="workflow-time">
+          <span class="workflow-time-label">Typical cycle</span>
+          <span class="workflow-time-value">&lt; 60 sec</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Comparison matrix ─── -->
+<section class="section" id="compare">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>Full comparison: <code>pcf-scripts start</code> vs PCF Workbench</h2>
+      <p>Feature-by-feature. Both tools run PCF controls locally &mdash; the difference is what you can <em>see, test, and prove</em> while they're running.</p>
+    </div>
+    <div class="compare-wrap reveal">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Capability</th>
+            <th>pcf-scripts start</th>
+            <th>PCF Workbench</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="cat-row"><td colspan="3">Discovery &amp; Navigation</td></tr>
+          <tr>
+            <td>Gallery of all controls in workspace<span class="compare-desc">Searchable cards with thumbnails and metadata</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Single-control mode<span class="compare-desc">Open one control directly</span></td>
+            <td><span class="compare-yes">✓</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Build status &amp; package size badges<span class="compare-desc">Spot missing bundles or bloated packages</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Private control filter (<code>.pcf-private</code>)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Device &amp; Viewport</td></tr>
+          <tr>
+            <td>Device presets<span class="compare-desc">Desktop, iPhone 14 Pro, Pixel 7, iPad</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Auto form-factor in <code>context.client</code><span class="compare-desc">Desktop=1, Tablet=2, Phone=3</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>CSS container queries for responsive<span class="compare-desc"><code>@media</code> auto-converted to <code>@container</code></span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Dark mode toggle<span class="compare-desc">Updates <code>context.fluentDesignLanguage</code> tokens</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Network &amp; Offline</td></tr>
+          <tr>
+            <td>Network throttling<span class="compare-desc">Offline, Slow 3G, Fast 3G, Custom latency</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Online / Offline store routing<span class="compare-desc">Mirrors real Dynamics <code>webAPI.online</code> / <code>webAPI.offline</code></span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Data &amp; WebAPI</td></tr>
+          <tr>
+            <td>WebAPI mock (createRecord, updateRecord, etc.)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>OData <code>$filter</code>, <code>$select</code>, <code>$orderby</code>, paging</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Data-set shim with lookup resolution<span class="compare-desc">Formatted values, <code>_field_value</code>, linked entities</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Mock data via test scenarios</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Properties &amp; Testing</td></tr>
+          <tr>
+            <td>Type-aware property editors<span class="compare-desc">Text, OptionSet dropdowns, DatePicker, Lookup, Currency</span></td>
+            <td><span class="compare-partial">basic</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Page context (<code>entityId</code>, <code>entityTypeName</code>)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Save / load test scenarios (localStorage + JSON)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Import / export scenarios as JSON</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Auto-generate scenarios from manifest</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Debugging &amp; Diagnostics</td></tr>
+          <tr>
+            <td>Lifecycle monitor<span class="compare-desc">init, updateView, getOutputs, destroy, notifyOutputChanged</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Render timeline + 16 ms budget line<span class="compare-desc">Last 50 <code>updateView</code> durations</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>DOM node + JS heap metrics</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>WebAPI call log<span class="compare-desc">Duration, size, record count, OData query</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Resource leak detection<span class="compare-desc">Event listeners, timers, observers after destroy</span></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Health checks for re-render loops</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Categorized console (9 categories)</td>
+            <td><span class="compare-partial">basic</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Context Shims</td></tr>
+          <tr>
+            <td><code>context.navigation</code> (openForm, openUrl, dialogs)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td><code>context.device</code> (camera, barcode, GPS, file picker)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td><code>context.mode</code> (disabled, visible, allocatedWidth/Height)</td>
+            <td><span class="compare-partial">basic</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td><code>context.utils</code> (lookupObjects, entity metadata)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td><code>context.formatting</code> / <code>userSettings</code></td>
+            <td><span class="compare-partial">basic</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td><code>context.resources.getResource()</code> synchronous cache</td>
+            <td><span class="compare-partial">partial</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>RESX localization parsing</td>
+            <td><span class="compare-partial">basic</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Virtual (React) Controls</td></tr>
+          <tr>
+            <td>React/ReactDOM global aliases</td>
+            <td><span class="compare-yes">✓</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Fluent UI v8 / v9 stubs (Proxy-based)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Icon registry with Unicode fallbacks</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Stable-reference callback verification</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Dev Experience</td></tr>
+          <tr>
+            <td>Hot reload on <code>bundle.js</code> change</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Thumbnail capture (auto + manual)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>CSS isolation via <code>@layer</code></td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>No build step (Vite on-the-fly TS)</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+
+          <tr class="cat-row"><td colspan="3">Licensing &amp; Portability</td></tr>
+          <tr>
+            <td>MIT license, no Microsoft SDK code bundled</td>
+            <td><span class="compare-partial">MS tool</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+          <tr>
+            <td>Forkable / embeddable in internal repos</td>
+            <td><span class="compare-no">✕</span></td>
+            <td><span class="compare-yes">✓</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:14px;font-size:.78rem;color:var(--neutral-40);text-align:center">PCF Workbench is an independent open-source project &mdash; not affiliated with or endorsed by Microsoft.</p>
+  </div>
+</section>
+
+<!-- ── CTA ─── -->
+<section class="section" style="padding-top:32px">
+  <div class="container reveal">
+    <div class="cta-box">
+      <h3>Ready to trade guesswork for evidence?</h3>
+      <p>Clone the repo, set one environment variable, and every control in your workspace is in a proper development environment in under a minute.</p>
+      <div class="hero-actions" style="justify-content:center">
+        <a href="#quick-start" class="btn btn-primary" data-view-link="features">View Quick Start</a>
+        <a href="https://github.com/jaduplesms/PCF-Workbench" target="_blank" rel="noopener" class="btn btn-outline">Star on GitHub</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+<!-- ════════ END WHY VIEW ════════ -->
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- ════════════ VIEW 3: AI BUILD LOOP ═══════════════════════ -->
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- ════════════ VIEW 3: AI BUILD LOOP ═══════════════════════ -->
+<!-- ════════════════════════════════════════════════════════ -->
+<div class="view-panel" data-view-panel="ai-loop">
+
+<!-- ── Section A: Build a NEW control with AI ─── -->
+<section style="background:var(--neutral-100);border-bottom:1px solid var(--neutral-90)">
+  <div class="container">
+    <div class="why-hero reveal">
+      <span class="badge badge-new" style="margin-bottom:12px;display:inline-block">Section 1 of 2 &mdash; Building</span>
+      <h2>Build entire PCFs with AI &mdash; not just test them</h2>
+      <p>PCF Workbench ships <strong>two Copilot CLI skills</strong> that pair up to drive the full <em>requirement &rarr; code &rarr; render &rarr; verify &rarr; ship</em> loop on your laptop. <code>pcf-engineer</code> authors and reviews the code, <code>pcf-workbench</code> runs the harness and reports back &mdash; in a tight feedback loop where the AI fixes its own mistakes before you ever push to Dataverse. See <a href="https://github.com/jaduplesms/PCF-Workbench/blob/main/BUILDING.md" target="_blank" rel="noopener"><code>BUILDING.md</code></a> for the full guide.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+
+    <div class="reveal" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:48px">
+      <div style="padding:24px;background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-m)">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+          <div style="width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#0078D4,#106EBE);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700">PE</div>
+          <h3 style="font-size:1.1rem;margin:0"><code>pcf-engineer</code></h3>
+        </div>
+        <p style="font-size:.9rem;color:var(--neutral-30);margin:0 0 10px">The senior PCF engineer in your terminal. Knows the official Microsoft Learn API surface plus the hard-won patterns Microsoft doesn't document.</p>
+        <ul style="font-size:.82rem;color:var(--neutral-40);line-height:1.6;padding-left:18px;margin:6px 0 0">
+          <li>Scaffolds manifests, <code>index.ts</code>, virtual vs standard controls</li>
+          <li>Reviews for correctness, a11y, perf, 30+ antipatterns</li>
+          <li>Field-bound, dataset, and lookup patterns</li>
+          <li>Field Service Mobile / offline considerations</li>
+          <li><code>isAuthoringMode</code> design-time UX (InfoCard-style previews)</li>
+          <li>Fluent UI v8 / v9 integration, lifecycle correctness, no leaks</li>
+        </ul>
+      </div>
+      <div style="padding:24px;background:var(--neutral-100);border:1px solid var(--neutral-90);border-radius:var(--radius-m)">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+          <div style="width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#7B61FF,#5B45CC);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700">PW</div>
+          <h3 style="font-size:1.1rem;margin:0"><code>pcf-workbench</code></h3>
+        </div>
+        <p style="font-size:.9rem;color:var(--neutral-30);margin:0 0 10px">Operates this harness. Picks the launch mode, wires test scenarios, drives the build &rarr; render &rarr; report loop, hands structured JSON back to the AI.</p>
+        <ul style="font-size:.82rem;color:var(--neutral-40);line-height:1.6;padding-left:18px;margin:6px 0 0">
+          <li>One-shot "render with scenario X and report what broke"</li>
+          <li>Headless acceptance gate after any non-trivial code change</li>
+          <li>Device / network emulation (desktop, tablet, mobile, 3G, offline)</li>
+          <li>Leak triage &mdash; diffs listeners/timers/observers across <code>init</code>/<code>destroy</code></li>
+          <li>Build watcher &mdash; rebuild your sample, harness HMRs automatically</li>
+          <li>Scenario replay so regressions get caught the moment they regress</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="usage-grid reveal" style="display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start">
+
+      <div>
+        <h3 style="font-size:1.15rem;margin-bottom:8px">1. One-time setup</h3>
+        <p style="font-size:.92rem;color:var(--neutral-30);margin-bottom:0">Clone the repo &mdash; both skills auto-load when you run <code>copilot</code> inside it. No install step.</p>
+<pre class="code-block"><span class="comment"># Power Platform CLI + Copilot CLI</span>
+dotnet tool install --global Microsoft.PowerApps.CLI.Tool
+npm install -g @github/copilot
+
+<span class="comment"># Clone &mdash; skills in .copilot/skills/ auto-register</span>
+git clone https://github.com/jaduplesms/PCF-Workbench.git
+cd PCF-Workbench</pre>
+        <p style="font-size:.82rem;color:var(--neutral-40);margin-top:12px">Optional &mdash; copy into your user-scope to use them in <em>every</em> workspace: <code>Copy-Item -Recurse -Force .\.copilot\skills\* "$env:USERPROFILE\.copilot\skills\"</code></p>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">2. Scaffold a new control</h3>
+<pre class="code-block">mkdir samples\MyControl
+cd samples\MyControl
+pac pcf init --namespace YourCo --name MyControl `
+             --template field --framework react `
+             --run-npm-install</pre>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">3. Plan first &mdash; don't jump to code</h3>
+        <p style="font-size:.92rem;color:var(--neutral-30);margin:0 0 10px">The single biggest predictor of a clean AI build is a written plan you've signed off on <em>before</em> any code is generated. Ask Copilot to produce two artifacts and stop:</p>
+        <ol style="font-size:.88rem;color:var(--neutral-40);line-height:1.7;padding-left:20px;margin:0 0 12px">
+          <li><strong>Design document</strong> &mdash; bound property, manifest properties, UX states (default / focus / disabled / error / empty), Fluent component choice, a11y notes, edge cases. You can write it yourself or co-author it with Copilot.</li>
+          <li><strong>Milestoned plan with todos</strong> &mdash; M1: manifest + skeleton, M2: render + bound value, M3: validation + a11y, M4: scenarios + headless gate. Each milestone has explicit acceptance criteria.</li>
+        </ol>
+        <p style="font-size:.92rem;color:var(--neutral-30);margin:0 0 10px">Review both, push back, iterate. <em>Only then</em> green-light the build. This catches half the bugs before a single line is written and gives you a checklist to verify against later.</p>
+<pre class="code-block"><span class="var">PS</span> C:\PCF-Workbench&gt; copilot
+<span class="string">&gt; I want a MyControl in samples\MyControl that lets a user
+&gt; rate a record 0-5 stars, writing back to a Whole.None field.
+&gt;
+&gt; Before writing any code, co-author with me:
+&gt;  1. A short design doc (DESIGN.md) covering bound property,
+&gt;     manifest properties, UX states, a11y, edge cases
+&gt;  2. A milestoned plan (PLAN.md) with todos and acceptance
+&gt;     criteria per milestone
+&gt;
+&gt; Stop after the plan. I'll review and approve before you build.</span></pre>
+        <p style="font-size:.82rem;color:var(--neutral-40);margin-top:12px">Copilot drafts both files, you tighten them, then say <em>"go"</em>. The skills now have an explicit contract to build against &mdash; not a vibe.</p>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">4. Build &mdash; then let the loop close itself</h3>
+<pre class="code-block"><span class="string">&gt; Plan approved. Execute M1, then run the headless
+&gt; harness loop and report. Stop at the first failing
+&gt; milestone so I can review.</span></pre>
+        <p style="font-size:.82rem;color:var(--neutral-40);margin-top:12px"><code>pcf-engineer</code> writes the manifest + <code>index.ts</code> + React component per the plan. <code>pcf-workbench</code> builds it, runs each scenario headlessly, captures screenshots + JSON, and hands the result back. If anything fails, Copilot patches the code and reruns &mdash; ticking off the plan's todos as it goes. Loop until green &mdash; <em>no</em> Dataverse round-trip.</p>
+      </div>
+
+      <div>
+        <h3 style="font-size:1.15rem;margin-bottom:8px">Why this changes the workflow</h3>
+        <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.82rem;color:var(--neutral-30)">
+          <thead><tr style="border-bottom:1px solid var(--neutral-90)">
+            <th style="text-align:left;padding:8px 6px;font-weight:600;color:var(--neutral-20)">Step</th>
+            <th style="text-align:left;padding:8px 6px;font-weight:600;color:var(--neutral-20)">Without AI loop</th>
+            <th style="text-align:left;padding:8px 6px;font-weight:600;color:var(--neutral-20)">With AI loop</th>
+          </tr></thead>
+          <tbody>
+            <tr style="border-bottom:1px solid var(--neutral-90)"><td style="padding:8px 6px">Decide bound property</td><td style="padding:8px 6px">Manual research</td><td style="padding:8px 6px"><code>pcf-engineer</code> enforces conventions</td></tr>
+            <tr style="border-bottom:1px solid var(--neutral-90)"><td style="padding:8px 6px">Wire lifecycle</td><td style="padding:8px 6px">Error-prone</td><td style="padding:8px 6px">Correct first time</td></tr>
+            <tr style="border-bottom:1px solid var(--neutral-90)"><td style="padding:8px 6px">Build + render</td><td style="padding:8px 6px"><code>npm run build</code> + solution import</td><td style="padding:8px 6px">Watcher rebuilds + HMR</td></tr>
+            <tr style="border-bottom:1px solid var(--neutral-90)"><td style="padding:8px 6px">Test scenarios</td><td style="padding:8px 6px">Click through Dataverse forms</td><td style="padding:8px 6px">Saved JSON scenarios replay instantly</td></tr>
+            <tr style="border-bottom:1px solid var(--neutral-90)"><td style="padding:8px 6px">Diagnose leaks / a11y</td><td style="padding:8px 6px">DevTools by hand</td><td style="padding:8px 6px">Harness flags in-panel</td></tr>
+            <tr><td style="padding:8px 6px">Pre-ship verify</td><td style="padding:8px 6px">Hope for the best</td><td style="padding:8px 6px">Headless gate &mdash; CI-ready</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">Iterate by extending the plan</h3>
+<pre class="code-block"><span class="string">&gt; Add a new milestone to PLAN.md: support a "max length"
+&gt; manifest property read via context.parameters.maxLength.raw.
+&gt; Update DESIGN.md's UX states if it affects the error path,
+&gt; then build once I approve.</span></pre>
+        <p style="font-size:.82rem;color:var(--neutral-40);margin-top:8px">New work goes into the plan first. <code>pcf-engineer</code> bumps the manifest version and updates <code>index.ts</code>; <code>pcf-workbench</code> rebuilds and reruns scenarios. Saved scenarios catch regressions instantly.</p>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:24px">Sample 3-line prompt &mdash; with plan-first baked in</h3>
+<pre class="code-block"><span class="string">&gt; New dataset control in samples\PercentBar: each row is
+&gt; a horizontal bar where width = (row.value / maxValue) * 100%.
+&gt; Plan first (DESIGN.md + PLAN.md), wait for my OK, then build
+&gt; and screenshot 5 rows to confirm proportional.</span></pre>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:24px">Honest caveats</h3>
+        <ul style="font-size:.82rem;color:var(--neutral-40);line-height:1.7;padding-left:18px;margin-top:6px">
+          <li>AI doesn't replace knowing the platform &mdash; garbage requirement in, garbage control out</li>
+          <li>Harness targets ~95% UCI parity &mdash; ribbon / XrmAddOn / a few offline FS APIs still need a real env</li>
+          <li>Bundle size and a11y are your call &mdash; harness flags them, AI fixes when asked, bar is yours</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <!-- ── Use it in VS Code subsection ─── -->
+    <div class="reveal" style="margin-top:48px;padding:28px 32px;background:linear-gradient(135deg,rgba(0,120,212,.06),rgba(123,97,255,.06));border:1px solid var(--neutral-90);border-radius:var(--radius-m)">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+        <svg width="32" height="32" viewBox="0 0 100 100" aria-hidden="true"><path fill="#0078D4" d="M70 5L30 45 12 30 5 36v28l7 6 18-15 40 40 25-12V17L70 5zM30 65L18 50l12-15v30zm40 8L46 50l24-23v46z"/></svg>
+        <div>
+          <h3 style="font-size:1.25rem;margin:0">Use it in VS Code</h3>
+          <p style="font-size:.85rem;color:var(--neutral-40);margin:2px 0 0">Prefer an IDE over a terminal? The same skills drive GitHub Copilot Chat inside VS Code.</p>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start">
+        <div>
+          <h4 style="font-size:.98rem;margin:0 0 8px">1. Install the extensions</h4>
+          <p style="font-size:.88rem;color:var(--neutral-30);margin:0 0 10px">Two extensions, both from the VS Code Marketplace:</p>
+          <ul style="font-size:.85rem;color:var(--neutral-40);line-height:1.7;padding-left:18px;margin:0">
+            <li><strong>GitHub Copilot</strong> &mdash; inline completions</li>
+            <li><strong>GitHub Copilot Chat</strong> &mdash; chat + agent mode (the part that reads skills)</li>
+          </ul>
+
+          <h4 style="font-size:.98rem;margin:20px 0 8px">2. Open the PCF Workbench repo</h4>
+<pre class="code-block">code C:\path\to\PCF-Workbench</pre>
+          <p style="font-size:.82rem;color:var(--neutral-40);margin-top:8px">Copilot Chat auto-picks up <code>.github/copilot-instructions.md</code> and treats the repo's <code>.copilot/skills/</code> as workspace-scoped guidance &mdash; same skills as the CLI, no extra config.</p>
+        </div>
+
+        <div>
+          <h4 style="font-size:.98rem;margin:0 0 8px">3. Open Copilot Chat in Agent mode</h4>
+          <p style="font-size:.88rem;color:var(--neutral-30);margin:0 0 10px"><kbd>Ctrl+Alt+I</kbd> (Windows) or <kbd>&#8984;+Ctrl+I</kbd> (Mac). Switch the mode dropdown from <em>Ask</em> to <strong>Agent</strong> &mdash; this is what lets Copilot read/edit files, run the harness, and iterate.</p>
+
+          <h4 style="font-size:.98rem;margin:20px 0 8px">4. Type the same prompts</h4>
+<pre class="code-block"><span class="string">Build a MyControl in samples\MyControl that
+binds to a SingleLine.Text field, renders a
+Fluent v9 SearchBox with debounced onChange,
+and validates with two scenarios.</span></pre>
+          <p style="font-size:.82rem;color:var(--neutral-40);margin-top:8px">Agent mode invokes <code>pcf-engineer</code> for the code, runs terminal commands for <code>pcf-workbench</code>, applies edits with diff-preview, and reruns the loop &mdash; all without leaving the editor.</p>
+        </div>
+      </div>
+
+      <p style="font-size:.82rem;color:var(--neutral-40);margin:20px 0 0;padding-top:16px;border-top:1px solid var(--neutral-90)"><strong>CLI vs VS Code &mdash; same skills, same loop.</strong> The CLI is faster for one-shot prompts and CI; VS Code wins when you want side-by-side diffs, inline completions while reading the generated code, and a richer terminal panel. Pick whichever fits your flow &mdash; or alternate as needed.</p>
+    </div>
+
+  </div>
+</section>
+
+<!-- ── Section B: Fix / iterate on an EXISTING control ─── -->
+<section style="background:var(--neutral-100);border-top:1px solid var(--neutral-90);border-bottom:1px solid var(--neutral-90)">
+  <div class="container">
+    <div class="why-hero reveal">
+      <span class="badge badge-new" style="margin-bottom:12px;display:inline-block">Section 2 of 2 &mdash; Testing &amp; fixing</span>
+      <h2>Use it with GitHub Copilot CLI</h2>
+      <p>Already have a PCF that builds but doesn't render? Same loop, different entry point. The shipped <code>pcf-build-loop</code> skill lets Copilot CLI &mdash; or Claude, Cursor, or any agent that reads markdown skills &mdash; drive the harness, read structured JSON reports, and iterate until your control renders cleanly.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="usage-grid reveal" style="display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start">
+
+      <div>
+        <h3 style="font-size:1.15rem;margin-bottom:8px">1. Install the skill (once)</h3>
+        <p style="font-size:.92rem;color:var(--neutral-30);margin-bottom:0">Copilot CLI loads skills from <code>~/.copilot/skills/&lt;name&gt;/SKILL.md</code>. Copy the shipped skill there:</p>
+<pre class="code-block"><span class="comment"># Windows PowerShell</span>
+<span class="var">$dir</span> = <span class="string">"$env:USERPROFILE\.copilot\skills\pcf-build-loop"</span>
+New-Item -ItemType Directory -Force <span class="var">$dir</span> | Out-Null
+Copy-Item &lt;workbench&gt;\harness\docs\ai-loop-skill.md `
+          <span class="string">"$dir\SKILL.md"</span></pre>
+        <p style="font-size:.82rem;color:var(--neutral-40);margin-top:12px">The skill file has YAML frontmatter (<code>name</code>, <code>description</code>, <code>user-invocable</code>, <code>argument-hint</code>) so Copilot CLI auto-registers it on the next session. You'll see it listed under available skills with these triggers: <em>fix this PCF</em>, <em>iterate on this control</em>, <em>make this PCF render</em>.</p>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">2. Open Copilot CLI in your PCF project</h3>
+<pre class="code-block"><span class="var">PS</span> C:\repos\MyAwesomePCF&gt; copilot</pre>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">3. Just ask</h3>
+<pre class="code-block"><span class="string">&gt; this PCF builds but doesn't render anything
+&gt; in the harness, can you fix it?</span></pre>
+        <p style="font-size:.82rem;color:var(--neutral-40);margin-top:12px">No need to remember CLI flags. The skill's trigger keywords match the intent, the agent picks it up, runs the loop, and follows the bounded refactor cycle defined in the skill.</p>
+      </div>
+
+      <div>
+        <h3 style="font-size:1.15rem;margin-bottom:8px">What the agent does</h3>
+        <ol style="font-size:.88rem;color:var(--neutral-30);line-height:1.7;padding-left:20px;margin-top:8px">
+          <li>Runs <code>npx pcfworkbench loop --path &lt;your-control&gt;</code></li>
+          <li>Parses <code>report.json</code> against the published schema</li>
+          <li>If <code>summary.status === "pass"</code> &mdash; reports success and stops</li>
+          <li>If <code>fail</code> / <code>warn</code> &mdash; reads <code>lifecycle.events</code>, <code>consoleErrors</code>, <code>leaks</code>, <code>webApi.errorCount</code> to localise the bug</li>
+          <li>Reads the failing source files, plans a <em>minimal single-root-cause</em> fix</li>
+          <li>Applies the edit (you approve), re-runs the loop, repeats</li>
+          <li>Hard-stops after 5 iterations and surfaces the latest report to you</li>
+        </ol>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:24px">Guardrails baked into the skill</h3>
+        <ul style="font-size:.88rem;color:var(--neutral-30);line-height:1.7;padding-left:20px;margin-top:8px">
+          <li>Never edits <code>harness/</code> sources &mdash; the harness is the fixture, the control is the unit under test</li>
+          <li>One root cause per iteration &mdash; no batching of unrelated fixes</li>
+          <li>If a harness shim is missing (<code>logs.unimplementedCount &gt; 0</code>), the agent surfaces the gap rather than papering over it</li>
+          <li>Stops and asks you for direction after 5 unsuccessful iterations</li>
+        </ul>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:24px">Try it now</h3>
+<pre class="code-block"><span class="string">&gt; Use the pcf-build-loop skill to run a clean
+&gt; build against samples\ConformanceTester\
+&gt; ConformanceTester and report</span></pre>
+        <p style="font-size:.82rem;color:var(--neutral-40);margin-top:12px">Should return <code>pass</code> against the shipped exhibit in ~3&ndash;15s end-to-end depending on whether the build is cached.</p>
+      </div>
+
+    </div>
+
+    <div class="reveal" style="margin-top:48px;padding:20px 24px;background:var(--neutral-95);border-radius:var(--radius-m);font-size:.88rem;color:var(--neutral-30)">
+      <strong>Works with anything that reads markdown skills.</strong> The same <code>ai-loop-skill.md</code> drops into Claude (Projects &rarr; Skills), Cursor (Rules), or any custom agent that takes a system-prompt fragment. The JSON schema is the durable contract &mdash; agents consume structured data, not stdout.
+    </div>
+  </div>
+</section>
+
+<!-- ── GitHub Actions section ─── -->
+<section style="background:var(--neutral-100);border-top:1px solid var(--neutral-90)">
+  <div class="container">
+    <div class="why-hero reveal">
+      <h2>Run it in GitHub Actions <span class="badge badge-new">PR-time gate</span></h2>
+      <p>The same <code>pcfworkbench loop</code> command runs unattended in CI. A ready-to-use workflow at <a href="https://github.com/jaduplesms/PCF-Workbench/blob/main/harness/docs/examples/pcf-loop.yml"><code>harness/docs/examples/pcf-loop.yml</code></a> turns every pull request into a render-and-render-clean check &mdash; broken PCFs are caught before merge, not after a user reports a blank tile in production.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="usage-grid reveal" style="display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start">
+
+      <div>
+        <h3 style="font-size:1.15rem;margin-bottom:8px">1. Drop the workflow in</h3>
+        <p style="font-size:.92rem;color:var(--neutral-30);margin-bottom:0">Copy the example into your PCF project and edit three <code>env</code> values:</p>
+<pre class="code-block"><span class="comment"># in your PCF repo</span>
+mkdir -p .github/workflows
+curl -o .github/workflows/pcf-loop.yml \
+  https://raw.githubusercontent.com/jaduplesms/PCF-Workbench/main/harness/docs/examples/pcf-loop.yml
+
+<span class="comment"># edit these three:</span>
+<span class="comment">#   PCF_PROJECT_DIR   ← folder with package.json</span>
+<span class="comment">#   PCF_CONTROL_DIR   ← folder with ControlManifest.Input.xml</span>
+<span class="comment">#   PCF_WORKBENCH_REF ← 'main' or a pinned commit SHA</span>
+git add .github/workflows/pcf-loop.yml
+git commit -m <span class="string">"ci: add PCF build-loop check"</span></pre>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">2. Commit a CI scenario <span class="badge badge-new">important</span></h3>
+        <p style="font-size:.92rem;color:var(--neutral-30);margin-top:0">Without a scenario the harness boots with manifest defaults — usually blank — so the loop just confirms "it didn't crash on an empty form". To assert real behaviour, save a scenario from the Scenarios panel, export it into <code>test-scenarios.json</code>, and commit it. Then set <code>PCF_SCENARIO</code>:</p>
+<pre class="code-block"><span class="comment"># in your PCF repo</span>
+<span class="comment"># Scenarios panel → Save as "ci-smoke" → Export → save next to ControlManifest.Input.xml</span>
+git add test-scenarios.json
+
+<span class="comment"># in .github/workflows/pcf-loop.yml, set:</span>
+<span class="comment">env:</span>
+<span class="comment">  PCF_SCENARIO: 'ci-smoke'</span></pre>
+        <p style="font-size:.82rem;color:var(--neutral-40);margin-top:12px">The workflow auto-passes <code>--scenario "$PCF_SCENARIO"</code> to <code>pcfworkbench loop</code>, which appends <code>?scenario=ci-smoke</code> to the harness URL. Property values, page entity, network, and device preset are all applied before the control mounts — exactly as if you'd clicked "Load" in the Scenarios panel.</p>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">3. Open a pull request</h3>
+        <p style="font-size:.92rem;color:var(--neutral-30);margin-top:0">The workflow auto-triggers when a PR touches <code>**/*.ts</code>, <code>**/*.tsx</code>, <code>**/ControlManifest.Input.xml</code>, <code>**/*.css</code>, or <code>**/test-scenarios.json</code>. <code>workflow_dispatch</code> is also wired so you can run it on demand from the Actions tab.</p>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:32px">4. Block merge on red</h3>
+        <p style="font-size:.92rem;color:var(--neutral-30);margin-top:0">The workflow exits non-zero on <code>warn</code> or <code>fail</code>. Add it to your branch protection rules as a required check and broken PCFs cannot ship.</p>
+      </div>
+
+      <div>
+        <h3 style="font-size:1.15rem;margin-bottom:8px">What runs on every PR</h3>
+        <ol style="font-size:.88rem;color:var(--neutral-30);line-height:1.7;padding-left:20px;margin-top:8px">
+          <li>Checks out your PCF and clones Workbench at <code>PCF_WORKBENCH_REF</code></li>
+          <li>Caches npm + Playwright browser binaries (~30s first run, ~5s after)</li>
+          <li>Builds your control with <code>npm run build</code></li>
+          <li>Runs <code>npx pcfworkbench loop --skip-build --path &lt;control&gt; --scenario "$PCF_SCENARIO"</code></li>
+          <li>Harness auto-applies the scenario before mount (property values, page entity, network, device)</li>
+          <li>Uploads <code>report.json</code> + <code>screenshot.png</code> as the <code>pcf-loop-reports</code> artifact (30-day retention)</li>
+          <li>Posts a sticky PR comment (updated on every push) with a one-table summary</li>
+          <li>Exits non-zero on <code>warn</code>/<code>fail</code> so the PR check turns red</li>
+        </ol>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:24px">Example PR comment</h3>
+<pre class="code-block"><span class="comment">🤖 PCF Build Loop &mdash; ❌ FAIL</span>
+Render: ✅ rendered
+Leaks:  ✅ none
+Budget: ❌ fail
+        ❌ avgRenderTimeMs 312 (fail &gt;200)
+Perf:   firstUpdateView: 180ms ·
+        avgRender: 312ms · renders: 1</pre>
+
+        <h3 style="font-size:1.15rem;margin-bottom:8px;margin-top:24px">Cost &amp; pinning</h3>
+        <ul style="font-size:.88rem;color:var(--neutral-30);line-height:1.7;padding-left:20px;margin-top:8px">
+          <li><strong>~90s per run</strong> on <code>ubuntu-latest</code> &mdash; free for public repos; 2,000 min/month free on private repos</li>
+          <li><strong>Pin <code>PCF_WORKBENCH_REF</code> to a SHA</strong> in production so upstream Workbench changes can't silently flip the check</li>
+          <li>No Dataverse, no Power Platform CLI, no licence &mdash; everything runs against the same mock surface the local harness uses</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div class="reveal" style="margin-top:48px;padding:20px 24px;background:var(--neutral-95);border-radius:var(--radius-m);font-size:.88rem;color:var(--neutral-30)">
+      <strong>Same loop, same JSON, same answer.</strong> A green Workbench loop on your laptop is the same green loop in CI &mdash; if it passes locally with <code>npx pcfworkbench loop</code>, the GitHub Actions run will too. No CI-only flakiness, no environment drift.
+    </div>
+  </div>
+</section>
+
+</div>
+<!-- ════════ END AI BUILD LOOP VIEW ════════ -->
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- ════════════ VIEW 4: ROADMAP ═════════════════════════════ -->
+<!-- ════════════════════════════════════════════════════════ -->
+<div class="view-panel" data-view-panel="roadmap">
+
+<!-- ── Roadmap hero ─── -->
+<section style="background:var(--neutral-100);border-bottom:1px solid var(--neutral-90)">
+  <div class="container">
+    <div class="roadmap-hero reveal">
+      <h2>Roadmap</h2>
+      <p>The Workbench shipped its core. The next nine milestones turn it from a development harness into a complete PCF testing &amp; delivery platform &mdash; with live Dataverse, automated test runs, and an extensibility model so teams can build their own add-ins.</p>
+      <div class="roadmap-legend">
+        <span class="legend-pill"><span class="legend-dot shipped"></span>Shipped</span>
+        <span class="legend-pill"><span class="legend-dot headline"></span>Next-up headline</span>
+        <span class="legend-pill"><span class="legend-dot next"></span>In planning</span>
+        <span class="legend-pill"><span class="legend-dot later"></span>Later milestone</span>
+      </div>
+      <div class="roadmap-legend" style="margin-top:14px;gap:14px">
+        <span class="legend-size"><span class="milestone-size size-s">S</span>few days</span>
+        <span class="legend-size"><span class="milestone-size size-m">M</span>1&ndash;2 weeks</span>
+        <span class="legend-size"><span class="milestone-size size-l">L</span>3&ndash;4 weeks</span>
+        <span class="legend-size"><span class="milestone-size size-xl">XL</span>1&ndash;2+ months</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Recently Shipped ─── -->
+<section class="section" style="padding-top:48px;padding-bottom:32px">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>Recently shipped</h2>
+      <p>The most recent additions &mdash; all in production today.</p>
+    </div>
+    <div class="milestone-grid reveal">
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M0</span>Core Workbench</h3>
+          <span class="milestone-pill pill-shipped">Shipped</span>
+        </div>
+        <p class="ms-desc">Everything covered in the Features view: gallery, viewport, network, WebAPI, scenarios, performance, lifecycle, leak detection.</p>
+        <ul class="milestone-list">
+          <li class="done">Gallery + workspace scanning</li>
+          <li class="done">Standard &amp; Virtual control support</li>
+          <li class="done">Network conditioning (online / offline / 3G)</li>
+          <li class="done">Device emulation presets</li>
+          <li class="done">Performance + lifecycle monitoring</li>
+          <li class="done">Test scenarios save / load / export / import</li>
+          <li class="done">Hot reload, RESX, CLI entry point</li>
+          <li class="done">Auto-thumbnail capture</li>
+          <li class="done">Xrm globals, <code>execute()</code> mocks, Dialog v8/v9 fix</li>
+          <li class="done">Date rebase / time travel</li>
+          <li class="done">Form notification banner + viewport size badge</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M1</span>UCI Fidelity &amp; API Coverage</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-xl">XL</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">Reproduces the full Unified Client Interface so any control that runs in production behaves identically locally. Multi-control hosting, form events, and form-level state all fall out of getting this right &mdash; no separate "form simulator" needed. Conformance diff vs <code>@types/xrm</code> reports <strong>100%</strong> coverage (58/58 across WebApi, Navigation, Utility, Encoding, Device, App, Panel, FormContext, Context).</p>
+        <ul class="milestone-list">
+          <li class="done">Close remaining <code>ComponentFramework.Context</code> gaps (~95% &rarr; 100%)</li>
+          <li class="done">Complete <code>Xrm.WebApi</code> / <code>Xrm.Navigation</code> / <code>Xrm.Utility</code> coverage</li>
+          <li class="done"><strong>Full form-level API:</strong> <code>Xrm.Page</code> + modern <code>formContext</code> with <code>getAttribute</code>, <code>getControl</code>, <code>data</code>, <code>ui.tabs</code>, <code>ui.sections</code>, <code>addOnSave</code> / <code>addOnChange</code> / <code>addOnLoad</code></li>
+          <li class="done"><code>executionContext</code> passed to every registered handler</li>
+          <li class="done">UCI-faithful form chrome around the viewport (header, command bar, tab strip, footer)</li>
+          <li class="done"><code>Xrm.Device</code>, <code>Xrm.Encoding</code>, <code>Xrm.App</code>, <code>Xrm.Panel</code> shims</li>
+          <li class="done">Conformance test suite diffed against <code>@types/xrm</code> &amp; <code>@types/powerapps-component-framework</code></li>
+          <li class="done">Coverage panel that flags any call hitting an unimplemented shim</li>
+          <li class="done">Versioned shim profiles (Dataverse 9.0 vs 9.2 vs latest)</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M2</span>Live Dataverse Bridge</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-l">L</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">Optional connected mode that replaces mock scenario data with a real org via <code>pac auth</code>. Read-only by default. The killer feature: snapshot live data into a scenario for offline replay. M2.P7 adds an on-disk response cache so the second run of any scenario in live mode is offline-fast.</p>
+        <ul class="milestone-list">
+          <li class="done">Live mode toggle using the active <code>pac auth</code> profile</li>
+          <li class="done">Read-only by default; writes require per-call confirmation (M2.P4)</li>
+          <li class="done">On-disk response cache &mdash; second run is offline-fast (M2.P7)</li>
+          <li class="done">One-click "snapshot live data into mock scenario" (M2.P1+P2)</li>
+          <li class="done">Visual indicator when control is hitting live data + LIVE pill (M2.P6)</li>
+          <li class="done">Per-scenario binding so scenarios pin to live or mock (M2.P3)</li>
+          <li class="done">Live metadata via real <code>EntityDefinitions</code> (M2.P5)</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M3.P1</span>AI Build Loop foundation</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-m">M</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">First half of <strong>Scenario Runner + Playwright</strong>: a one-command <code>pcfworkbench loop</code> CLI that wraps build &rarr; headless harness &rarr; Playwright drive &rarr; deterministic JSON report. Built so AI coding agents can iterate on a PCF unattended (build &rarr; run &rarr; screen &rarr; analyse &rarr; refactor) without a Dataverse org. The published JSON schema is the contract agents read.</p>
+        <ul class="milestone-list">
+          <li class="done"><code>npx pcfworkbench loop --path &lt;control&gt;</code> CLI (build + Vite + Playwright + report in-process)</li>
+          <li class="done">Read-only <code>window.__pcfwbHarnessReport()</code> bridge for headless drivers</li>
+          <li class="done">Stable JSON report: lifecycle events, console errors, resource leaks, WebAPI calls, render perf, screenshot</li>
+          <li class="done">Published JSON Schema (<code>ai-loop-report.schema.json</code>) as the contract for agents</li>
+          <li class="done">Walkthrough + remediation playbook (<code>ai-build-loop.md</code>)</li>
+          <li class="done">Drop-in Copilot CLI / Claude system-prompt skill (<code>ai-loop-skill.md</code>)</li>
+          <li class="done">Worked example: real PASS exhibit captured against ConformanceTester</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M9</span>Auto Build Watcher</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-s">S</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">The harness now spawns <code>pcf-scripts</code> in watch mode itself &mdash; one terminal, not two. While a rebuild is in flight the viewport overlays a subtle <em>"Rebuilding&hellip;"</em> spinner so you can see exactly when the next bundle hot-reloads. Removes the most common dev friction: editing source and forgetting <code>npm run build</code>.</p>
+        <ul class="milestone-list">
+          <li class="done">Auto-spawn <code>pcf-scripts</code> watcher when the harness starts</li>
+          <li class="done">Stale-viewport overlay during compile</li>
+          <li class="done">SSE stream surfaces build status to the harness UI</li>
+          <li class="done">Survives clean rebuilds (gracefully reattaches after <code>out/</code> wipe)</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M10</span>AI-First Authoring Path</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-m">M</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">Make the AI build loop a first-class onboarding path: <code>git clone</code> + <code>copilot</code> and the skills auto-load. Backed by a documented plan-first workflow (design doc &rarr; milestoned plan &rarr; sign-off &rarr; build) and a worked end-to-end example so partners can read the recipe rather than guess at it.</p>
+        <ul class="milestone-list">
+          <li class="done"><strong>Skills in repo</strong> &mdash; <code>pcf-engineer</code> + <code>pcf-workbench</code> ship under <code>.copilot/skills/</code>; auto-register when Copilot CLI runs inside the clone</li>
+          <li class="done"><strong><code>BUILDING.md</code></strong> &mdash; AI-first dev workflow as the public landing page: scaffold &rarr; plan &rarr; build &rarr; iterate &rarr; ship</li>
+          <li class="done"><strong>Plan-first contract</strong> &mdash; <code>DESIGN.md</code> + <code>PLAN.md</code> co-authored before any code, milestones with hard acceptance gates</li>
+          <li class="done"><strong><code>samples/StarRating</code></strong> &mdash; end-to-end sample built entirely via the AI loop, validated by the headless harness, with <code>BUILT_WITH_AI.md</code> capturing the exact prompts</li>
+          <li class="done">Loop CLI hardening: fixed <code>page.goto</code> waiting on <code>networkidle</code> (broken under Vite HMR) &mdash; surfaced by the StarRating dogfood run</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M12</span>npm Publish &mdash; <code>@pcfworkbench/cli</code></h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-m">M</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">First public npm release. Drops the clone-and-build-it dance &mdash; <code>npm i -D @pcfworkbench/cli</code> in any PCF project and you're ready to <code>npx pcfworkbench start</code> or <code>loop</code>. The <code>@pcfworkbench</code> org owns the whole scope so the brand is defended at the namespace level.</p>
+        <ul class="milestone-list">
+          <li class="done">Published as <strong><a href="https://www.npmjs.com/package/@pcfworkbench/cli">@pcfworkbench/cli</a></strong> on the public npm registry (the unhyphenated <code>pcfworkbench</code> bare name was blocked by npm's similar-name detection against a squatted package)</li>
+          <li class="done"><strong>Two CLI commands in one bin</strong>: <code>pcfworkbench start</code> (interactive harness UI) and <code>pcfworkbench loop</code> (headless build &rarr; render &rarr; report)</li>
+          <li class="done"><strong>Cross-platform staging builder</strong> (<code>scripts/build-publish.mjs</code>): esbuild bundles the CLI; <code>src/</code> + <code>index.html</code> ship as-is so Vite's <code>virtual:pcf-manifest</code> resolves at request time against the user's current PCF</li>
+          <li class="done"><strong>0 vulnerabilities</strong> in the published package's runtime deps (vite&nbsp;8 + esbuild&nbsp;0.28 pulled in to clear the GHSA-gv7w-rqvm-qjhr / GHSA-g7r4-m6w7-qqqr CVEs)</li>
+          <li class="done"><strong>3-minute default <code>loop</code> timeout</strong> covers the first-run Fluent UI v9 download (~60&ndash;80s); subsequent runs are 5&ndash;15s</li>
+          <li class="done">CI example workflow (<code>harness/docs/examples/pcf-loop.yml</code>) rewritten to use the published CLI &mdash; drops the clone-and-build-Workbench setup</li>
+          <li class="done">All user-facing docs (README, BUILDING.md, showcase, skills) lead with the npm install path; clone path moved to a "contribute" footnote</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Quality foundations ─── -->
+<section class="section" style="padding-top:32px">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>Quality foundations</h2>
+      <p>Unit-test hardening and reusable CI packaging that lock down the shipped platform.</p>
+    </div>
+    <div class="milestone-grid reveal">
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M11</span>Unit Tests for Pure-Logic Modules</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-s">S</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">Vitest coverage for the five modules where Playwright E2E coverage is expensive or impossible to reach: <code>scenario-store</code> (v1&rarr;v2 migration), <code>manifest-parser</code> (XML edge cases), <code>web-api</code> OData parser, <code>date-rebase</code>, and <code>data-store</code>. The focused suite now locks down 176 behaviours in under 3 seconds.</p>
+        <ul class="milestone-list">
+          <li class="done">Vitest scaffold + one-shot CI command (<code>npm run test:run</code>)</li>
+          <li class="done">176 focused tests across 5 P1 modules with explicit edge-case coverage</li>
+          <li class="done">Coverage <em>reporting</em> only &mdash; no premature thresholds</li>
+          <li class="done">Wired into CI alongside <code>typecheck</code>; runs in &lt;5s wall-clock locally</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M3.P2</span>Batch Runner + Visual Regression Gate</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-s">S</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">Builds on <strong>M3.P1</strong> and closes the Scenario Runner milestone: <code>pcfworkbench batch</code> executes saved scenarios, emits per-scenario reports/screenshots, compares against visual baselines, and writes aggregated outputs for CI and PR review.</p>
+        <ul class="milestone-list">
+          <li class="done"><code>pcfworkbench batch</code> command for scenario iteration across <code>test-scenarios.json</code></li>
+          <li class="done">Per-scenario output folders (<code>report.json</code>, <code>screenshot.png</code>, optional <code>diff.png</code>)</li>
+          <li class="done">Visual baseline update/compare flow (<code>--update-baselines</code>, <code>--diff-threshold</code>)</li>
+          <li class="done">Aggregated outputs: <code>batch-report.json</code> + <code>batch-summary.md</code></li>
+          <li class="done">Non-zero exit on regression/failure for CI gating</li>
+        </ul>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ── Next and later ─── -->
+<section class="section" style="background:var(--neutral-100);padding-top:32px">
+  <div class="container">
+    <div class="section-header reveal">
+      <h2>What's next</h2>
+      <p>Field Service Mobile fidelity is next, followed by the larger extensibility investments.</p>
+    </div>
+    <div class="milestone-grid reveal">
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M4</span>Diagnostics &amp; Linting</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-m">M</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">A new "Audit" tab that enforces PCF best-practice constraints automatically.</p>
+        <ul class="milestone-list">
+          <li class="done">axe-core accessibility audit</li>
+          <li class="done">Banned-API check (<code>localStorage</code>, <code>sessionStorage</code>, cookies)</li>
+          <li class="done">Manifest validation (bound property must be <code>value</code>, version-bump check)</li>
+          <li class="done">CSS scoping check (warn on unprefixed selectors)</li>
+          <li class="done">Bundle size budget warning</li>
+          <li class="done">Per-rule ignore via <code>.pcf-audit.json</code></li>
+        </ul>
+      </div>
+
+      <div class="milestone-card next">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M5</span>Field Service Mobile / Offline Profiles</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-m">M</span>
+            <span class="milestone-pill pill-next">Up next</span>
+          </div>
+        </div>
+        <p class="ms-desc">Simulate the mobile app's offline-profile semantics so FSM controls can be validated locally.</p>
+        <ul class="milestone-list">
+          <li>Configurable mobile offline profile (which entities &amp; views are synced)</li>
+          <li>Warn when the control hits an entity not in the profile</li>
+          <li>Simulate aggressive bundle caching (mobile app behaviour)</li>
+          <li>Field Service form-factor preset</li>
+          <li>Offline-first checklist runner for FSM controls</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card later">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M6</span>Add-in Framework</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-l">L</span>
+            <span class="milestone-pill pill-later">Later</span>
+          </div>
+        </div>
+        <p class="ms-desc">A plug-in system so the workbench is extensible without forking it.</p>
+        <ul class="milestone-list">
+          <li>Add-in manifest format and lifecycle hooks (<code>onLoad</code>, <code>onControlInit</code>, <code>onScenarioRun</code>, <code>onPanelMount</code>)</li>
+          <li>UI extension slots: sidebar tab, toolbar button, viewport overlay, panel section</li>
+          <li>Add-in API: read state, invoke shims, inspect manifest, read/write artifacts</li>
+          <li>Sandboxing model with per-add-in permission scopes</li>
+          <li>Add-in discovery and install UI</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card later">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M7</span>First-party Add-ins</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-l">L</span>
+            <span class="milestone-pill pill-later">Later</span>
+          </div>
+        </div>
+        <p class="ms-desc">Built on top of the add-in framework. Bundled with the harness.</p>
+        <ul class="milestone-list">
+          <li><span class="milestone-size size-m" style="margin-right:6px">M</span><strong>AI Code Review</strong> &mdash; provider-agnostic AI bridge (Anthropic / OpenAI / Azure / Ollama / WebLLM / no-AI fallback) reviews PCF best practices, perf, a11y</li>
+          <li><span class="milestone-size size-s" style="margin-right:6px">S</span><strong>GitHub</strong> &mdash; browse a configured org, clone a PCF repo, build it, load it into the gallery</li>
+          <li><span class="milestone-size size-s" style="margin-right:6px">S</span><strong>Solution Push</strong> &mdash; push current control + test data into a Dataverse solution via PAC CLI</li>
+          <li><span class="milestone-size size-s" style="margin-right:6px">S</span><strong>Schema-aware Data Generator</strong> &mdash; auto-fill a test scenario's entity records from a Dataverse table schema</li>
+          <li><span class="milestone-size size-s" style="margin-right:6px">S</span><strong>Telemetry</strong> &mdash; capture &amp; replay App Insights / Dataverse telemetry events</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card later">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M8</span>Polish</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-l">L</span>
+            <span class="milestone-pill pill-later">Later</span>
+          </div>
+        </div>
+        <p class="ms-desc">Smaller items, batched into a single release.</p>
+        <ul class="milestone-list">
+          <li>Auto-generate a starter <code>test-scenarios.json</code> during scaffolding</li>
+          <li>Scenario diff view (side-by-side compare)</li>
+          <li>Bundle analyzer (treemap of <code>bundle.js</code>)</li>
+          <li>Source-map debugging (TypeScript breakpoints)</li>
+          <li>Theme / RTL / high-contrast preview toggles</li>
+          <li>Recording mode &mdash; capture interactions, replay as scenario</li>
+          <li>VS Code extension wrapper for one-click harness launch</li>
+          <li>Side-by-side control-version comparison</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card later">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M13</span>Modern Theming Overrides Parity</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-m">M</span>
+            <span class="milestone-pill pill-later">Later</span>
+          </div>
+        </div>
+        <p class="ms-desc">Align the harness with Dynamics 365 modern theme overrides so controls can be validated against real tenant/app branding, not just generic light/dark tokens.</p>
+      <div class="milestone-card next">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M14</span>Workbench IA &amp; Form Interaction</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-l">L</span>
+            <span class="milestone-pill pill-next">Up next</span>
+          </div>
+        </div>
+        <p class="ms-desc">Reframe the workbench around a real Dynamics 365 interaction model: the Form tab becomes a live form you <em>interact</em> with (not a maker setup screen), and the surrounding chrome is reorganised into intent-based zones &mdash; top app bar, bottom canvas bar, a grouped right side-pane rail, and a user-identity avatar &mdash; mirroring the model-driven app shell.</p>
+        <ul class="milestone-list">
+          <li><strong>P1 &mdash; Friendly form editors:</strong> replace raw GUID/optionset text inputs with type-aware controls (lookup picker, option-set dropdown with friendly labels, datetime, boolean toggle); drop the Required-level control; auto-fire <code>onChange</code> on commit (no explicit "fire" button)</li>
+          <li><strong>P2 &mdash; Form-interaction drawer:</strong> render the form fields as a UCI-style drawer in the viewport around the control; switch the visual-regression capture from <code>fullPage</code> to the control element so chrome/drawers never pollute a baseline; drawer defaults closed</li>
+          <li><strong>P3 &mdash; User identity avatar:</strong> top-right avatar flyout to switch the current user from <code>systemuser</code> personas and toggle their security roles (feeds <code>userSettings</code> / <code>getUserRoles()</code>)</li>
+          <li><strong>P4 &mdash; Side-pane rail regroup:</strong> group the right rail into <strong>Setup</strong> (Properties, Data), <strong>Analysis</strong> (Activity = lifecycle + WebAPI + console, Reports = performance/audit/coverage), and <strong>Personalisation</strong> (language, time zone, formats, RTL); move Device form-factor to a bottom-right canvas control; retire the old User/gear tabs into their new homes</li>
+          <li><strong>P5 &mdash; Form field curation:</strong> a real record has too many fields to show flat. Categorise &amp; sort attributes (e.g. Identity, Lookups, Option sets, Dates, Numbers, Text, System); collapse noisy/system groups by default; offer a <strong>start-empty</strong> mode where you add only the fields you want to drive; and optionally <strong>source the field list from an existing form</strong> (form XML) so the harness form mirrors a real one</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card shipped">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M15</span>Metadata Snapshot</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-m">M</span>
+            <span class="milestone-pill pill-shipped">Shipped</span>
+          </div>
+        </div>
+        <p class="ms-desc">Make real schema a <strong>first-class, first-run</strong> concern &mdash; a control isn't representative without it. Capture <em>real</em> Dataverse entity metadata from a connected org into a local <code>metadata.json</code> (independently of snapshotting live data records) so mock scenarios render with full fidelity (option-set dropdowns, datetime pickers, exact field labels) without hand-authoring or guessing schema. Complements M14.P1's annotation-driven inference, which already covers lookups, labels and current values with no live org. A working prototype script exists at <code>harness/scripts/snapshot-metadata.ts</code> (reuses PAC auth).</p>
+        <ul class="milestone-list">
+          <li><strong>First-run wizard step:</strong> when opening a control with no metadata, offer <strong>(1) Connect to an existing environment</strong> to extract metadata + sample test records (preferred), or <strong>(2) Generate &amp; infer schema</strong> from mock data/annotations (explicitly the non-preferred fallback)</li>
+          <li>Load metadata <strong>before</strong> first render so types/labels/options are correct on the very first paint</li>
+          <li>One-click <strong>Snapshot metadata</strong> from a <code>pac auth</code>-connected org, separate from the data snapshot</li>
+          <li>Pull attribute types, option-set option lists, boolean labels, display names, primary id/name attributes, and lookup targets (via casted <code>EntityDefinitions</code> queries)</li>
+          <li>Scope to entities referenced by the current scenario's mock data + their lookup targets (avoid dragging the whole org schema)</li>
+          <li>Merge into the control's <code>metadata.json</code> without clobbering unrelated entities; offline-fast reruns via the existing response cache; must NOT trigger a PCF rebuild</li>
+          <li>Visual indicator of metadata provenance (snapshotted vs inferred) so it's clear which fields are schema-backed</li>
+        </ul>
+      </div>
+
+      <div class="milestone-card next">
+        <div class="milestone-h">
+          <h3><span class="milestone-num">M16</span>Unified Data &amp; Metadata Access Layer</h3>
+          <div class="milestone-pills">
+            <span class="milestone-size size-l">L</span>
+            <span class="milestone-pill pill-next">Up next</span>
+          </div>
+        </div>
+        <p class="ms-desc">Make live-vs-mock a single seam at the data layer so every feature (Form seeding, lookups, webAPI shim, DataPanel, metadata) is source-agnostic &mdash; it asks a provider, the provider routes to the local store or the live org. Reads already route through <code>data-store.getEntityData</code> and metadata shares one store; this milestone removes the remaining hand-written per-feature branches (esp. the 5 CRUD branches in <code>web-api.ts</code>) and makes metadata ride the same seam.</p>
+        <ul class="milestone-list">
+          <li><strong>Phase 0 &mdash; determinism:</strong> <code>applyScenarioToStore</code> always sets <code>dataSource</code> (absent ⇒ mock) so a stale persisted <code>live</code> can't leak onto a mock scenario (the InfoCard dv-proxy bug)</li>
+          <li><strong>Phase 1:</strong> extract <code>records</code> + <code>metadata</code> provider interfaces wrapping today's mock (<code>data-store</code>/mock OData) and live (<code>dv-client</code>) impls; route once by <code>dataSource</code>; no behaviour change</li>
+          <li><strong>Phase 2:</strong> migrate <code>web-api.ts</code> CRUD (createRecord:448, deleteRecord:503, updateRecord:554, retrieveRecord:612, retrieveMultipleRecords:721) onto <code>records</code>; add <code>ensureMetadata(entity)</code> that Form seeding + lookups call so schema is present in both modes</li>
+          <li><strong>Phase 3:</strong> re-seed the form on <code>dataVersion</code> so live page-record arrivals refresh it; surface data provenance (mock vs live, snapshotted vs inferred)</li>
+          <li>Network-conditioning stays a decorator on top of the provider (online/offline latency independent of source)</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div class="roadmap-cta reveal">
+      <h3>Want to influence what ships next?</h3>
+      <p>The roadmap is open. Open an issue with your use case, your pain point, or the feature you'd build first &mdash; we prioritise based on real PCF teams.</p>
+      <div class="hero-actions" style="justify-content:center">
+        <a href="https://github.com/jaduplesms/PCF-Workbench/issues" target="_blank" rel="noopener" class="btn btn-primary" style="background:#fff;color:var(--brand)">Open an Issue</a>
+        <a href="https://github.com/jaduplesms/PCF-Workbench" target="_blank" rel="noopener" class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,.6)">View on GitHub</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+<!-- ════════ END ROADMAP VIEW ════════ -->
+
+<!-- ════════ FOOTER ════════ -->
+<footer class="footer">
+  <svg class="footer-logo" aria-hidden="true"><use href="#pcf-logo"/></svg>
+  <p><strong>PCF Workbench</strong> &middot; Built with Vite + React + TypeScript + Zustand + Fluent UI v9</p>
+  <p style="margin-top:8px">MIT licensed &middot; <a href="https://github.com/jaduplesms/PCF-Workbench" target="_blank" rel="noopener">github.com/jaduplesms/PCF-Workbench</a></p>
+</footer>
+
+<!-- ════════ SCRIPT ════════ -->
+<script>
+// ── View Switcher (top-level Features / Why tabs) ──
+const viewTabs = document.querySelectorAll('.view-tab');
+const viewPanels = document.querySelectorAll('.view-panel');
+function switchView(view) {
+  viewTabs.forEach(t => t.classList.toggle('active', t.dataset.view === view));
+  viewPanels.forEach(p => p.classList.toggle('active', p.dataset.viewPanel === view));
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+viewTabs.forEach(t => t.addEventListener('click', () => switchView(t.dataset.view)));
+// Cross-view links
+document.querySelectorAll('[data-view-link]').forEach(link => {
+  link.addEventListener('click', (e) => {
+    const target = link.dataset.viewLink;
+    const current = document.querySelector('.view-panel.active').dataset.viewPanel;
+    if (target !== current) {
+      e.preventDefault();
+      switchView(target);
+      const hash = link.getAttribute('href');
+      if (hash && hash.startsWith('#')) {
+        setTimeout(() => {
+          const el = document.querySelector(hash);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 50);
+      }
+    }
+  });
+});
+
+// ── Inline Tabs (within panels) ──
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const strip = btn.closest('.tab-strip') || btn.parentElement;
+    const container = strip.parentElement;
+    strip.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    container.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    const panel = container.querySelector(`[data-panel="${btn.dataset.tab}"]`);
+    if (panel) panel.classList.add('active');
+  });
+});
+
+// ── Expand / Collapse ──
+function toggleExpand(el) {
+  el.classList.toggle('open');
+}
+
+// ── Copy Code ──
+function copyCode(btn) {
+  const block = btn.closest('.code-block');
+  const text = block.textContent.replace('Copy', '').replace('Copied', '').replace(/^[A-Z]+\n/, '').trim();
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+  });
+}
+
+// ── Sticky view-tabs shadow ──
+const viewTabsEl = document.getElementById('view-tabs');
+window.addEventListener('scroll', () => {
+  viewTabsEl.classList.toggle('scrolled', window.scrollY > 20);
+}, { passive: true });
+
+// ── Scroll reveal ──
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// ── Sparkline demo ──
+(function() {
+  const container = document.getElementById('sparkline-demo');
+  if (!container) return;
+  const values = [8,12,6,14,9,22,11,7,15,18,5,13,10,25,8,12,16,9,11,14,7,19,13,8,10];
+  const max = 30;
+  values.forEach(v => {
+    const bar = document.createElement('div');
+    bar.className = 'spark-bar' + (v > 16 ? ' over' : '');
+    bar.style.height = Math.max(2, (v / max) * 48) + 'px';
+    bar.title = v + 'ms';
+    container.appendChild(bar);
+  });
+})();
+
+// ── Mock toggle interactivity ──
+document.querySelectorAll('.mock-toggle').forEach(t => {
+  t.addEventListener('click', () => t.classList.toggle('on'));
+});
+</script>
+
+</body>
+</html>

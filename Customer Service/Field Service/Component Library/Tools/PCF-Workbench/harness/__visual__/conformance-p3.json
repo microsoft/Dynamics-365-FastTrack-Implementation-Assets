@@ -1,0 +1,281 @@
+{
+  "summary": {
+    "passText": "54 pass",
+    "failText": "0 fail",
+    "naText": "0 n/a",
+    "idleText": "0 idle"
+  },
+  "rows": [
+    {
+      "id": "context-parameters-record",
+      "status": "pass",
+      "detail": "{\"error\":false,\"errorMessage\":\"\",\"formatted\":\"\",\"type\":\"SingleLine.Text\",\"attributes\":{\"LogicalName\":\"record\",\"DisplayNa"
+    },
+    {
+      "id": "context-parameters-textInput",
+      "status": "pass",
+      "detail": "null"
+    },
+    {
+      "id": "context-client-getClient",
+      "status": "pass",
+      "detail": "Web"
+    },
+    {
+      "id": "context-client-getFormFactor",
+      "status": "pass",
+      "detail": "1"
+    },
+    {
+      "id": "context-userSettings-userId",
+      "status": "pass",
+      "detail": "{00000000-0000-0000-0000-000000000001}"
+    },
+    {
+      "id": "context-orgSettings-maxuploadfilesize",
+      "status": "pass",
+      "detail": "5242880"
+    },
+    {
+      "id": "context-orgSettings-languageId",
+      "status": "pass",
+      "detail": "1033"
+    },
+    {
+      "id": "context-orgSettings-isAutoSaveEnabled",
+      "status": "pass",
+      "detail": "false"
+    },
+    {
+      "id": "context-utils-getEntityMetadata",
+      "status": "pass",
+      "detail": "{\"logicalName\":\"account\",\"primaryId\":\"accountid\"}"
+    },
+    {
+      "id": "context-webAPI-retrieveMultiple",
+      "status": "pass",
+      "detail": "{\"count\":0}"
+    },
+    {
+      "id": "context-resources-getString",
+      "status": "pass",
+      "detail": "missing-key"
+    },
+    {
+      "id": "context-mode-isVisible",
+      "status": "pass",
+      "detail": "true"
+    },
+    {
+      "id": "context-factory-requestRender",
+      "status": "pass",
+      "detail": "called"
+    },
+    {
+      "id": "context-factory-fireEvent",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "context-mode-contextInfo-formId",
+      "status": "pass",
+      "detail": "{\"formId\":\"00000000-0000-0000-0000-000000000000\",\"roleName\":\"Main\"}"
+    },
+    {
+      "id": "context-page-getClientUrl",
+      "status": "pass",
+      "detail": "http://127.0.0.1:8193"
+    },
+    {
+      "id": "context-accessibility-getState",
+      "status": "pass",
+      "detail": "{\"isHighContrastEnabled\":false,\"isReducedMotionEnabled\":false,\"isScreenReaderEnabled\":false}"
+    },
+    {
+      "id": "context-theming-getThemeKind",
+      "status": "pass",
+      "detail": "light"
+    },
+    {
+      "id": "context-theming-getCustomColors",
+      "status": "pass",
+      "detail": "{\"brandPrimary\":\"#0078d4\",\"brandPrimaryHover\":\"#106ebe\",\"brandPrimaryPressed\":\"#005a9e\",\"navBar\":\"#ffffff\",\"pageBackgrou"
+    },
+    {
+      "id": "context-events-proxy",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "context-copilot-shim",
+      "status": "pass",
+      "detail": "{\"length\":0}"
+    },
+    {
+      "id": "context-fluentDesign-tokens",
+      "status": "pass",
+      "detail": "{\"isDarkTheme\":false}"
+    },
+    {
+      "id": "xrm-global",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "xrm-page-alias",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "xrm-utility-alertDialog",
+      "status": "pass",
+      "detail": "resolved"
+    },
+    {
+      "id": "xrm-utility-confirmDialog",
+      "status": "pass",
+      "detail": "{\"confirmed\":true}"
+    },
+    {
+      "id": "xrm-utility-showProgressIndicator",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "xrm-navigation-openUrl",
+      "status": "pass",
+      "detail": "fn present"
+    },
+    {
+      "id": "xrm-webapi",
+      "status": "pass",
+      "detail": "{\"count\":0}"
+    },
+    {
+      "id": "xrm-encoding-htmlEncode",
+      "status": "pass",
+      "detail": "&lt;b&gt;x&lt;/b&gt;"
+    },
+    {
+      "id": "xrm-encoding-htmlDecode",
+      "status": "pass",
+      "detail": "<b>x</b>"
+    },
+    {
+      "id": "xrm-encoding-xmlEncode",
+      "status": "pass",
+      "detail": "&lt;a&amp;b&gt;"
+    },
+    {
+      "id": "xrm-device-getCurrentPosition",
+      "status": "pass",
+      "detail": "returned Promise"
+    },
+    {
+      "id": "xrm-app-addGlobalNotification",
+      "status": "pass",
+      "detail": "app-notif-1"
+    },
+    {
+      "id": "xrm-app-clearGlobalNotification",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "xrm-app-sidePanes-createPane",
+      "status": "pass",
+      "detail": "{\"paneId\":\"ct-pane\"}"
+    },
+    {
+      "id": "xrm-panel-loadPanel",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "fc-getAttribute-record",
+      "status": "pass",
+      "detail": "null"
+    },
+    {
+      "id": "fc-attribute-setValue",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "fc-attribute-onChange",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "fc-attribute-required",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "fc-getControl",
+      "status": "pass",
+      "detail": "{\"name\":\"record\",\"type\":\"standard\"}"
+    },
+    {
+      "id": "fc-control-setVisible",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "fc-control-setNotification",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "fc-data-entity-getId",
+      "status": "pass",
+      "detail": "{}"
+    },
+    {
+      "id": "fc-data-entity-getEntityName",
+      "status": "pass",
+      "detail": "—"
+    },
+    {
+      "id": "fc-ui-setFormNotification",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "fc-ui-tabs",
+      "status": "pass",
+      "detail": "{\"count\":1,\"names\":[\"tab_general\"]}"
+    },
+    {
+      "id": "ec-from-onChange",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "ec-shared-variable",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "wb-textinput-set",
+      "status": "pass",
+      "detail": "wrote 'wb-1783003386377'"
+    },
+    {
+      "id": "wb-numberinput-set",
+      "status": "pass",
+      "detail": "wrote 717"
+    },
+    {
+      "id": "wb-record-set",
+      "status": "pass",
+      "detail": "wrote 'Glow Test 1783003386490'"
+    },
+    {
+      "id": "wb-same-value-skip",
+      "status": "pass",
+      "detail": "stable at 'pin-1783003386584'"
+    }
+  ],
+  "consoleErrors": []
+}
