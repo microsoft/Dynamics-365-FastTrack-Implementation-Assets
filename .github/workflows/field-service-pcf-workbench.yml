@@ -24,6 +24,8 @@ jobs:
         working-directory: Customer Service/Field Service/Component Library/Tools/PCF-Workbench/harness
     steps:
       - uses: actions/checkout@v6
+        with:
+          sparse-checkout: Customer Service/Field Service/Component Library/Tools/PCF-Workbench
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
