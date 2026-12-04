@@ -40,6 +40,8 @@ jobs:
     needs: control
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      MSBUILDDISABLENODEREUSE: '1'
     defaults:
       run:
         working-directory: Customer Service/Field Service/Component Library/FSMobile/InfoCard
