@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+
+# Build output
+out/
+dist/
+obj/
+bin/
+
+# IDE
+.vs/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Coverage
+coverage/
+
+# Debug/temp
+*.log
+debug_*.py
+debug_*.png
+*.tmp
+
+# Claude Code
+.claude/
+
+# Solution zips (build artifacts)
+*.zip
+
+# Dataverse API exports / harness-local schemas (user-specific)
+EntityDefinitions_*.json
+EntityDefinitions_*.customization
+*.docx
+CLAUDE.md
+
+# Local Copilot CLI config
+agency.toml
+
+
+
+# PCF Workbench harness data — may contain real Dataverse records; tests use tests/test-data.json instead
+InfoCardControl/InfoCard/data.json
+InfoCardControl/InfoCard/metadata.json
+.fluent-cache/
+.playwright-mcp/
+pcf-loop-reports/
+artifacts/
