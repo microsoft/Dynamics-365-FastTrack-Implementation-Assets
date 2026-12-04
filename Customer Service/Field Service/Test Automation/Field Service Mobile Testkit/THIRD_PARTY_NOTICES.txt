@@ -1,0 +1,152 @@
+Third-party software notices
+===========================
+
+The testkit's MIT license does not replace the licenses of its dependencies.
+This source-checkout distribution does not bundle node_modules. Dependencies
+installed with npm retain their own copyright and license notices. Preserve
+those notices when redistributing dependency code or a packaged installation.
+This file supplements, rather than replaces, those upstream notices.
+
+Direct dependencies in the reviewed lockfile:
+
+  @playwright/test 1.65.0     Apache-2.0
+  acorn 8.19.0               MIT (development/build dependency)
+  marked 18.2.0              MIT (development/build dependency)
+  playwright 1.65.0          Apache-2.0
+  fast-xml-parser 5.12.0     MIT
+  jszip 3.10.2               MIT alternative selected
+  webdriverio 10.2.0        MIT
+  ws 8.22.2                 MIT
+
+The lockfile also records transitive dependencies. This list is not an
+exhaustive bill of materials or permission to omit their individual notices.
+
+Source-distribution review: 24 November 2026
+-------------------------------------------
+
+The reviewed package-lock.json contains 185 dependency installations; installed
+versions matched all 185 locked versions. Declared licenses are MIT, ISC,
+Apache-2.0, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, CC-BY-4.0, and the
+compound expressions described below. css-value's missing metadata is resolved
+by its distributed MIT grant reproduced later in this file.
+
+JSZip and both installed type-fest versions offer alternative licenses; the
+MIT alternative is selected. pako 1.0.11 declares MIT AND Zlib, not an
+either/or choice. Preserve its MIT LICENSE and the zlib copyright/permission
+notices in its lib/zlib sources if redistributing it. No dependency source is
+modified or bundled in this source-only distribution.
+
+Some upstream packages do not ship a standalone license/notice file:
+@nodable/entities 3.1.0, @puppeteer/browsers 3.2.7, boolbase 1.0.0,
+isarray 1.0.0, proxy-agent-negotiate 1.1.0, and type-fest 4.26.0.
+isarray supplies its MIT grant in README.md; other declarations remain in
+package metadata and/or README. This source-checkout review does not clear
+a future bundle of dependency code: obtain and preserve applicable upstream
+copyright, license, NOTICE, and source-availability material before packaging.
+
+Optional Python helpers
+-----------------------
+
+requirements.txt requests msal and requests, installed separately by the
+operator; no Python package/environment is included in this distribution.
+The locally reviewed environment resolved:
+
+  msal 1.37.0                MIT
+  requests 2.32.5            Apache-2.0
+  PyJWT 2.11.0               MIT
+  cryptography 50.0.2        Apache-2.0 OR BSD-3-Clause
+  charset-normalizer 3.4.4   MIT
+  idna 3.11                  BSD-3-Clause
+  urllib3 2.6.3              MIT
+  certifi 2026.10.23         MPL-2.0
+  cffi 2.0.0                 MIT
+  pycparser 3.0              BSD-3-Clause
+
+These are observed versions, not a Python lockfile or a promise about future
+resolutions of the open-ended requirements. Preserve those packages' own
+licenses, notices, and any source obligations if redistributing them; in
+particular, certifi's MPL-2.0 is not replaced by this project's MIT license.
+Broker/other optional extras were not part of this review.
+
+Separately acquired tools and data
+----------------------------------
+
+Android platform tools, the Field Service Mobile application, Appium/browser
+installations, customer solution exports, and captured customer evidence are
+not licensed or redistributed by this source checkout. Obtain them through
+their approved distribution paths. Their mention in documentation is not
+permission to redistribute them or a Microsoft endorsement/support commitment.
+The generated handbook includes the testkit's own client code and generated
+content, not embedded copies of Acorn, Marked, or other dependency runtimes.
+
+Promptbook attribution
+----------------------
+
+@promptbook/utils 0.69.5 is a transitive dependency through:
+webdriverio -> @wdio/utils -> locate-app -> @promptbook/utils.
+
+Promptbook by Pavol Hejný is licensed under Creative Commons Attribution 4.0
+International (CC BY 4.0).
+
+Creator: https://github.com/hejny/
+Project and source: https://github.com/webgptorg/promptbook
+Package: https://www.npmjs.com/package/@promptbook/utils/v/0.69.5
+License: https://creativecommons.org/licenses/by/4.0/
+Legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+
+The upstream dependency is used without modifications by this testkit.
+This attribution does not imply endorsement by its creator.
+
+JSZip MIT license
+-----------------
+
+JSZip 3.10.2 offers MIT or GPLv3 licensing. This project uses the MIT option.
+Source: https://github.com/Stuk/jszip/tree/v3.10.2
+
+Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+css-value MIT license
+---------------------
+
+css-value 0.0.1 does not declare its license in package metadata. Its
+distributed Readme.md supplies the following MIT grant.
+Source: https://github.com/visionmedia/css-value
+
+Copyright (c) 2012 TJ Holowaychuk <tj@vision-media.ca>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

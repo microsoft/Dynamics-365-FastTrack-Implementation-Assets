@@ -1,0 +1,57 @@
+{
+  "_comment": "Copy this file to config/fixture.local.json (gitignored) and replace every placeholder with values from your Field Service test/demo environment.",
+  "org": {
+    "url": "<YOUR_ENVIRONMENT_HOST>",
+    "appId": "00000000-0000-0000-0000-000000000000",
+    "appUniqueName": "msdyn_FSMobile",
+    "tenantId": "00000000-0000-0000-0000-000000000000",
+    "cacheName": "<YOUR_ENVIRONMENT_HOST>"
+  },
+  "resource": {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "name": "<YOUR_TEST_TECHNICIAN_NAME>",
+    "userName": "<YOUR_TEST_USER_NAME>"
+  },
+  "statuses": {
+    "Scheduled": "00000000-0000-0000-0000-000000000000",
+    "Traveling": "00000000-0000-0000-0000-000000000000",
+    "InProgress": "00000000-0000-0000-0000-000000000000",
+    "Completed": "00000000-0000-0000-0000-000000000000",
+    "Canceled": "00000000-0000-0000-0000-000000000000"
+  },
+  "_status_note": "Zero GUIDs are placeholders, not default status records. Replace every status used by a write-capable scenario with that environment's booking-status ID.",
+  "report": {
+    "organizationLabel": "<YOUR_ORGANIZATION_LABEL>"
+  },
+  "applicationInsights": {
+    "resourceGroup": "",
+    "app": "",
+    "_comment": "Optional customer-owned Application Insights resource. Both query CLIs accept --config config/fixture.local.json; no telemetry query is made merely by configuring these fields."
+  },
+  "journey": {
+    "allowLifecycleMutation": false,
+    "offlineRelaunchDelayMs": 5000,
+    "noteText": "M3 technician note created while offline.",
+    "bookingNamePrefix": "FSM M3",
+    "_comment": "Set allowLifecycleMutation=true only in a dedicated test environment. M3 creates and completes a real Booking, updates Service Tasks, creates a Work Order Product, and creates text/file Notes."
+  },
+  "controls": {
+    "nte": {
+      "workOrderId": "00000000-0000-0000-0000-000000000000",
+      "_comment": "Use a Work Order with Enable not-to-exceed enabled and a Price NTE limit of exactly 100. Keep its technician booking Scheduled and within today/next seven days so the Work Order remains in the offline database."
+    },
+    "map": {
+      "workOrderId": "00000000-0000-0000-0000-000000000000",
+      "_comment": "Use a Work Order with non-null msdyn_latitude and msdyn_longitude. Keep its technician booking Scheduled and within today/next seven days so the Work Order remains in the offline database."
+    }
+  },
+  "target": {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "name": "<YOUR_TEST_BOOKING_NAME>",
+    "customer": "<YOUR_TEST_CUSTOMER_LABEL>",
+    "starttime": "2026-01-01T08:00:00Z",
+    "starttimeLocal": "Jan 1, 2026 08:00 AM",
+    "ariaSubstring": "<YOUR_RENDERED_BOOKING_ROW_TEXT>",
+    "note": "Use a booking visible to the signed-in mobile user. The smoke test only needs at least one visible booking; upsync/storyboard helpers use this target metadata."
+  }
+}
