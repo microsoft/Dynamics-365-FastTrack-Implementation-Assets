@@ -12,6 +12,13 @@ Open PowerShell in the `AzureResources` folder and run:
 .\deploy.ps1 -Tenant "<tenant-id>"
 ```
 
+Enter the four values when prompted:
+
+- `apimPublisherEmail`: API Management publisher email
+- `retailServerBaseUrl`: Retail Server URL without a trailing slash
+- `commerceChannelId`: Commerce channel record ID
+- `posOrigin`: Cloud POS origin containing only the scheme and host
+
 Save the final output. Use `apimGatewayUrl` as the assistant endpoint in POS.
 
 A deployment creates billable Azure resources. If a connection is interrupted, check the deployment status in Azure before rerunning with the same values.
