@@ -15,6 +15,7 @@
 import { execFileSync, execSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
+import * as path from "path";
 
 // ────────────────────────────────────────
 // Types
@@ -46,8 +47,21 @@ interface ParameterBinding {
 // PAC CLI helpers
 // ────────────────────────────────────────
 
+export function resolvePacExecutable(platform = process.platform, searchPath = process.env.PATH ?? ""): string {
+    if (platform !== "win32") return "pac";
+    for (const entry of searchPath.split(";")) {
+        const directory = entry.startsWith('"') && entry.endsWith('"') ? entry.slice(1, -1) : entry;
+        if (!directory) continue;
+        for (const name of ["pac.exe", "pac.launcher.exe"]) {
+            const executable = path.win32.join(directory, name);
+            if (fs.existsSync(executable)) return executable;
+        }
+    }
+    throw new Error("PAC CLI native executable not found. Add the PAC CLI installation directory to PATH.");
+}
+
 export function pacFetch(fetchXml: string): string {
-    const result = execFileSync("pac", ["org", "fetch", "--xml", fetchXml], {
+    const result = execFileSync(resolvePacExecutable(), ["org", "fetch", "--xml", fetchXml], {
         encoding: "utf-8",
         timeout: 30000,
     });
