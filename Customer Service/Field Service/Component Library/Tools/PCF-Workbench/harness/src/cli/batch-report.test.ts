@@ -44,6 +44,17 @@ describe('buildBatchReport', () => {
 });
 
 describe('toBatchSummaryMarkdown', () => {
+  it('keeps backslashes, pipes and line breaks inside a single table cell', () => {
+    const report = buildBatchReport({
+      controlPath: '/ctrl',
+      outDir: '/out',
+      baselineDir: '/baseline',
+      thresholds: { diffThreshold: 0.005 },
+      scenarios: [scenario({ scenario: 'C:\\runs\\|name\r\nnext', status: 'fail' })],
+    });
+    expect(toBatchSummaryMarkdown(report)).toContain(String.raw`| C:\\runs\\\|name next | fail |`);
+  });
+
   it('reports all-clear when nothing needs attention', () => {
     const report = buildBatchReport({
       controlPath: '/ctrl',

@@ -31,8 +31,9 @@ clone instructions still refer to the preserved source repository.
 ## Integration changes
 
 - Added the FastTrack README banner, this provenance document, and scoped agent
-  guidance. Application source, samples, dependency locks, and package identity
-  are unchanged.
+  guidance. Samples, dependency locks, and package identity are unchanged.
+- Hardened batch-report Markdown escaping for backslashes, pipes, and line
+  breaks, with a focused regression test, following the destination CodeQL scan.
 - Added an entry to the Field Service Component Library index.
 - Added the root workflow `.github/workflows/field-service-pcf-workbench.yml`
   for path-filtered, read-only validation of the harness.

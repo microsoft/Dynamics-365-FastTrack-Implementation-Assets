@@ -93,5 +93,5 @@ export function toBatchSummaryMarkdown(report: BatchReport): string {
 }
 
 function escapePipe(value: string): string {
-  return value.replace(/\|/g, '\\|');
+  return value.replace(/[\\|]/g, '\\$&').replace(/[\r\n]+/g, ' ');
 }
