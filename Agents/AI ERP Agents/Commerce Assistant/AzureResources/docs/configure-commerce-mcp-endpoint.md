@@ -1,6 +1,6 @@
 # Configure the Commerce MCP endpoint
 
-The published sample targets C1/POS and defaults `mcpServerUrl` to `<retailServerBaseUrl>/mcp/store`. Commerce MCP must be enabled on the target Commerce Scale Unit (CSU).
+The published sample targets C1/POS and defaults `mcpServerUrl` to `<retailServerBaseUrl>/mcp/store`. No endpoint override is needed for the default POS deployment. Commerce MCP must be enabled on the target Commerce Scale Unit (CSU).
 
 ## Choose the endpoint
 
@@ -13,14 +13,7 @@ The `/mcp` consumer endpoint rejects employee callers with HTTP 403. The store a
 
 See the [Commerce MCP prerequisites](https://learn.microsoft.com/en-us/dynamics365/commerce/commerce-mcp#prerequisites) for service requirements.
 
-## Deployment inputs
-
-The deployment command prompts for:
-
-- `apimPublisherEmail`: API Management publisher email.
-- `retailServerBaseUrl`: Retail Server base URL, including `https://` and without a trailing slash.
-- `commerceChannelId`: Commerce channel record ID.
-- `posOrigin`: Cloud POS origin containing only the scheme and host.
+## Base URL and endpoint URL
 
 Keep `retailServerBaseUrl` as the base URL; do not append `/mcp` or `/mcp/store` to it. Use `mcpServerUrl` only when overriding the complete MCP URL.
 
