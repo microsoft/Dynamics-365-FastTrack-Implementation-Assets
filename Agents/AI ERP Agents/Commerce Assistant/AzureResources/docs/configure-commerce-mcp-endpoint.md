@@ -1,18 +1,15 @@
 # Configure the Commerce MCP endpoint
 
-The published sample targets C1/POS and defaults `mcpServerUrl` to `<retailServerBaseUrl>/mcp/store`. This default requires Commerce 10.0.48 or later with Commerce MCP enabled on the target Commerce Scale Unit (CSU).
+The published sample targets C1/POS and defaults `mcpServerUrl` to `<retailServerBaseUrl>/mcp/store`. Commerce MCP must be enabled on the target Commerce Scale Unit (CSU).
 
 ## Choose the endpoint
 
-| Commerce version and scenario | Endpoint | Configuration |
+| Scenario | Endpoint | Configuration |
 | --- | --- | --- |
-| 10.0.48 or later, employee-authenticated C1/POS | `<retailServerBaseUrl>/mcp/store` | Sample default. |
-| 10.0.47 with Commerce MCP already enabled | `<retailServerBaseUrl>/mcp` | Explicit compatibility override. |
-| 10.0.48 or later, C2 customer or anonymous shopper scenarios | `<retailServerBaseUrl>/mcp` | Explicit consumer override. Configure authentication separately. |
+| Employee-authenticated C1/POS | `<retailServerBaseUrl>/mcp/store` | Sample default. |
+| C2 customer or anonymous shopper scenarios | `<retailServerBaseUrl>/mcp` | Explicit consumer override. Configure authentication separately. |
 
-Commerce 10.0.47 does not expose `/mcp/store`; using that path returns HTTP 404. Keep its existing `/mcp` endpoint when using this sample. Its legacy endpoint does not have the 10.0.48 employee-role gate. An endpoint override does not enable MCP or add tools unavailable in that Commerce version.
-
-On Commerce 10.0.48 or later, `/mcp` is the consumer endpoint and rejects employee callers with HTTP 403. The store and consumer endpoints expose different tool sets; for example, `search_orders` is consumer-only.
+The `/mcp` consumer endpoint rejects employee callers with HTTP 403. The store and consumer endpoints expose different tool sets; for example, `search_orders` is consumer-only.
 
 See the [Commerce MCP prerequisites](https://learn.microsoft.com/en-us/dynamics365/commerce/commerce-mcp#prerequisites) for service requirements.
 
@@ -29,7 +26,7 @@ Keep `retailServerBaseUrl` as the base URL; do not append `/mcp` or `/mcp/store`
 
 ## Override the endpoint during deployment
 
-Set the four environment values in [azuredeploy.parameters.json](../azuredeploy.parameters.json). For Commerce 10.0.47 or a C2-only deployment, add the following entry **inside the existing `parameters` object**, replacing the placeholder with your Retail Server host:
+Set the four environment values in [azuredeploy.parameters.json](../azuredeploy.parameters.json). For a C2-only deployment, add the following entry **inside the existing `parameters` object**, replacing the placeholder with your Retail Server host:
 
 ```json
 {
@@ -49,11 +46,11 @@ Use the same parameters file for subsequent deployments to retain the override. 
 
 ## Update an existing deployment
 
-Choose the endpoint for your Commerce version and caller scenario before changing an existing deployment:
+Choose the endpoint for your caller scenario before changing an existing deployment:
 
 1. In the Azure portal, open the deployed **API Management** resource and select **Named values**.
-2. Set `mcp-server-url` to the complete endpoint URL from the table above and save. For C1/POS on Commerce 10.0.48 or later, use `https://<retail-server-host>/mcp/store`.
-3. If your deployment parameters explicitly set `mcpServerUrl`, update that value too so a redeployment does not restore the old endpoint. For a compatibility or consumer override, retain it in the parameters file.
+2. Set `mcp-server-url` to the complete endpoint URL from the table above and save. For C1/POS, use `https://<retail-server-host>/mcp/store`.
+3. If your deployment parameters explicitly set `mcpServerUrl`, update that value too so a redeployment does not restore the old endpoint. For a consumer override, retain it in the parameters file.
 4. Start a new chat and retry the request. Changing only this named value does not require a POS extension rebuild.
 
 ## C2 and shared-deployment limitations

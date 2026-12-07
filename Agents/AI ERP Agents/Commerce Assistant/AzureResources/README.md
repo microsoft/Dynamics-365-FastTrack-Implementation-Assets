@@ -4,7 +4,7 @@ Use PowerShell with Azure CLI installed and an Azure account permitted to create
 
 Choose a model/version that supports text watermarking, and verify that watermarking is enabled after deployment.
 
-The default POS MCP endpoint requires Commerce 10.0.48 or later. See [MCP endpoint configuration](docs/configure-commerce-mcp-endpoint.md) for deployment inputs, the 10.0.47 compatibility override, and C2 endpoint selection.
+See [MCP endpoint configuration](docs/configure-commerce-mcp-endpoint.md) for deployment inputs, endpoint selection, and updating an existing deployment.
 
 Open PowerShell in the `AzureResources` folder and run:
 
