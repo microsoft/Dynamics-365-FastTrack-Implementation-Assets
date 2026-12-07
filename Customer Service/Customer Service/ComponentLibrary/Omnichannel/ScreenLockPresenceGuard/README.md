@@ -6,6 +6,8 @@
 > **Do NOT import this solution directly into a Production environment.**
 > Always import the **Unmanaged Solution (`ScreenLockPresenceGuard_1_0_0_0_unmanaged.zip`) into an isolated DEV / Sandbox environment first**. Inspect the source code, validate all routing, voice, break, browser-policy, and VDI scenarios end-to-end in DEV and UAT, and promote to higher environments **only through your organization's standard ALM pipeline** after full sign-off.
 
+![Before and After in Copilot Service workspace](./assets/before-after-overview.svg)
+
 ---
 
 | Field | Value |
@@ -194,7 +196,9 @@ tools/screenlock-presence-guard/
 ├── README.md
 ├── CHANGELOG.md
 ├── LICENSE
-├── assets/architecture.svg
+├── assets/
+│   ├── before-after-overview.svg
+│   └── architecture.svg
 ├── demo/index.html
 ├── policies/
 │   ├── Apply-EdgeScreenLockPolicies.ps1
