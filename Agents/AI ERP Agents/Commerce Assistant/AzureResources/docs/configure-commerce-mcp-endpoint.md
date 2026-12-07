@@ -53,12 +53,4 @@ Choose the endpoint for your caller scenario before changing an existing deploym
 3. If your deployment parameters explicitly set `mcpServerUrl`, update that value too so a redeployment does not restore the old endpoint. For a consumer override, retain it in the parameters file.
 4. Start a new chat and retry the request. Changing only this named value does not require a POS extension rebuild.
 
-## C2 and shared-deployment limitations
-
-The Azure resources include optional [C2 customer authentication](configure-customer-authentication.md), but the current published sample is C1/POS-focused. A C2-only adaptation must explicitly select `/mcp`; changing APIM authentication alone does not select the consumer endpoint.
-
-The current chat policy sends every caller to the single `mcp-server-url` named value. An override therefore changes the endpoint for the whole deployment, not just customer or anonymous requests. It does not preserve both the POS and consumer tool sets in a mixed C1/C2 deployment.
-
-Serving both scenarios requires separate endpoint configurations, or a policy enhancement that selects separate store and consumer named values based on the validated caller identity. Per-caller routing is not implemented by this sample change.
-
 Return to the [post-deployment guides](README.md) or the [deployment README](../README.md).
