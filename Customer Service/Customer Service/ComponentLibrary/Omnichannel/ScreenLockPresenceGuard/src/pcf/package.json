@@ -1,0 +1,19 @@
+{
+  "name": "d365-cc-screenlock-presence-pcf",
+  "version": "1.0.0",
+  "description": "Dynamics 365 Contact Center PCF Productivity Pane control for automatic presence transitions on workstation lock/unlock",
+  "license": "MIT",
+  "scripts": {
+    "build": "pcf-scripts build --buildMode production",
+    "clean": "pcf-scripts clean",
+    "rebuild": "pcf-scripts rebuild",
+    "start": "pcf-scripts start"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/powerapps-component-framework": "^1.3.18",
+    "pcf-scripts": "^1.51.1",
+    "pcf-start": "^1.51.1",
+    "typescript": "^5.7.3"
+  }
+}

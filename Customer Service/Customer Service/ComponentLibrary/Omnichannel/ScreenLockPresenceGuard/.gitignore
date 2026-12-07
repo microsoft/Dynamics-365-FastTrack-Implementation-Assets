@@ -1,0 +1,5 @@
+node_modules/
+src/pcf/out/
+*.log
+.DS_Store
+Thumbs.db
