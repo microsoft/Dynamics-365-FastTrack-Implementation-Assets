@@ -22,6 +22,37 @@ assert.throws(() => normalizeAdbCommandTimeout(999), /at least 1000ms/);
 assert.throws(() => normalizeAdbCommandTimeout('invalid'), /finite number/);
 
 const originalExec = childProcess.execFileSync;
+childProcess.execFileSync(process.execPath, ['--input-type=module', '-e', `
+  import assert from 'node:assert/strict';
+  import childProcess from 'node:child_process';
+  import { syncBuiltinESMExports } from 'node:module';
+  import {
+    AndroidDeviceAdapter, classifyAndroidDialog, extractAppMah, normalizeOrgUrl,
+    parsePs, parseUiAutomatorNodes,
+  } from ${JSON.stringify(new URL('../src/lib/index.mjs', import.meta.url).href)};
+  const longUrl = 'https://example.test/' + '/'.repeat(100_000) + 'tail';
+  assert.equal(normalizeOrgUrl(longUrl), longUrl);
+  assert.equal(normalizeOrgUrl(longUrl + '/'.repeat(100_000)), longUrl);
+  assert.equal(extractAppMah({ getAppUid: () => 10001 }, 'Capacity:'.repeat(100_000)).total_mAh, null);
+  assert.equal(extractAppMah({ getAppUid: () => 10001 },
+    'Capacity: 4000, Computed drain: 5\\nUID u0a1: 2').app_share_pct, 40);
+  const [node] = parseUiAutomatorNodes('<node ' + '-'.repeat(100_000)
+    + ' text="visible" resource-id="modalDialogView_test" class="android.app.AlertDialog" bounds="[0,0][100,100]" />');
+  assert.equal(node.text, 'visible');
+  const dialog = classifyAndroidDialog([{ ...node, text: 'discard '.repeat(100_000) }]);
+  assert.equal(dialog.kind, 'native-dialog');
+  assert.equal(classifyAndroidDialog([{ ...node, text: 'Save these changes?' }]).kind, 'unsaved-changes');
+  assert.equal(classifyAndroidDialog([{ ...node, text: 'Changes before save' }]).kind, 'native-dialog');
+  assert.equal(parsePs('12 34 00:01 command with spaces')[0].cmd, 'command with spaces');
+  assert.deepEqual(parsePs('0 0 !' + ' '.repeat(100_000)), []);
+  const adapter = new AndroidDeviceAdapter({ adb: process.execPath, serial: 'unit' });
+  const failure = Object.assign(new Error('synthetic adb failure'), { stderr: "device '".repeat(100_000) });
+  let calls = 0;
+  childProcess.execFileSync = () => { calls++; throw failure; };
+  syncBuiltinESMExports();
+  assert.throws(() => adapter.shell('echo unit'), error => error === failure);
+  assert.equal(calls, 1);
+`], { timeout: 30_000, stdio: 'pipe' });
 const previousSerial = process.env.DEVICE_SERIAL;
 try {
   delete process.env.DEVICE_SERIAL;

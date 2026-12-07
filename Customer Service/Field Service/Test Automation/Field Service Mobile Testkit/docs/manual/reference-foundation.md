@@ -122,7 +122,10 @@ concurrent fixture. See [runner configuration](#ref-runner-config),
 [fixture lifecycle](#ref-test-fixtures), and [restoration](#ref-cleanup).
 
 ## ref-result-contracts | Results, errors, and utility contracts
-Source modules: `src\lib\core\result.mjs`, `src\lib\core\util.mjs`, `src\lib\core\guarded-step.mjs`, `tests\result-contract.unit.mjs`.
+Source modules: `src\lib\core\result.mjs`, `src\lib\core\util.mjs`, `src\lib\core\text.mjs`, `src\lib\core\guarded-step.mjs`, `tests\result-contract.unit.mjs`.
+
+Internal text helpers keep Markdown table cells on one line, escape literal
+backslashes and pipes, and trim trailing URL slashes with a linear scan.
 
 ### Contract
 

@@ -9,6 +9,7 @@ const requiredFrameworkPaths = [
   'src/lib/core/fsm-testkit.mjs',
   'src/lib/core/dynamic-app-model.mjs',
   'src/lib/core/result.mjs',
+  'src/lib/core/text.mjs',
   'src/lib/core/cdp-eval-channel.mjs',
   'src/lib/core/playwright-eval-channel.mjs',
   'src/lib/core/fsm-controls.mjs',

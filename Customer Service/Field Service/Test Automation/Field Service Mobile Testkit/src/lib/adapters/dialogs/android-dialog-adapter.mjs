@@ -160,7 +160,8 @@ export function classifyAndroidDialog(nodes) {
       /^(?:ok|cancel|yes|no|confirm|continue|close|delete|discard(?: changes)?|save|allow|deny|not now)$/i.test(label)
     );
   const hasKnownDialogText =
-    /edit booking status|record is unavailable|requested record was not found|unsaved|discard.*changes|save.*changes|duplicate|script error|error code|download log file|\bdelete\b|\bcontinue\?/i.test(text);
+    /edit booking status|record is unavailable|requested record was not found|duplicate|script error|error code|download log file|\bdelete\b|\bcontinue\?/i.test(text) ||
+    hasUnsavedChangesText(text);
   const hasDialogWindow =
     Boolean(explicitModalRoot) ||
     Boolean(progressRoot) ||
@@ -179,7 +180,7 @@ export function classifyAndroidDialog(nodes) {
   else if (hasPermissionSurface) kind = 'native-permission';
   else if (hasCoachmark) kind = 'native-coachmark';
   else if (progressNode || hasLoadingSurface) kind = 'progress';
-  else if (/unsaved|discard.*changes|save.*changes/i.test(text) || hasLabel(/^discard(?: changes)?$/i)) kind = 'unsaved-changes';
+  else if (hasUnsavedChangesText(text) || hasLabel(/^discard(?: changes)?$/i)) kind = 'unsaved-changes';
   else if (/duplicate/i.test(text)) kind = 'duplicate-detection';
   else if (/\bdelete\b/i.test(text) && hasLabel(/^delete$/i)) kind = 'delete-confirm';
   else if (
@@ -206,6 +207,14 @@ export function classifyAndroidDialog(nodes) {
   };
 }
 
+function hasUnsavedChangesText(text) {
+  const lower = text.toLowerCase();
+  return lower.includes('unsaved') || ['discard', 'save'].some((action) => {
+    const start = lower.indexOf(action);
+    return start >= 0 && lower.indexOf('changes', start + action.length) >= 0;
+  });
+}
+
 export function parseUiAutomatorNodes(xml) {
   const nodes = [];
   const stack = [];
@@ -215,7 +224,7 @@ export function parseUiAutomatorNodes(xml) {
       continue;
     }
     const attributes = {};
-    for (const attribute of String(match[1] || '').matchAll(/([\w:-]+)="([^"]*)"/g)) {
+    for (const attribute of String(match[1] || '').matchAll(/(?:^|\s)([\w:-]+)="([^"]*)"/g)) {
       attributes[attribute[1]] = decodeXml(attribute[2]);
     }
     const node = {

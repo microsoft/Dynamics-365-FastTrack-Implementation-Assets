@@ -7,6 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { trimTrailingSlashes } from '../core/text.mjs';
 
 const API_VERSION = 'v9.2';
 const DEFAULT_USER_AGENT = 'field-service-mobile-playwright-testkit-offline-profile-helper/1.0';
@@ -34,7 +35,7 @@ export function normalizeOrgUrl(orgUrl) {
   if (!orgUrl || typeof orgUrl !== 'string') {
     throw new Error('normalizeOrgUrl: orgUrl is required.');
   }
-  const normalized = orgUrl.trim().replace(/\/+$/, '');
+  const normalized = trimTrailingSlashes(orgUrl.trim());
   return /^https?:\/\//i.test(normalized) ? normalized : `https://${normalized}`;
 }
 

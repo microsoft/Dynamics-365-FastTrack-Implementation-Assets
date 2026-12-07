@@ -300,9 +300,7 @@ export function parsePushPayloadLog(output) {
     const uriStart = line.indexOf('ms-apps-fs://');
     if (uriStart < 0) continue;
     const epochSeconds = Number(line.match(/^\s*(\d+(?:\.\d+)?)/)?.[1]);
-    const normalized = line.slice(uriStart)
-      .replaceAll('\\u0026', '&')
-      .replaceAll('&amp;', '&');
+    const normalized = line.slice(uriStart).replace(/\\u0026|&amp;/g, '&');
     const uri = normalized.match(/^ms-apps-fs:\/\/[^\s"',}]+/)?.[0] || null;
     if (!uri) continue;
     const bookingId = normalizeGuid(uri.match(/[?&]id=([0-9a-f-]{36})/i)?.[1]);

@@ -31,8 +31,10 @@ local configuration, token caches, dependencies, and captured evidence.
 ## Integration changes
 
 - Added the FastTrack README banner, this provenance document, and scoped agent
-  guidance. Framework source, test cases, dependency locks, and private package
-  identity are unchanged.
+  guidance. Dependency locks and private package identity are unchanged.
+- Hardened CodeQL-reported text parsers, Markdown cell escaping, and one-pass
+  push-payload decoding. Added focused no-device regressions and refreshed the
+  generated manual; these are explicit changes from the pinned source snapshot.
 - Added an entry to the Field Service Test Automation index.
 - Added the root workflow `.github/workflows/field-service-mobile-testkit.yml`
   for the existing no-device gate. It does not operate a device or query a

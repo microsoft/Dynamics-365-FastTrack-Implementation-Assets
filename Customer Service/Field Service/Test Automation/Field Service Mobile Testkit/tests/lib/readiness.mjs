@@ -4,6 +4,8 @@
 // same structured readiness report to HTML output and decide how strictly to
 // fail.
 
+import { escapeMarkdownCell } from '../../src/lib/core/text.mjs';
+
 import {
   connectFsm,
   DEFAULT_FSM_ACTIVITY,
@@ -80,7 +82,7 @@ export function renderReadinessMarkdown(result) {
   ];
   for (const check of result.checks) {
     const status = check.ok ? (check.warning ? 'WARN' : 'OK') : 'FAIL';
-    lines.push(`| ${check.name} | ${status} | ${(check.detail || '').replace(/\|/g, '\\|')} |`);
+    lines.push(`| ${escapeMarkdownCell(check.name)} | ${status} | ${escapeMarkdownCell(check.detail)} |`);
   }
   return lines.join('\n');
 }

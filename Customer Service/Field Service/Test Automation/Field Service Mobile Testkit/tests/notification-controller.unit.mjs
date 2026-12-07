@@ -63,6 +63,14 @@ assert.equal(pushPayloads.length, 1);
 assert.equal(pushPayloads[0].observedAtMs, 1786640536100);
 assert.equal(pushPayloads[0].bookingId, '11111111-2222-4333-8444-000000000004');
 
+for (const separator of ['\\u0026', '&amp;']) {
+  const [payload] = parsePushPayloadLog(`1 ms-apps-fs://org_app?key=value${separator}id=11111111-2222-4333-8444-000000000004`);
+  assert.equal(payload.bookingId, '11111111-2222-4333-8444-000000000004');
+}
+const [singleDecoded] = parsePushPayloadLog('1 ms-apps-fs://org_app?key=value\\u0026amp;id=11111111-2222-4333-8444-000000000004');
+assert.equal(singleDecoded.uri, 'ms-apps-fs://org_app?key=value&amp;id=11111111-2222-4333-8444-000000000004');
+assert.equal(singleDecoded.bookingId, null, 'Decoding must not create a second query parameter from nested escapes');
+
 const shellCommands = [];
 const device = {
   pkg: 'com.microsoft.crm.crmphone.fieldServices',

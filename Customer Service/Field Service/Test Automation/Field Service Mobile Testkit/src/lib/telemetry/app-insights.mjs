@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { escapeMarkdownCell } from '../core/text.mjs';
 
 const TABLES = ['pageViews', 'requests', 'dependencies', 'exceptions', 'traces', 'customEvents'];
 const QUERY_TABLES = ['pageViews', 'requests', 'dependencies', 'exceptions', 'traces', 'customEvents'];
@@ -925,7 +926,7 @@ function escapeKqlString(value) {
 }
 
 function escapeMd(value) {
-  return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return escapeMarkdownCell(value);
 }
 
 function truncate(value, max) {

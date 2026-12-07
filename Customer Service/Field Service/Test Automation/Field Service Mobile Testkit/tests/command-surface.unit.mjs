@@ -32,4 +32,11 @@ assert.match(markdown, /# Field Service Mobile command surface inventory/);
 assert.match(markdown, /Target \| Present \| Match/);
 assert.match(markdown, /Remote Assist/);
 
+const escaped = renderCommandInventoryMarkdown([{
+  context: 'form',
+  commands: [{ text: 'C:\\runs\\|name\r\nnext' }],
+  coverage: [],
+}]);
+assert.ok(escaped.includes(String.raw`|  |  |  |  | C:\\runs\\\|name next |`));
+
 console.log('command-surface unit checks passed');

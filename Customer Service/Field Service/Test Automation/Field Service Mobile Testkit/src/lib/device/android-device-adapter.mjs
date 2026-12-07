@@ -348,7 +348,7 @@ export class AndroidDeviceAdapter extends DeviceAdapter {
         });
       } catch (error) {
         const detail = `${error?.stderr || ''}\n${error?.message || ''}`;
-        if (attempt === 2 || !/device (?:'.+?' )?not found|device offline|error:\s*closed/i.test(detail)) {
+        if (attempt === 2 || !/device (?:'[^'\r\n]*' )?not found|device offline|error:\s*closed/i.test(detail)) {
           throw error;
         }
         execFileSync(this.adb, ['wait-for-device'], {

@@ -171,9 +171,20 @@ export function createSourceCatalog(root) {
   function comment(module, node) {
     const before = module.text.slice(0, node.start);
     const match = module.comments.filter((item) => item.type === 'Block' && item.value.startsWith('*') && item.end <= node.start)
-      .findLast((item) => /^(?:\s|export|default|const|let|var|[A-Za-z_$][\w$]*\s*=)*$/.test(before.slice(item.end)));
+      .findLast((item) => isDeclarationPrefix(before.slice(item.end)));
     if (!match) return '';
     return match.value.replace(/^\*/gm, '').split('\n').map((line) => line.replace(/^\s*\* ?/, '').trim()).join('\n').trim();
+  }
+  function isDeclarationPrefix(text) {
+    const token = /\s+|(?:export|default|const|let|var)\b|[A-Za-z_$][\w$]*\s*=/y;
+    let offset = 0;
+    while (offset < text.length) {
+      token.lastIndex = offset;
+      const match = token.exec(text);
+      if (!match) return false;
+      offset = token.lastIndex;
+    }
+    return true;
   }
   const params = (module, node) => (node.params || []).map((param) => module.text.slice(param.start, param.end)).join(', ');
   function memberRecords(module, node) {

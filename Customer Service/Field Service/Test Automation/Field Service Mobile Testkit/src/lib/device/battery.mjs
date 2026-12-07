@@ -106,8 +106,16 @@ export function dumpBatterystatsForApp(device, pkg) {
 
 export function extractAppMah(device, summary) {
   let totalMah = null;
-  const totalMatch = summary.match(/Capacity:[^\n]*Computed drain:\s*([\d.]+)/);
-  if (totalMatch) totalMah = parseFloat(totalMatch[1]);
+  for (const line of summary.split('\n')) {
+    const capacity = line.indexOf('Capacity:');
+    if (capacity < 0) continue;
+    const totalMatch = [...line.slice(capacity + 'Capacity:'.length)
+      .matchAll(/Computed drain:\s*([\d.]+)/g)].at(-1);
+    if (totalMatch) {
+      totalMah = parseFloat(totalMatch[1]);
+      break;
+    }
+  }
 
   let appMah = null;
   let appUidStr = null;

@@ -1,4 +1,5 @@
 import { actionFailure, actionSuccess } from '../../core/result.mjs';
+import { escapeMarkdownCell } from '../../core/text.mjs';
 
 const COMMAND_PATTERN = /new|create|refresh|show|chart|assist|follow|remote|save|discard|close|command|menu|more|actions|search|delete|activate|deactivate|assign|share|email|flow|process/i;
 export const LIST_COMMAND_TARGETS = ['Search', 'New', 'Refresh', 'Show As'];
@@ -344,5 +345,5 @@ function routeContext(route) {
 }
 
 function cell(value) {
-  return String(value || '').replace(/\|/g, '\\|');
+  return escapeMarkdownCell(value || '');
 }

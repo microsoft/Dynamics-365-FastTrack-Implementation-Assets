@@ -1,5 +1,6 @@
 import { isSyncNotificationPresent } from './sync-trigger.mjs';
 import { classifyConnectivityStatus } from './connectivity-status.mjs';
+import { escapeMarkdownCell } from '../../core/text.mjs';
 
 const SYNC_MESSAGE_REGEX = /downloading|syncing|sync.*progress|preparing|applying/i;
 
@@ -107,7 +108,7 @@ export function renderSyncStatusMarkdown(status) {
     `| native sync notification | ${status.nativeSyncNotification} |`,
     `| web overlay present | ${status.webOverlay.present} |`,
     `| web overlay busy | ${status.webOverlay.busy} |`,
-    `| web overlay text | ${(status.webOverlay.text || '').replace(/\|/g, '\\|')} |`,
+    `| web overlay text | ${escapeMarkdownCell(status.webOverlay.text)} |`,
     `| web overlay percent | ${status.webOverlay.percent ?? ''} |`,
   ].join('\n');
 }

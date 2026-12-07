@@ -1,3 +1,5 @@
+import { escapeMarkdownCell } from '../core/text.mjs';
+
 const COMMAND_PATTERN = /new|create|refresh|show|chart|assist|follow|remote|save|discard|close|command|menu|more|actions|search|delete|activate|deactivate|assign|share|email|flow|process/i;
 
 export const LIST_COMMAND_TARGETS = ['New', 'Refresh', 'Show As', 'Show Chart', 'Remote Assist'];
@@ -184,13 +186,13 @@ export function renderCommandInventoryMarkdown(sections) {
     lines.push('|---|---:|---|');
     for (const c of section.coverage || []) {
       const match = c.matched ? [c.matched.dataId, c.matched.aria, c.matched.title, c.matched.text].filter(Boolean).join(' / ') : '';
-      lines.push(`| ${c.target} | ${c.present} | ${match.replace(/\|/g, '\\|')} |`);
+      lines.push(`| ${escapeMarkdownCell(c.target)} | ${c.present} | ${escapeMarkdownCell(match)} |`);
     }
     lines.push('', '### Observed command-like elements', '');
     lines.push('| data-id | aria | role | title | text |');
     lines.push('|---|---|---|---|---|');
     for (const cmd of section.commands || []) {
-      lines.push(`| ${(cmd.dataId || '').replace(/\|/g, '\\|')} | ${(cmd.aria || '').replace(/\|/g, '\\|')} | ${(cmd.role || '').replace(/\|/g, '\\|')} | ${(cmd.title || '').replace(/\|/g, '\\|')} | ${(cmd.text || '').replace(/\|/g, '\\|')} |`);
+      lines.push(`| ${escapeMarkdownCell(cmd.dataId)} | ${escapeMarkdownCell(cmd.aria)} | ${escapeMarkdownCell(cmd.role)} | ${escapeMarkdownCell(cmd.title)} | ${escapeMarkdownCell(cmd.text)} |`);
     }
     lines.push('');
   }

@@ -47,10 +47,13 @@ assert.throws(() => validateChapters(readTopicIndex(index), parsed, root), /Miss
 assert.throws(() => validateChapters([{ id: 'overview' }], [parsed[0], parsed[0]], root), /Duplicate chapter/);
 
 const html = renderMarkdown('<script>alert(1)</script>\n\n```js\nconst x = "<img onerror=alert(1)>";\n```\n\n[CDP](#term-cdp)');
-assert.doesNotMatch(html, /<script>|<img/);
+assert.doesNotMatch(html, /<script\b|<img\b/i);
 assert.match(html, /&lt;script&gt;/);
 assert.match(html, /data-copy="example-code-1"/);
 assert.match(html, /data-term="term-cdp"/);
+const mixedCaseHtml = renderMarkdown('<SCRIPT>alert(1)</SCRIPT>\n\n<ImG src=x onerror=alert(1)>');
+assert.doesNotMatch(mixedCaseHtml, /<script\b|<img\b/i);
+assert.match(mixedCaseHtml, /&lt;SCRIPT&gt;/);
 for (const href of ['javascript:alert(1)', 'data:text/html,test', '//untrusted.invalid/path']) {
   assert.throws(() => renderMarkdown('[unsafe](' + href + ')'), /Unsafe manual link/);
 }
@@ -97,6 +100,8 @@ export class Base {
 }
 export const KEY = 'FSM_TEST_KEY';
 export function operation({ signal, retries = 2 } = {}) {}
+/** Assigned contract. */
+export const defaultValue = 1;
 `);
   writeFileSync(join(temporary, 'src', 'index.mjs'), `
 export { Base as AliasedBase, operation } from './implementation.mjs';
@@ -124,6 +129,7 @@ const flag = '--example';
   assert.equal(base.members.find((member) => member.name === '_internal').internalConvention, true);
   assert.equal(base.members.some((member) => member.name === 'hidden'), false);
   assert.match(records.find((record) => record.name === 'operation').signature, /retries = 2/);
+  assert.equal(records.find((record) => record.name === 'defaultValue').description, 'Assigned contract.');
   const variables = catalog.environment([consumer]);
   assert.deepEqual(variables.map((item) => item.name).sort(), ['APP_PKG', 'DEVICE_SERIAL', 'FSM_ALIAS', 'FSM_OPTION', 'FSM_TEST_KEY']);
   assert.equal(variables.find((item) => item.name === 'FSM_TEST_KEY').fallback, "'fallback'");

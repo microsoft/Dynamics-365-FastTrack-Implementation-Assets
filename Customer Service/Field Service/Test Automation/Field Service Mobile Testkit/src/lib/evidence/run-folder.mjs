@@ -138,5 +138,5 @@ function fileTimestamp(value) {
 }
 
 function slug(value) {
-  return String(value || 'run').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'run';
+  return String(value || 'run').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'run';
 }

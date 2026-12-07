@@ -246,6 +246,6 @@ function slug(value) {
   return String(value || 'system-error')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-|-$/g, '')
     .slice(0, 60) || 'system-error';
 }

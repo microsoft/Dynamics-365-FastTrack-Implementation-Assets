@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import https from 'node:https';
+import { trimTrailingSlashes } from '../core/text.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOKEN_SCRIPT = join(HERE, 'print-token.py');
@@ -9,7 +10,7 @@ const API_VERSION = 'v9.2';
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export function normalizeOrgUrl(value) {
-  const url = String(value || '').trim().replace(/\/+$/, '');
+  const url = trimTrailingSlashes(String(value || '').trim());
   if (!url) throw new Error('Dataverse oracle requires orgUrl.');
   return /^https?:\/\//i.test(url) ? url : `https://${url}`;
 }

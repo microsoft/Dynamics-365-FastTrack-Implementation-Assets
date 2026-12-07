@@ -1,6 +1,7 @@
 // control-capability.mjs — non-destructive control inventory/focus helpers.
 
 import { classifyControlRoute, readDomControlIdentities } from '../routers/control-routing.mjs';
+import { escapeMarkdownCell } from '../core/text.mjs';
 
 const TYPE_ORDER = ['string', 'memo', 'integer', 'double', 'decimal', 'money', 'boolean', 'datetime', 'optionset', 'lookup'];
 
@@ -151,7 +152,7 @@ export function renderControlCapabilitiesMarkdown(capabilities, focusResult = nu
       lines.push('| Control name | Source | Category | data-id | data-lp-id | Helper route |');
       lines.push('|---|---|---|---|---|---|');
       for (const c of capabilities.unboundDomControls) {
-        lines.push(`| ${c.controlName || ''} | ${c.source || ''} | ${c.routeDetails?.category || ''} | ${c.dataId || ''} | ${(c.lp || '').replace(/\|/g, '\\|')} | ${c.route || ''} |`);
+        lines.push(`| ${c.controlName || ''} | ${c.source || ''} | ${c.routeDetails?.category || ''} | ${c.dataId || ''} | ${escapeMarkdownCell(c.lp)} | ${c.route || ''} |`);
       }
     }
   }
@@ -160,7 +161,7 @@ export function renderControlCapabilitiesMarkdown(capabilities, focusResult = nu
     lines.push('| Field | Type | Route | OK | Detail |');
     lines.push('|---|---|---|---:|---|');
     for (const f of focusResult.focused || []) {
-      lines.push(`| ${f.name} | ${f.type} | ${f.route} | ${Boolean(f.focus?.ok)} | ${(f.focus?.focusedDataId || f.focus?.reason || '').replace(/\|/g, '\\|')} |`);
+      lines.push(`| ${f.name} | ${f.type} | ${f.route} | ${Boolean(f.focus?.ok)} | ${escapeMarkdownCell(f.focus?.focusedDataId || f.focus?.reason)} |`);
     }
     if (focusResult.skipped?.length) {
       lines.push('', '## Skipped picker/flyout controls', '');

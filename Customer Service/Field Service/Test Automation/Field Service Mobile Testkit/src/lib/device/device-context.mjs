@@ -23,7 +23,7 @@ export function parsePs(raw) {
     if (!t) continue;
     // Skip a header row if `ps` emitted one (older toybox does not).
     if (/^PID\b/i.test(t)) continue;
-    const m = t.match(/^(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/);
+    const m = t.match(/^(\d+)\s+(\d+)\s+(\S+)\s+(\S.*)$/);
     if (!m) continue;
     procs.push({
       pid: parseInt(m[1], 10),
