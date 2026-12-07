@@ -13,6 +13,8 @@ Both customer providers are **disabled by default**. Existing POS deployments ne
 
 This configures APIM authentication only. C2 sign-in, application registrations, consent, CSU customer authentication, and Commerce authorization must already work. APIM does not exchange customer tokens for another token or grant Commerce permissions.
 
+For a C2-only deployment, explicitly select the consumer `/mcp` endpoint instead of the sample's POS `/mcp/store` default. See [Commerce MCP endpoint configuration](configure-commerce-mcp-endpoint.md) for the override and the limitation when sharing a deployment between POS and C2. Enabling customer authentication does not switch the MCP endpoint.
+
 ## Get the provider values
 
 Use the discovery document for the actual tenant and, for B2C, the sign-in flow or custom policy used by C2:
