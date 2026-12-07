@@ -35,6 +35,9 @@ and inspect the managed and unmanaged solution packages.
 - Added the FastTrack README banner, this provenance document, and scoped agent
   guidance. Control source, sample namespace, solution wrappers, and dependency
   locks are unchanged.
+- Hardened configuration-tool process invocation by passing FetchXML and
+  PowerShell script paths as literal arguments instead of shell command strings.
+  Added isolated mocked CLI regression tests; no live PAC operations are run.
 - Added an entry to the Field Service Component Library index.
 - Added the root workflow `.github/workflows/field-service-infocard.yml` for
   path-filtered build, test, and solution-package validation.

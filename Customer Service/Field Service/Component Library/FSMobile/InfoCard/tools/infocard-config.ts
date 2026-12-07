@@ -12,7 +12,7 @@
  * Requires: pac CLI authenticated (pac auth list)
  */
 
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 
@@ -46,8 +46,8 @@ interface ParameterBinding {
 // PAC CLI helpers
 // ────────────────────────────────────────
 
-function pacFetch(fetchXml: string): string {
-    const result = execSync(`pac org fetch --xml "${fetchXml.replace(/"/g, '\\"')}"`, {
+export function pacFetch(fetchXml: string): string {
+    const result = execFileSync("pac", ["org", "fetch", "--xml", fetchXml], {
         encoding: "utf-8",
         timeout: 30000,
     });
@@ -321,10 +321,7 @@ function cmdApply(formId: string, configFile: string, fieldName?: string): void 
 
         // Use the Dataverse WebAPI via pac to update the systemform record
         // pac doesn't have a direct update command, so we'll use the org update approach
-        execSync(
-            `pac org fetch --xml "<fetch count='1'><entity name='systemform'><attribute name='formid'/><filter><condition attribute='formid' operator='eq' value='${formId}'/></filter></entity></fetch>"`,
-            { encoding: "utf-8", timeout: 15000 },
-        );
+        pacFetch(`<fetch count='1'><entity name='systemform'><attribute name='formid'/><filter><condition attribute='formid' operator='eq' value='${formId}'/></filter></entity></fetch>`);
 
         // Write the form XML via a PowerShell/curl WebAPI call
         const tokenResult = execSync("pac auth token", { encoding: "utf-8", timeout: 15000 });
@@ -376,7 +373,7 @@ try {
         const psFile = `${tempDir}/infocard_patch.ps1`;
         fs.writeFileSync(psFile, psScript, "utf-8");
 
-        const result = execSync(`powershell -ExecutionPolicy Bypass -File "${psFile}"`, {
+        const result = execFileSync("powershell", ["-ExecutionPolicy", "Bypass", "-File", psFile], {
             encoding: "utf-8",
             timeout: 60000,
         });
@@ -417,7 +414,7 @@ function getArg(name: string): string | undefined {
     return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
 }
 
-switch (command) {
+if (require.main === module) switch (command) {
     case "extract":
         const formId = getArg("form");
         if (!formId) { console.error("Usage: extract --form <formId> [--output <file.json>]"); process.exit(1); }
