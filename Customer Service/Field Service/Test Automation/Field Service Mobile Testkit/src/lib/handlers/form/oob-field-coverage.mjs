@@ -8,6 +8,7 @@ import {
 } from '../../core/playwright-mobile-overlays.mjs';
 import { openFirstGridRow } from '../list/powerapps-grid-control.mjs';
 import { controlValueChanged } from './field-control-handler.mjs';
+import { escapeMarkdownCell } from '../../core/text.mjs';
 
 export const OOB_FIELD_COVERAGE_KEYS = ['text', 'memo', 'number', 'money', 'boolean', 'datetime', 'optionset', 'multiselect'];
 export const OOB_CORE_FIELD_KEYS = ['text', 'memo', 'number', 'boolean', 'datetime', 'optionset'];
@@ -673,5 +674,5 @@ function normalizeNeededKeys(neededKeys) {
 function fmt(value) {
   if (value == null) return '';
   const s = typeof value === 'string' ? value : JSON.stringify(value);
-  return s.replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 80);
+  return escapeMarkdownCell(s.replace(/\s+/g, ' ').slice(0, 80));
 }

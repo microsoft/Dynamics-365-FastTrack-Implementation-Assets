@@ -2,6 +2,7 @@
 
 import { classifyControlRoute } from '../routers/control-routing.mjs';
 import { findControlAdapter, loadCustomerControlAdapters } from '../adapters/registry.mjs';
+import { escapeMarkdownCell } from '../core/text.mjs';
 
 const SUPPORTED_ROUTES = new Map([
   ['standard-control-helper', { status: 'supported', helper: 'FsmField/FsmControls standard field route' }],
@@ -797,5 +798,5 @@ function sortedEntries(obj) {
 }
 
 function escapeCell(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 160);
+  return escapeMarkdownCell(String(value ?? '').replace(/\s+/g, ' ').slice(0, 160));
 }

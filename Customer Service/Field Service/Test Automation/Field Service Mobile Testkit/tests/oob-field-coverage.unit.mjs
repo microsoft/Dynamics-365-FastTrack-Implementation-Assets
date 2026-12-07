@@ -103,6 +103,12 @@ assert.match(markdown, /# OOB field control interaction coverage/);
 assert.match(markdown, /Account form/);
 assert.match(markdown, /Skipped\/failed probes/);
 
+const escapedCoverage = renderOobFieldCoverageMarkdown([{
+  ...results[0],
+  exercised: [{ ...results[0].exercised[0], beforeValue: 'C:\\runs\\|name\nnext' }],
+}], summary);
+assert.ok(escapedCoverage.includes(String.raw`C:\\runs\\\|name next`));
+
 assert.equal(oobCoreCovered([{
   entity: 'sample',
   exercised: ['text', 'memo', 'number', 'boolean', 'datetime', 'optionset'].map((key) => ({

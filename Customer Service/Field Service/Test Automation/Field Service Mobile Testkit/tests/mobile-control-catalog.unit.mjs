@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { readMobileControlCatalog } from '../src/lib/index.mjs';
+import { readMobileControlCatalog, renderMobileControlCatalogMarkdown } from '../src/lib/index.mjs';
 import { attachAppMetadata } from './lib/fixture-metadata.mjs';
 
 const appId = '00000000-0000-0000-0000-000000000001';
@@ -66,6 +66,17 @@ assert.equal(catalog.entityResults[0].metadata.attributes.name.description, desc
 assert.equal(catalog.sitemap.sitemap.sitemapxml, '<SiteMap />');
 assert.deepEqual(catalog.workflows, [workflow]);
 assert.deepEqual(catalog.controls, []);
+
+const escapedCatalog = renderMobileControlCatalogMarkdown({
+  ...catalog,
+  tracker: {
+    ...catalog.tracker,
+    byImplementation: { 'C:\\controls\\|name\nnext': 1, ['x'.repeat(159) + '\\discarded']: 2 },
+  },
+});
+assert.ok(escapedCatalog.includes(String.raw`| C:\\controls\\\|name next | 1 |`));
+assert.ok(escapedCatalog.includes('| ' + 'x'.repeat(159) + '\\\\ | 2 |'),
+  'Truncation must not cut a backslash escape in half');
 
 await assert.rejects(
   readMobileControlCatalog(catalogPage({ failEntity: true })),
