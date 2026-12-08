@@ -121,7 +121,7 @@ The former fraud-risk skill has been removed locally. Its complete source, queri
 
 3. **Import the Agent**
    - Choose the solution package for your Copilot Studio experience from the root of this repository:
-     - **V3 Preview - new Copilot Studio experience with the GitHub Copilot harness:** [D365StoreMonitoringAgentV3_1_0_0_9.zip](D365StoreMonitoringAgentV3_1_0_0_9.zip).
+     - **V3 Preview - new Copilot Studio experience with the GitHub Copilot harness:** [D365StoreMonitoringAgentV3_1_0_0_10.zip](D365StoreMonitoringAgentV3_1_0_0_10.zip).
      - **Old Copilot Studio experience with the standard harness (not V3):** [StoreMonitoringAgent_1_0_0_32.zip](StoreMonitoringAgent_1_0_0_32.zip) with Teams connections, or [StoreMonitoringAgent_1_0_0_33_wT.zip](StoreMonitoringAgent_1_0_0_33_wT.zip) without Teams connections.
    - See [Step 7 in the Quick Start guide](docs/quick-start-portal.md#step-7-setup-copilot-studio-agent-5-minutes) for detailed import instructions.
 

@@ -27,6 +27,8 @@ A streamlined guide for deploying the Store Monitoring solution using the Azure 
 2. Name: `law-store-monitoring`
 3. **📝 Save Workspace ID and Primary Key**
 
+> **Required workspace isolation:** Use a dedicated Log Analytics workspace containing only Store Monitoring telemetry collected by Azure Monitor Agent (AMA) from Azure Arc-enabled POS devices through the Store Monitoring Data Collection Rules (DCRs). This includes the configured event logs, performance counters, heartbeat records, and service-generated monitoring events. Do not ingest unrelated application, infrastructure, security, business, or other workload data into this workspace, or connect the agent to a shared workspace containing such data. Agent query access is scoped to the workspace; device filters and agent instructions are not a data-access isolation boundary.
+
 **Service Principal:**
 
 1. Azure AD → App registrations → New
@@ -386,7 +388,7 @@ Default settings in `appsettings.json`:
 4. Click **Solutions** in the left menu
 5. Click **Import solution**
 6. Choose the solution package for your Copilot Studio experience from the root of this repository:
-   - **V3 Preview - new Copilot Studio experience with the GitHub Copilot harness:** use [D365StoreMonitoringAgentV3_1_0_0_9.zip](../D365StoreMonitoringAgentV3_1_0_0_9.zip).
+   - **V3 Preview - new Copilot Studio experience with the GitHub Copilot harness:** use [D365StoreMonitoringAgentV3_1_0_0_10.zip](../D365StoreMonitoringAgentV3_1_0_0_10.zip).
    - **Old Copilot Studio experience with the standard harness (not V3):**
      - [StoreMonitoringAgent_1_0_0_32.zip](../StoreMonitoringAgent_1_0_0_32.zip) for the solution with Teams connections.
      - [StoreMonitoringAgent_1_0_0_33_wT.zip](../StoreMonitoringAgent_1_0_0_33_wT.zip) for the solution without Teams connections.
