@@ -314,7 +314,7 @@
     },
     "mcpServerUrl": {
       "type": "string",
-      "defaultValue": "[concat(parameters('retailServerBaseUrl'), '/mcp')]"
+      "defaultValue": "[concat(parameters('retailServerBaseUrl'), '/mcp/store')]"
     },
     "posOrigin": {
       "type": "string"
