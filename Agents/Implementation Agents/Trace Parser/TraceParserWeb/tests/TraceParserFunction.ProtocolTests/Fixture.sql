@@ -13,10 +13,10 @@ CREATE TABLE dbo.UserSessionProcessThreads(UserSessionProcessThreadId int IDENTI
  SessionId int NOT NULL,TraceId int NOT NULL,
  FOREIGN KEY(SessionId,TraceId) REFERENCES dbo.UserSessions(SessionId,TraceId));
 CREATE INDEX IX_USPT_TraceId ON dbo.UserSessionProcessThreads(TraceId) INCLUDE(SessionId);
-CREATE TABLE dbo.MethodNames(MethodHash bigint PRIMARY KEY,Name nvarchar(500),TargetType int);
-CREATE TABLE dbo.QueryStatements(QueryStatementHash bigint PRIMARY KEY,Statement nvarchar(4000));
-CREATE TABLE dbo.QueryTables(QueryTableHash bigint PRIMARY KEY,TableNames nvarchar(1000));
-CREATE TABLE dbo.Messages(MessageHash bigint PRIMARY KEY,MessageText nvarchar(4000));
+CREATE TABLE dbo.MethodNames(MethodHash bigint PRIMARY KEY,Name nvarchar(max),TargetType int);
+CREATE TABLE dbo.QueryStatements(QueryStatementHash bigint PRIMARY KEY,Statement nvarchar(max));
+CREATE TABLE dbo.QueryTables(QueryTableHash bigint PRIMARY KEY,TableNames nvarchar(max));
+CREATE TABLE dbo.Messages(MessageHash bigint PRIMARY KEY,MessageText nvarchar(max));
 CREATE TABLE dbo.TraceLineIDControls(NextTraceLineId bigint NOT NULL);
 INSERT dbo.TraceLineIDControls VALUES(1);
 CREATE TABLE dbo.TraceLines(
