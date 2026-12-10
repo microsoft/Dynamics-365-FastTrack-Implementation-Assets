@@ -192,15 +192,18 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
     public long EnsureQueryStatement(SqlConnection conn, string stmt)
     {
         if (string.IsNullOrWhiteSpace(stmt)) return 0L;
-        stmt = stmt.ToUpperInvariant();
-        var h = ComputeHash(stmt);
+        // Hash on the normalized (upper-cased) form so the same statement maps to
+        // one row, but store the original text: upper-casing here used to silently
+        // discard the original casing (see #571).
+        var h = ComputeHash(stmt.ToUpperInvariant());
         if (_cacheStmt.ContainsKey(h)) return h;
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
             IF NOT EXISTS(SELECT 1 FROM QueryStatements WHERE QueryStatementHash=@h)
                 INSERT INTO QueryStatements(QueryStatementHash,Statement) VALUES(@h,@s)";
         cmd.Parameters.AddWithValue("@h", h);
-        cmd.Parameters.AddWithValue("@s", stmt.Length > 4000 ? stmt[..4000] : stmt);
+        // Full text, no 4000-character slicing (see #571). -1 = NVARCHAR(MAX).
+        cmd.Parameters.Add("@s", SqlDbType.NVarChar, -1).Value = stmt;
         cmd.ExecuteNonQuery();
         _cacheStmt[h] = true;
         return h;
@@ -216,7 +219,8 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
             IF NOT EXISTS(SELECT 1 FROM QueryTables WHERE QueryTableHash=@h)
                 INSERT INTO QueryTables(QueryTableHash,TableNames) VALUES(@h,@t)";
         cmd.Parameters.AddWithValue("@h", h);
-        cmd.Parameters.AddWithValue("@t", tables.Length > 1000 ? tables[..1000] : tables);
+        // Full text, no 1000-character slicing (same truncation pattern as #571).
+        cmd.Parameters.Add("@t", SqlDbType.NVarChar, -1).Value = tables;
         cmd.ExecuteNonQuery();
         _cacheTable[h] = true;
         return h;
@@ -233,7 +237,8 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
                 IF NOT EXISTS(SELECT 1 FROM Messages WHERE MessageHash=@h)
                     INSERT INTO Messages(MessageHash,MessageText) VALUES(@h,@t)";
             cmd.Parameters.AddWithValue("@h", h);
-            cmd.Parameters.AddWithValue("@t", text.Length > 4000 ? text[..4000] : text);
+            // Full text, no 4000-character slicing (same truncation pattern as #571).
+            cmd.Parameters.Add("@t", SqlDbType.NVarChar, -1).Value = text;
             cmd.ExecuteNonQuery();
             _cacheMsg[h] = true;
         }
@@ -516,7 +521,7 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
     }
 
     private void BulkUpsertHashDim(SqlConnection conn, Dictionary<long, string> items,
-        string table, string hashCol, string textCol, int maxLen, bool addTargetType)
+        string table, string hashCol, string textCol, bool addTargetType)
     {
         if (items.Count == 0) return;
 
@@ -526,6 +531,7 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
         const int chunkSize = 50_000;
         var allItems = items.ToList();
         int totalInserted = 0;
+        int totalRepaired = 0;
 
         for (int offset = 0; offset < allItems.Count; offset += chunkSize)
         {
@@ -537,20 +543,20 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
                 logger.LogInformation("  BulkUpsertHashDim: {Table} — chunk {Chunk}/{Total} ({Count:N0} rows)",
                     table, chunkNum, totalChunks, chunk.Count);
 
-            // Build DataTable for this chunk
+            // Build DataTable for this chunk (full text: no truncation, see #571).
             var dt = new DataTable();
             dt.Columns.Add("HashVal", typeof(long));
             dt.Columns.Add("TextVal", typeof(string));
             foreach (var (hash, text) in chunk)
             {
-                var truncated = text.Length > maxLen ? text[..maxLen] : text;
-                dt.Rows.Add(hash, truncated);
+                dt.Rows.Add(hash, text);
             }
 
-            // Create temp table
+            // Create temp table with NVARCHAR(MAX): the old NVARCHAR(maxLen) staging
+            // is what silently truncated statements to 4,000 characters (#571).
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = $"CREATE TABLE #HashStage (HashVal BIGINT PRIMARY KEY, TextVal NVARCHAR({maxLen}))";
+                cmd.CommandText = $"CREATE TABLE #HashStage (HashVal BIGINT PRIMARY KEY, TextVal NVARCHAR(MAX))";
                 cmd.ExecuteNonQueryAsync(ImportCancellation).GetAwaiter().GetResult();
             }
 
@@ -578,6 +584,22 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
                 totalInserted += inserted;
             }
 
+            // Heal rows truncated by earlier versions (#571): the hash is computed
+            // on the full text, so a stored value that is a strict prefix of the
+            // incoming text is a truncated copy of the same statement. Only the
+            // text is repaired; the hash never changes.
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandTimeout = 1800;
+                cmd.CommandText = $@"
+                    UPDATE t SET t.{textCol} = s.TextVal
+                    FROM {table} t
+                    INNER JOIN #HashStage s ON t.{hashCol} = s.HashVal
+                    WHERE LEN(t.{textCol}) < LEN(s.TextVal)
+                      AND LEFT(s.TextVal, LEN(t.{textCol})) = t.{textCol}";
+                totalRepaired += cmd.ExecuteNonQueryAsync(ImportCancellation).GetAwaiter().GetResult();
+            }
+
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = "DROP TABLE #HashStage";
@@ -585,8 +607,8 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
             }
         }
 
-        logger.LogInformation("  BulkUpsertHashDim: {Table} — {Inserted:N0} new rows inserted ({Elapsed}ms total)",
-            table, totalInserted, sw.ElapsedMilliseconds);
+        logger.LogInformation("  BulkUpsertHashDim: {Table} — {Inserted:N0} new rows inserted, {Repaired:N0} truncated rows repaired ({Elapsed}ms total)",
+            table, totalInserted, totalRepaired, sw.ElapsedMilliseconds);
     }
 
     // ----- DataTable builder -----
