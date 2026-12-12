@@ -1,0 +1,10 @@
+Windows Registry Editor Version 5.00
+
+; Microsoft Edge Enterprise Policies for Dynamics 365 Contact Center Screen-Lock Presence Guard
+; Requires Microsoft Edge >= 145 for IdleDetectionAllowedForUrls
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge\IdleDetectionAllowedForUrls]
+"1"="https://[*.]dynamics.com"
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge\SleepingTabsBlockedForUrls]
+"1"="https://[*.]dynamics.com"
