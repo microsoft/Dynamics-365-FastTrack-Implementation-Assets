@@ -2,11 +2,14 @@
 
 A streamlined guide for deploying the Store Monitoring solution using the Azure Portal.
 
+> **V3 Preview:** Store Monitoring Agent V3 is in preview, not generally available. It uses the new Copilot Studio experience with the GitHub Copilot harness. Features, model access, and rendering depend on the target Copilot Studio environment and host.
+
 ## 📋 Prerequisites Checklist
 
 - [ ] Azure subscription with Owner/Contributor role
 - [ ] Access to POS devices (local admin)
 - [ ] Copilot Studio with Agents enabled
+- [ ] For V3, access to the new Copilot Studio experience with the GitHub Copilot harness
 
 ## Quick Setup
 
@@ -24,6 +27,8 @@ A streamlined guide for deploying the Store Monitoring solution using the Azure 
 2. Name: `law-store-monitoring`
 3. **📝 Save Workspace ID and Primary Key**
 
+> **Required workspace isolation:** Use a dedicated Log Analytics workspace containing only Store Monitoring telemetry collected by Azure Monitor Agent (AMA) from Azure Arc-enabled POS devices through the Store Monitoring Data Collection Rules (DCRs). This includes the configured event logs, performance counters, heartbeat records, and service-generated monitoring events. Do not ingest unrelated application, infrastructure, security, business, or other workload data into this workspace, or connect the agent to a shared workspace containing such data. Agent query access is scoped to the workspace; device filters and agent instructions are not a data-access isolation boundary.
+
 **Service Principal:**
 
 1. Azure AD → App registrations → New
@@ -36,10 +41,7 @@ A streamlined guide for deploying the Store Monitoring solution using the Azure 
 
 **Assign Roles:**
 
-These roles allow the service principal to register devices and deploy monitoring agents:
-
-- **Azure Connected Machine Onboarding**: Allows devices to register with Azure Arc
-- **Monitoring Contributor**: Allows deploying Azure Monitor Agent (AMA) extension to devices
+Assign **Azure Connected Machine Onboarding** to `sp-arc-onboarding` on `rg-store-monitoring` to register devices.
 
 Steps:
 
@@ -52,7 +54,6 @@ Steps:
 7. Search for `sp-arc-onboarding`
 8. Select it → **Select**
 9. Click **Review + assign** (twice)
-10. Repeat steps 3-9 for **Monitoring Contributor** role
 
 ### Step 2: Onboard Devices (10 minutes)
 
@@ -121,32 +122,77 @@ Steps:
    - Data source type: **Windows Event Logs**
    - **Custom** tab (for filtering specific providers):
      - Click **Custom**
-     - Add XPath query:
+     - **1. Collect Store Commerce warnings and errors.**
        ```xpath
-       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=1 or Level=2 or Level=3)]]
+       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=1 or Level=2 or Level=3) and (EventID!=40111 and EventID!=40135 and EventID!=40136 and EventID!=40137 and EventID!=40138 and EventID!=40143 and EventID!=40152 and EventID!=40174 and EventID!=40175 and EventID!=40184 and EventID!=44545 and EventID!=44547)]]
        ```
-       _(This filters Critical (Level=1), Error (Level=2), and Warning (Level=3) from Store Commerce)_
-     - Add additional XPath queries:
+       Collects Store Commerce Critical/Error/Warning events (levels 1/2/3), except the removed switching diagnostics: 40111, 40135-40138, 40143, 40152, 40174, 40175, 40184, 44545 and 44547. These events are intentionally excluded from collection. Other warnings/errors, including Retail Server failures (40101), Hardware Station request failures (40450), and login, payment, offline-sync, fiscal-registration, receipt-delivery, and activation errors/warnings remain covered. Do not add separate XPath rules for those error IDs.
+
+     - **2. Add the remaining diagnostic events.** Add each `Application!...` line below as a separate XPath query. The level condition excludes events already collected by rule 1; only the listed IDs are selected, not all informational or verbose logs.
+
+       **Retail Server requests, activation, logon, and operation/refund activity**
        ```xpath
-       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and EventID=40253]]
+       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=0 or Level=4 or Level=5) and (EventID=40015 or EventID=40016 or EventID=40102 or EventID=40163 or EventID=40253 or EventID=47167 or EventID=48326)]]
        ```
-       _(Store Commerce Event ID 40253 — used for targeted Store Commerce diagnostics)_
+       Collects Retail Server successful-request timing (40102) and informational failed-request timing (40163), activation start/end observations (40015/40016), logon duration/outcome (47167), completed operations (40253), and refund capture-token starts (48326). A 40163 failure can be expected workflow behavior; an activation end or refund start is not proof of success.
+
+       **Offline switching: starts, failures and completed online returns**
        ```xpath
-       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and EventID=40102]]
+       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=0 or Level=4 or Level=5) and (EventID=40112 or EventID=40140 or EventID=40141 or EventID=40142 or EventID=40151)]]
        ```
-       _(Store Commerce Event ID 40102 — used for Retail Server performance diagnostics)_
+       Collects completed offline switches, offline-switch failures/request-trigger evidence, and completed online returns. Error-level members of this retained event family are already collected by rule 1. Online-switch starts/failures and manual-online-switch requirements are excluded.
+
+       **Online/offline switching: request decisions and mode changes**
+       ```xpath
+       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=0 or Level=4 or Level=5) and (EventID=40162 or EventID=40176 or EventID=40180 or EventID=40185 or EventID=40186)]]
+       ```
+       Collects session-request switch evidence, offline execution decisions, and pre-logon online success. Configuration errors and other switch warnings in this retained family are already collected by rule 1. Completed online returns (40151/40180) remain collected; pending-switch flags (40174/40175) and connection-status transition event 40184 are excluded. Do not add the removed event IDs listed under rule 1 to this selector or another collection rule. Update existing DCRs with both revised switching and warnings/errors selectors to stop collecting these events; previously ingested records remain in Log Analytics.
+
+       **Offline CRT, Hardware Station requests, and application startup**
+       ```xpath
+       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=0 or Level=4 or Level=5) and (EventID=40103 or EventID=40104 or EventID=40105 or EventID=40448 or EventID=40449 or (EventID >= 51150 and EventID <= 51162) or EventID=51167 or EventID=51168)]]
+       ```
+       Collects POS-side offline Commerce Runtime (CRT) request lifecycle/timing (40103-40105), Hardware Station request starts/successes (40448/40449), and application startup-stage evidence (51150-51162, 51167/51168). Warning/error records are covered by rule 1; stage boundaries help identify slow or incomplete startup phases.
+
+       **Extension loading, triggers, and runtime requests**
+       ```xpath
+       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=0 or Level=4 or Level=5) and (EventID=46813 or EventID=46624 or EventID=46626 or EventID=46628 or EventID=46629 or EventID=40210 or EventID=40211 or EventID=46614 or EventID=46800 or EventID=46801)]]
+       ```
+       Collects extension package/category loading details (46813, 46624/46626/46628/46629), custom-trigger execution/registration (40210/40211/46614), and extension runtime request boundaries (46800/46801). These support loading and execution timing; slow-loading warnings remain covered by rule 1.
+
+       **Native offline CRT and SQL diagnostics**
+       ```xpath
+       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=0 or Level=4 or Level=5) and (EventID=49950 or EventID=49959 or EventID=7 or EventID=10 or EventID=1417 or EventID=1017 or EventID=1804 or EventID=1809 or EventID=2811)]]
+       ```
+       Collects native broker/CRT response-path evidence (49950/49959/7/10/1417) and offline SQL execution, connection-opening, and enumeration timings (1804/1809/2811). The family also includes slow-handler event 1017, whose warning-level records are collected by rule 1. Native intervals are separate from total POS elapsed time.
+
+       **HTTP retries, connectivity, and offline-monitor rules**
+       ```xpath
+       Application!*[System[Provider[@Name='Microsoft Dynamics - Store Commerce'] and (Level=0 or Level=4 or Level=5) and (EventID=54020 or EventID=54022 or EventID=54023 or EventID=52393 or (EventID >= 52530 and EventID <= 52543))]]
+       ```
+       Collects application connectivity observations (54020/52393), actual HTTP retries (54023), separate stale-upload abort warnings (54022), and performance-based switching/offline-monitor evidence (52530-52543). Diagnostic event 54021 and retry-skipped events 54024/54025 are excluded from this selector and from HTTP retry queries and reports. Warning-level records, including stale-upload warnings, are covered by rule 1. These application observations do not replace heartbeat-based device/network checks or independently prove that a switch occurred. Update existing DCRs to use the revised XPath; previously ingested records remain in Log Analytics.
+
+       Keep heartbeat collection unchanged. Test these rules on a small device scope first: native bridge/SQL events can contain sensitive data and generate high volume. Review access, retention, and ingestion cost; do not enable all informational logs. Collection changes affect new records only. Native diagnostics also verify the logged `EventName`, not just the ID.
+
+     - **3. Add the other providers.** Add each line as a separate XPath query.
+
+       **Hardware Station errors**
        ```xpath
        Application!*[System[Provider[@Name='Microsoft Dynamics - Retail Hardware Station'] and EventID=7103]]
        ```
-       _(Retail Hardware Station Event ID 7103 — shared Hardware Station errors)_
+       Collects errors logged by the separate Retail Hardware Station provider, including shared Hardware Station errors; POS-side request timing is collected above.
+
+       **Offline database metrics**
        ```xpath
        Application!*[System[Provider[@Name='DatabaseMetricsService'] and (EventID=3000)]]
        ```
-       _(Database Metrics Service — used by DatabaseMetrics topic)_
+       Collects offline database metrics used by database-health diagnostics, separate from individual SQL execution timings.
+
+       **Store Commerce event-log configuration monitoring**
        ```xpath
        Application!*[System[Provider[@Name='EventLogSinkConfigService']]]
        ```
-       _(EventLog Sink Config Service — used for config monitoring)_
+       Collects all events from the event-log configuration service for monitoring Store Commerce logging configuration; this rule has no Event ID or severity restriction.
    - Click **Next: Destination**
    - Destination type: **Azure Monitor Logs**
    - Subscription: Your subscription
@@ -155,9 +201,9 @@ Steps:
 7. **Data sources** tab - Add Performance Counters:
    - Click **+ Add data source** (again)
    - Data source type: **Performance Counters**
-   - Sample rate: **86400 seconds** _(once per day - use 60 for once per minute, 300 for 5 minutes)_
+   - Sample rate: **60 seconds** _(once per minute)_
    - Click **Add** next to each counter:
-     - `\Processor(_Total)\% Processor Time`
+     - `\Processor Information(_Total)\% Processor Time`
      - `\Memory\Available Bytes`
    - Click **Next: Destination**
    - Destination type: **Azure Monitor Logs**
@@ -166,11 +212,15 @@ Steps:
 8. Click **Review + create**
 9. Click **Create**
 
+For German, French, Italian, or mixed-language devices, also complete [region-wide performance-counter normalization in the Azure portal](regional-performance-counter-normalization.md) before testing CPU and memory requests. Apply it to every DCR serving the fleet.
+
 ### Step 4: Enable Auto-Deployment (3 minutes)
 
-**Assign Policy:**
+**Assign the AMA Installation Policy:**
 
-This policy automatically deploys AMA to all Arc-enabled devices and links them to your DCR.
+Use one policy assignment to install AMA automatically, then manually add devices to the DCR through the Azure portal. Installing AMA alone does not associate devices with your DCR.
+
+**A. Automatically install AMA**
 
 1. Search for **Policy** in the portal
 2. Click **Assignments** in the left menu
@@ -190,19 +240,6 @@ This policy automatically deploys AMA to all Arc-enabled devices and links them 
    - Leave **Effect** at "DeployIfNotExists"
    - Click **Next**
 
-   **After policy is created, you'll manually associate the DCR with your Arc machines:**
-
-   **Option A - Via Azure Portal (Easiest):**
-   1. Go to **Monitor** → **Data Collection Rules**
-   2. Click on `dcr-windows-events`
-   3. Click **Resources** in the left menu
-   4. Click **+ Add**
-   5. Expand your subscription → resource group `rg-store-monitoring`
-   6. Check the boxes next to all your Arc-enabled machines
-   7. Click **Apply**
-
-   _This associates all selected Arc machines with the DCR in one step._
-
 6. **Remediation** tab:
 
 - Check ✅ **Create a remediation task** (deploys the policy action to Arc-enabled devices that already exist in the selected scope)
@@ -217,22 +254,28 @@ This policy automatically deploys AMA to all Arc-enabled devices and links them 
    - Review settings
    - Click **Create**
 
-9. **Assign role to managed identity** (required):
-   - After policy is created, go to your **Resource Group**
-   - Click **Access control (IAM)**
-   - Click **+ Add** → **Add role assignment**
-   - Select **Monitoring Contributor**
-   - Click **Next**
-   - Click **+ Select members**
-   - Search for your policy assignment name
-   - Select the managed identity → **Select**
-   - Click **Review + assign** (twice)
+> **Permissions are assigned automatically:** When you create the policy assignment in the portal, it assigns the managed identity the required roles, provided your account can assign roles. No manual role assignment is normally needed. If the portal or remediation reports a permissions error, ask an IAM administrator to grant the policy identity its required roles.
 
-**Wait for policy to apply** (10-15 minutes):
+**B. Manually add devices to the DCR**
+
+1. In the Azure portal, open **Monitor > Data Collection Rules**.
+2. Select `dcr-windows-events`.
+3. Open **Resources** in the left menu and select **+ Add**.
+4. Expand the subscription and resource group containing the Arc-enabled POS devices.
+5. Select the devices that should use this DCR, then select **Apply**.
+6. Confirm the selected devices appear in the DCR's **Resources** list. Devices already associated in Step 3 do not need to be added again.
+
+**Repeat this manual association for every newly onboarded device.** The AMA installation policy does not perform it. For regional deployments, add each device to its intended regional DCR and avoid duplicate collection into the same workspace.
+
+See [Azure Monitor Agent policy guidance](https://learn.microsoft.com/azure/azure-monitor/agents/azure-monitor-agent-policy) for installation and association policies.
+
+**Verify installation and DCR association** (allow time for policy evaluation, remediation, and ingestion):
 
 - Go to **Policy** → **Compliance**
-- Find your assignment
-- Check compliance status (will show "Non-compliant" initially, then "Compliant" after remediation)
+- Find the AMA installation assignment and resolve any noncompliance or remediation failures.
+- Open **Azure Arc > Machines > your device > Extensions** and confirm **AzureMonitorWindowsAgent** reports **Succeeded**.
+- Open **Monitor > Data Collection Rules > dcr-windows-events > Resources** and confirm the device is associated.
+- Validate a newly onboarded device as well as an existing device. Confirm fresh `Heartbeat`, `Event`, and `Perf` records in the destination workspace; extension installation alone is not proof of collection.
 
 ### Step 5: Install Database Metrics Service (5 minutes per device)
 
@@ -258,6 +301,11 @@ The Database Metrics Service is a Windows service that collects SQL Server datab
 5. The installer will create and start the Windows service (runs as Virtual Service Account `NT SERVICE\DatabaseMetricsService`)
 
 6. **Grant SQL permissions** (required post-install step):
+   - Open **PowerShell as Administrator** on the POS device.
+   - Ensure the **SqlServer** PowerShell module is installed; it provides `Invoke-Sqlcmd`.
+   - Use a Windows account with **SQL Server `sysadmin` access** to the target instance. Windows local administrator access alone is not sufficient. These setup permissions apply to the account running the script, not the service account.
+   - Run the command from the installer `scripts\` folder, replacing the SQL instance and database names with your actual values:
+
    ```powershell
    .\Grant-SqlPermissions.ps1 -SqlServer "localhost" -DatabaseName "RetailOfflineDatabase"
    ```
@@ -339,32 +387,34 @@ Default settings in `appsettings.json`:
 3. Go to [Copilot Studio](https://copilotstudio.microsoft.com)
 4. Click **Solutions** in the left menu
 5. Click **Import solution**
-6. Choose a solution package from the root of this repository:
-   - `StoreMonitoringAgent_1_0_0_32.zip` for the solution with Teams connections.
-   - `StoreMonitoringAgent_1_0_0_33_wT.zip` for the solution without Teams connections.
+6. Choose the solution package for your Copilot Studio experience from the root of this repository:
+   - **V3 Preview - new Copilot Studio experience with the GitHub Copilot harness:** use [D365StoreMonitoringAgentV3_1_0_0_10.zip](../D365StoreMonitoringAgentV3_1_0_0_10.zip).
+   - **Old Copilot Studio experience with the standard harness (not V3):**
+     - [StoreMonitoringAgent_1_0_0_32.zip](../StoreMonitoringAgent_1_0_0_32.zip) for the solution with Teams connections.
+     - [StoreMonitoringAgent_1_0_0_33_wT.zip](../StoreMonitoringAgent_1_0_0_33_wT.zip) for the solution without Teams connections.
 7. Browse to the selected solution package.
-8. On the **Connections** page, map the required connection references, including **Azure Monitor Logs**, to existing connections or create them. Sign in with accounts that have the required permissions.
-9. If prompted for the optional `SMAAlertObjectId` environment variable, keep the imported value or enter a temporary GUID. This value is not a secret and is only used by the optional alert-triggered flows. Replace it with the correct object ID when completing [Step 8](#step-8-optional---enable-autonomous-alert-capabilities).
-10. Click **Next** → **Import** and wait for the import to complete.
+8. On the **Connections** page, map the required connection references, including **Azure Monitor Logs**, to existing connections or create them. Identify the account used to sign in to the **Azure Monitor Logs** connection. In the Azure portal, open `law-store-monitoring` → **Access control (IAM) > Add role assignment** and grant that account **Log Analytics Reader** at workspace scope, unless it already has sufficient query access. Allow time for the role assignment to propagate before testing the agent.
+9. If prompted for the three Log Analytics environment variables, enter the values for the workspace created in Step 1:
+
+   | Display name | Schema name | Value |
+   | --- | --- | --- |
+   | `sma_SubscriptionId` | `new_sma_SubscriptionId` | Azure subscription ID (GUID) containing the workspace |
+   | `sma_ResourceGroup` | `new_sma_ResourceGroup` | Resource group containing the workspace, such as `rg-store-monitoring` |
+   | `sma_WorkspaceName` | `new_sma_WorkspaceName` | Workspace resource name, such as `law-store-monitoring`, **not** the Workspace ID |
+
+   These are Power Platform solution environment variables, not Windows environment variables. Set values for your deployment rather than relying on imported defaults. If the import does not prompt for them, configure their **Current Value** in the imported solution before testing the agent.
+10. If prompted for the optional `SMAAlertObjectId` environment variable, keep the imported value or enter a temporary GUID. This value is not a secret and is only used by the optional alert-triggered flows. Replace it with the correct object ID when completing [Step 8](#step-8-optional---enable-autonomous-alert-capabilities).
+11. Click **Next** → **Import** and wait for the import to complete.
+
+For V3, open **D365 Store Monitoring Agent V3** in the **new Copilot Studio experience** and confirm that it uses the **GitHub Copilot harness**. The two older packages are for the **old Copilot Studio experience with the standard harness**; do not select them when deploying V3.
+
+**Apply region-wide performance-counter settings:**
+
+For German, French, Italian, or mixed-language devices, follow the separate [Region-wide Performance Counter Normalization guide](regional-performance-counter-normalization.md). It covers user-entered counter mappings, portal-only DCR updates, pilot validation, regional rollout, and rollback. Complete it for every collection DCR serving the region before testing CPU and memory requests.
 
 **Configure the Log Analytics cloud flow:**
 
-1. Open the imported solution, select **Cloud flows**, and open **RunLogAnalyticsQuery**.
-2. Select **Edit**, expand **Run query and list results**, and configure these fields for the workspace created in Step 1:
-
-| Field          | Value                                                                 |
-| -------------- | --------------------------------------------------------------------- |
-| Subscription   | Azure subscription containing the Log Analytics workspace             |
-| Resource group | Resource group containing the workspace                               |
-| Resource type  | `Log Analytics Workspace`                                             |
-| Resource name  | Log Analytics workspace resource name, such as `law-store-monitoring` |
-
-> **Note:** **Resource name** is the workspace name, not the Workspace ID saved in Step 1. The `query` and `timespan` inputs are supplied by the agent at runtime and do not require post-import values.
-
-3. Confirm that **Run query and list results** uses the imported **Azure Monitor Logs** connection reference.
-4. Click **Save**, run the flow checker, and turn on the flow if it is disabled.
-5. Return to Copilot Studio, open **Store Monitor Agent**, and use the test pane to submit a monitoring prompt. Confirm that the agent returns data, then check the **RunLogAnalyticsQuery** run history and verify that **Run query and list results** succeeded.
-6. Click **Publish** to activate the agent.
+For **D365 Store Monitoring Agent V3**, open the imported solution's **Environment variables** and set or verify the **Current Value** of all three variables listed above. Open **RunLogAnalyticsWQueryV3** and confirm that both **Run_query_1** and **Run_query_2** use `sma_SubscriptionId`, `sma_ResourceGroup`, and `sma_WorkspaceName` for their subscription, resource group, and resource name fields. Keep these environment-variable bindings rather than replacing them with hardcoded values. Confirm the **Azure Monitor Logs** connection reference, save the flow, run the flow checker, and turn it on if disabled. Test a monitoring prompt in the V3 agent, verify the flow run history, and publish the agent after validation.
 
 > 💡 **Tip:** To capture Database Metrics Service events in Log Analytics, add a custom XPath filter to your DCR. See [Database Metrics Log Analytics Guide](database-metrics-log-analytics.md) for instructions.
 
@@ -393,6 +443,6 @@ Use the alert documentation for the full setup:
 ### Agent Not Returning Results
 
 - Check the **Azure Monitor Logs** connection reference in the imported solution
-- Verify the subscription, resource group, and workspace resource name in **RunLogAnalyticsQuery**
+- For **RunLogAnalyticsWQueryV3**, verify the **Current Value** of `sma_SubscriptionId`, `sma_ResourceGroup`, and `sma_WorkspaceName` in the solution and confirm both query actions retain their environment-variable bindings
 - Test KQL query manually in Log Analytics portal
 - Ensure Agent has proper permissions to query workspace
