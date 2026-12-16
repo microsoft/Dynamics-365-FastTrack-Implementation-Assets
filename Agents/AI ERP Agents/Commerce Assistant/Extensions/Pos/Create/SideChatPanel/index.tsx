@@ -28,7 +28,8 @@ import {
     IAgentProductCard,
     IAgentProductFilterRequest,
     IAgentProductFilterSelection,
-    IAgentProductPreview
+    IAgentProductPreview,
+    IAgentReturnOperations
 } from "./agentContracts";
 import { getIsOpen, setIsOpen, subscribe, toggleIsOpen } from "./panelState";
 import { clearCartSuggestionRequests, publishCartSuggestionRequest } from "./cartSuggestionState";
@@ -42,6 +43,7 @@ import {
 import { IProductCompareProps, ProductCompareRoot } from "./productCompare/ProductCompareApp";
 import { IProductResultsProps, ProductResultsRoot } from "./productResults/ProductResultsApp";
 import { ensureTabsterCompatibility } from "./tabsterCompatibility";
+import { resetReturnCards } from "./ReturnCards";
 
 export type {
     ICartSuggestionReply,
@@ -54,7 +56,7 @@ export type {
     SideChatMessage,
     SideChatSuggestion
 } from "./sideChatClient";
-export { DEFAULT_SIDE_CHAT_SUGGESTIONS } from "./sideChatClient";
+export { DEFAULT_SIDE_CHAT_SUGGESTIONS, RETURN_SIDE_CHAT_SUGGESTIONS } from "./sideChatClient";
 export type { IProductResultsProps } from "./productResults/ProductResultsApp";
 export type { IProductCompareProps } from "./productCompare/ProductCompareApp";
 export type {
@@ -90,8 +92,23 @@ export type {
     IAgentProductPreview,
     IAgentProductReason,
     IAgentProductSelection,
+    IAgentReceiptTextRun,
+    IAgentRefundCard,
     IAgentRequestEnvelope,
     IAgentResponseEnvelope,
+    IAgentReturnCart,
+    IAgentReturnCartLine,
+    IAgentReturnInvoiceChoice,
+    IAgentReturnLineRequest,
+    IAgentReturnOperations,
+    IAgentReturnPurchaseReceipt,
+    IAgentReturnReasonCode,
+    IAgentReturnReceipt,
+    IAgentReturnReceipts,
+    IAgentReturnRefund,
+    IAgentReturnRefundOutcome,
+    IAgentReturnSubReasonCode,
+    IAgentReturnableLine,
     IAgentSaleLine,
     IAgentSaleSnapshot,
     IAgentShippingItem,
@@ -100,6 +117,7 @@ export type {
     IAgentShippingRequest,
     IAgentStoreContext,
     IAgentStoreStock,
+    IAgentSuspendedReturn,
     IAgentToolActivity
 } from "./agentContracts";
 
@@ -144,6 +162,8 @@ export interface SideChatMountOptions {
     onAddProductsToSale?: (recordIds: ReadonlyArray<number>) => Promise<void>;
     /** Formats an amount in the store's currency, for the totals the panel works out itself. */
     formatCurrency?: (amount: number) => string;
+    /** Without these POS operations, the return card is read-only. */
+    returnOperations?: IAgentReturnOperations;
 }
 
 // One React root per host element so mount/unmount are idempotent and leak-free.
@@ -185,7 +205,8 @@ export function mount(element: HTMLElement, options: SideChatMountOptions): void
         onPreviewViewAll: options.onPreviewViewAll,
         onFilterProducts: options.onFilterProducts,
         onAddProductsToSale: options.onAddProductsToSale,
-        formatCurrency: options.formatCurrency
+        formatCurrency: options.formatCurrency,
+        returnOperations: options.returnOperations
     };
 
     root.render(React.createElement(SideChatPanel, props));
@@ -296,6 +317,8 @@ export function unmount(element: HTMLElement): void {
         root.unmount();
         roots.delete(element);
     }
+
+    resetReturnCards();
 
     // Closed rather than left open, so a later mount (next sign-in) starts from the header icon.
     setIsOpen(false);

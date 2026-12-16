@@ -270,3 +270,92 @@ export class SearchByCriteriaRequest<TResponse extends SearchByCriteriaResponse>
         this.top = top;
     }
 }
+
+/** The invoices SalesOrders/GetInvoicesBySalesId found. */
+export class GetInvoicesBySalesIdResponse extends DataServiceResponse {
+    public result: ProxyEntities.SalesInvoice[];
+}
+
+/**
+ * SalesOrders/GetInvoicesBySalesId: the invoices Commerce headquarters posted for a sales order, read in
+ * real time, as POS's sales order screens read them. Return invoices are included.
+ */
+export class GetInvoicesBySalesIdRequest<TResponse extends GetInvoicesBySalesIdResponse> extends DataServiceRequest<TResponse> {
+    /**
+     * @param correlationId The correlation identifier for logging.
+     * @param salesId The sales order, for example "012827".
+     */
+    public constructor(correlationId: string, salesId: string) {
+        super(correlationId);
+
+        this._entitySet = "SalesOrders";
+        this._entityType = "SalesOrder";
+        this._keys = null;
+        this._method = "GetInvoicesBySalesId";
+        this._parameters = { salesId: salesId };
+        this._isAction = true;
+        this._returnType = ProxyEntities.SalesInvoiceClass;
+        this._isReturnTypeCollection = true;
+    }
+}
+
+/** The transactions SalesOrders/SearchSalesTransactionsByReceiptId found. */
+export class SearchSalesTransactionsByReceiptIdResponse extends DataServiceResponse {
+    public result: ProxyEntities.SalesOrder[];
+}
+
+/**
+ * SalesOrders/SearchSalesTransactionsByReceiptId: the transactions with a receipt number, in this store and
+ * in headquarters, searched the way find_purchase_for_return searches for a receipt.
+ */
+export class SearchSalesTransactionsByReceiptIdRequest<TResponse extends SearchSalesTransactionsByReceiptIdResponse>
+    extends DataServiceRequest<TResponse> {
+    /**
+     * @param correlationId The correlation identifier for logging.
+     * @param receiptId The receipt number.
+     * @param top The most transactions to return.
+     */
+    public constructor(correlationId: string, receiptId: string, top: number) {
+        super(correlationId);
+
+        this._entitySet = "SalesOrders";
+        this._entityType = "SalesOrder";
+        this._keys = null;
+        this._method = "SearchSalesTransactionsByReceiptId";
+        this._parameters = { receiptId: receiptId };
+        this._isAction = true;
+        this._returnType = ProxyEntities.SalesOrderClass;
+        this._isReturnTypeCollection = true;
+        this.top = top;
+    }
+}
+
+/** The order SalesOrders/GetSalesOrderDetailsByTransactionId read. */
+export class GetSalesOrderDetailsByTransactionIdResponse extends DataServiceResponse {
+    public result: ProxyEntities.SalesOrder;
+}
+
+/**
+ * SalesOrders/GetSalesOrderDetailsByTransactionId: a transaction with its details, including the sales
+ * order a customer order transaction belongs to.
+ */
+export class GetSalesOrderDetailsByTransactionIdRequest<TResponse extends GetSalesOrderDetailsByTransactionIdResponse>
+    extends DataServiceRequest<TResponse> {
+    /**
+     * @param correlationId The correlation identifier for logging.
+     * @param transactionId The transaction.
+     * @param searchLocation Where to look for it.
+     */
+    public constructor(correlationId: string, transactionId: string, searchLocation: ProxyEntities.SearchLocation) {
+        super(correlationId);
+
+        this._entitySet = "SalesOrders";
+        this._entityType = "SalesOrder";
+        this._keys = null;
+        this._method = "GetSalesOrderDetailsByTransactionId";
+        this._parameters = { transactionId: transactionId, searchLocationValue: searchLocation };
+        this._isAction = false;
+        this._returnType = ProxyEntities.SalesOrderClass;
+        this._isReturnTypeCollection = false;
+    }
+}

@@ -202,6 +202,12 @@ declare module "ContosoSideChat" {
         filters?: IAgentProductFilter[];
         /** A cart planned from what the customer is shopping for, for the associate to review and add. */
         cartPlan?: IAgentCartPlan;
+        /** The receipt, sales order or invoice to look up for a return. */
+        orderReference?: string;
+        /** Proposed return lines; POS checks them against the purchase. */
+        returnLines?: IAgentReturnLineRequest[];
+        /** Follow-up requests shown under the return card. */
+        prompts?: string[];
     }
 
     /** Whether a cart plan's budget limits each item or the whole cart. */
@@ -479,6 +485,9 @@ declare module "ContosoSideChat" {
         shippingReceipt?: IAgentShippingReceipt;
         /** Present when POS resolved a cart plan the associate can review and add to the sale. */
         cartPlan?: IAgentCartPlanReceipt;
+        /** Present when POS read a purchase for a return. */
+        returnPurchase?: IAgentReturnPurchaseReceipt;
+        promptSuggestions?: ReadonlyArray<string>;
     }
 
     /** One product in a cart plan, read from the Commerce channel by POS. */
@@ -623,6 +632,7 @@ declare module "ContosoSideChat" {
 
     /** Starter prompts shown in the panel's rest state. */
     export const DEFAULT_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion>;
+    export const RETURN_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion>;
 
     /** Options accepted when mounting the side panel. */
     export interface SideChatMountOptions {
@@ -648,6 +658,8 @@ declare module "ContosoSideChat" {
         onAddProductsToSale?: (recordIds: ReadonlyArray<number>) => Promise<void>;
         /** Formats an amount in the store's currency, for the totals the panel works out itself. */
         formatCurrency?: (amount: number) => string;
+        /** Without these POS operations, the return card is read-only. */
+        returnOperations?: IAgentReturnOperations;
     }
 
     /**
@@ -815,4 +827,218 @@ declare module "ContosoSideChat" {
      * @param element The element previously passed to mountProductCompare.
      */
     export function unmountProductCompare(element: HTMLElement): void;
+
+    /** One line of a purchase to return, as the agent proposes it or the associate picks it on the card. */
+    export interface IAgentReturnLineRequest {
+        /** The line number on the original purchase. */
+        lineNumber: number;
+        /** How many to return. Positive, and no more than the line's returnable quantity. */
+        quantity: number;
+        /** The return reason code. Required unless the store has no return reason codes. */
+        reasonCodeId?: string;
+        /** The reason subcode, required when the reason code has subcodes. */
+        subReasonCodeId?: string;
+        /** The text a reason code without subcodes asks for. Up to 100 characters. */
+        reasonCodeInput?: string;
+    }
+
+    /** One line of a purchase and how much of it can be returned, as Commerce reports it. */
+    export interface IAgentReturnableLine {
+        lineNumber: number;
+        name: string;
+        productId?: number;
+        itemId?: string;
+        imageUrl?: string;
+        /** The variant, for example "Color: Black", "Size: M". */
+        dimensions?: ReadonlyArray<string>;
+        returnableQuantity: number;
+        /** The line's total on the original purchase. */
+        totalAmount: number;
+        /** Why the line can't be returned. Absent when it can. */
+        notReturnableReason?: string;
+    }
+
+    /** One return reason subcode. */
+    export interface IAgentReturnSubReasonCode {
+        subReasonCodeId: string;
+        description: string;
+    }
+
+    /** One return reason code the store allows. */
+    export interface IAgentReturnReasonCode {
+        reasonCodeId: string;
+        description: string;
+        /** The question to answer when the reason code has no subcodes and asks for text. */
+        inputPrompt?: string;
+        subReasonCodes: ReadonlyArray<IAgentReturnSubReasonCode>;
+    }
+
+    /** A purchase POS read for a return, for the associate to choose what to return. */
+    export interface IAgentReturnPurchaseReceipt {
+        /** The reference the purchase was found by. */
+        orderReference: string;
+        /**
+         * The sales order invoiceChoices belong to, when orderReference isn't the sales order itself but a
+         * receipt of it.
+         */
+        salesId?: string;
+        /** The purchase's lines, without the ones voided on the original sale. */
+        lines: ReadonlyArray<IAgentReturnableLine>;
+        /** How many lines were voided on the original sale and left out of lines. Absent when none were. */
+        voidedLineCount?: number;
+        reasonCodes: ReadonlyArray<IAgentReturnReasonCode>;
+        /** The agent's proposed lines that POS kept, already checked against the purchase. */
+        proposedLines: ReadonlyArray<IAgentReturnLineRequest>;
+        /** What POS changed or dropped from the agent's proposal, and why. */
+        proposalNotes?: ReadonlyArray<string>;
+        /**
+         * When orderReference is a sales order with more than one invoice, or a receipt of one, the invoices to
+         * choose from. lines is then empty, and the card reads the purchase again by the invoice the associate
+         * chooses.
+         */
+        invoiceChoices?: ReadonlyArray<IAgentReturnInvoiceChoice>;
+    }
+
+    /** One invoice of a sales order, for the associate to choose the one the items are on. */
+    export interface IAgentReturnInvoiceChoice {
+        invoiceId: string;
+        /** When the invoice was posted, as an ISO date. */
+        invoiceDate?: string;
+        /** The invoice's total. */
+        amount?: number;
+        currencyCode?: string;
+    }
+
+    /** One line of a return cart. Amounts are positive. */
+    export interface IAgentReturnCartLine {
+        lineId: string;
+        originalLineNumber: number;
+        productId?: number;
+        itemId?: string;
+        name: string;
+        imageUrl?: string;
+        dimensions?: ReadonlyArray<string>;
+        quantity: number;
+        unitPrice: number;
+        netAmountWithTax: number;
+        reasonCodeId?: string;
+    }
+
+    /** A card on the original purchase that the refund goes back to. */
+    export interface IAgentRefundCard {
+        tenderTypeName?: string;
+        cardTypeId?: string;
+        cardLast4?: string;
+    }
+
+    /** A return cart Commerce created. Nothing has been refunded yet. */
+    export interface IAgentReturnCart {
+        cartId: string;
+        /** The purchase the lines are returned from. */
+        returnTransactionId?: string;
+        currencyCode?: string;
+        lines: ReadonlyArray<IAgentReturnCartLine>;
+        subtotalAmount: number;
+        taxAmount: number;
+        /** What the customer gets back. Confirm it with the customer before refunding. */
+        refundDue: number;
+        refundToCards: ReadonlyArray<IAgentRefundCard>;
+    }
+
+    /** One refund made to a card. */
+    export interface IAgentReturnRefund {
+        tenderTypeName?: string;
+        cardTypeId?: string;
+        /** The card's last four digits. */
+        maskedCardNumber?: string;
+        amount: number;
+    }
+
+    /** What refunding a return cart did. */
+    export interface IAgentReturnRefundOutcome {
+        cartId: string;
+        isCompleted: boolean;
+        /** True when the return had already been completed, so nothing was refunded again. */
+        alreadyCompleted: boolean;
+        refundedAmount: number;
+        remainingRefundDue: number;
+        refunds: ReadonlyArray<IAgentReturnRefund>;
+        returnTransactionId?: string;
+        receiptId?: string;
+    }
+
+    /** What suspending a return cart did. */
+    export interface IAgentSuspendedReturn {
+        cartId: string;
+        isSuspended: boolean;
+        /** The receipt to recall the return by in POS. */
+        suspendedReceiptId?: string;
+        refundDue: number;
+        lineCount: number;
+    }
+
+    /** A run of receipt text. Bold text is what the printer prints double width. */
+    export interface IAgentReceiptTextRun {
+        text: string;
+        bold?: boolean;
+    }
+
+    /** One receipt of a completed return, as the register prints it. */
+    export interface IAgentReturnReceipt {
+        /** Identifies the receipt when it is printed. */
+        key: string;
+        title: string;
+        receiptId?: string;
+        /** The receipt's lines, each a list of runs, in the receipt's fixed-width layout. */
+        lines: ReadonlyArray<ReadonlyArray<IAgentReceiptTextRun>>;
+        /** True when the register has a printer set up to print it. */
+        canPrint: boolean;
+    }
+
+    /** The receipts of a completed return. */
+    export interface IAgentReturnReceipts {
+        transactionId: string;
+        receipts: ReadonlyArray<IAgentReturnReceipt>;
+    }
+
+    /**
+     * The return operations the return card runs, supplied by POS because only POS can reach the store
+     * tools. Each one changes store data only when the associate confirms on the card. A failed operation
+     * rejects with an Error whose message the associate can read and whose `code` is the store tool's
+     * error code without its Microsoft_Dynamics_Mcp_ prefix, for example RefundStatusUnknown, so the card
+     * can tell whether anything was refunded.
+     */
+    export interface IAgentReturnOperations {
+        /** Reads a purchase and what can be returned from it. Changes nothing. */
+        findPurchaseAsync(orderReference: string): Promise<IAgentReturnPurchaseReceipt>;
+        /** Creates a return cart for the lines, or adds them to a cash-and-carry return cart. Refunds nothing. */
+        createReturnCartAsync(
+            orderReference: string,
+            lines: ReadonlyArray<IAgentReturnLineRequest>,
+            cartId?: string
+        ): Promise<IAgentReturnCart>;
+        /** Refunds the return cart to the original cards and completes the return. Never retried automatically. */
+        processReturnRefundAsync(cartId: string, expectedRefundAmount: number, receiptEmail?: string): Promise<IAgentReturnRefundOutcome>;
+        /** Suspends the return cart so it can be recalled and finished in POS. */
+        suspendReturnCartAsync(cartId: string): Promise<IAgentSuspendedReturn>;
+        /**
+         * Recalls a suspended return cart into POS and opens the transaction screen, where the associate
+         * finishes it with POS's own payment operations. Refunds nothing. Optional: without it the card
+         * only says which receipt to recall in POS.
+         */
+        openSuspendedReturnInPosAsync?(cartId: string): Promise<void>;
+        /**
+         * Reads a completed return's receipts the way POS formats them for this register, without
+         * printing or emailing them. Optional: without it the card doesn't offer to show the receipt.
+         */
+        getReturnReceiptsAsync?(transactionId: string): Promise<IAgentReturnReceipts>;
+        /**
+         * Prints one of a completed return's receipts on the register's printers. Optional: without it
+         * the card only shows the receipt.
+         * @param transactionId The return transaction.
+         * @param receiptKey The receipt's key from getReturnReceiptsAsync.
+         * @param isCopy True to print it as a copy.
+         */
+        printReturnReceiptAsync?(transactionId: string, receiptKey: string, isCopy: boolean): Promise<void>;
+    }
 }

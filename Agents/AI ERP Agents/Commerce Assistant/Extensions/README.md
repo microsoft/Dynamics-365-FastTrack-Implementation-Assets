@@ -9,6 +9,7 @@ Build and install the Commerce Assistant chat experience for Cloud POS or Window
 - Access to Commerce SDK NuGet packages matching the target Commerce release. This sample is built and tested with Commerce SDK **9.59.26259.5**.
 - An activated POS device and a signed-in associate, with channel/product/customer/order data appropriate to the scenario.
 - The [Azure resources](../AzureResources/README.md) deployed for your environment, with Commerce MCP enabled and accessible to the assistant.
+- For returns, Commerce must expose `find_purchase_for_return`, `create_return_cart`, `process_return_refund`, and `suspend_return_cart` at the store MCP endpoint. An open shift, a device-bound session, and the associate's return permissions are required. Installing the POS sample does not add these server tools.
 
 ## Build
 
@@ -45,7 +46,59 @@ For Windows Store Commerce, keep the generated installer and companion files tog
 
 Configure authentication and allowed POS origins using the [Azure deployment guide](../AzureResources/README.md). For Windows Store Commerce, also allow `https://local.storecommerce.dynamics.com` in the gateway's CORS settings.
 
+## Returns integration
+
+The `showReturnPurchase` POS action accepts `details.orderReference` (a receipt,
+sales order or invoice number, 1-50 characters). Optional `returnLines` proposes up
+to 100 unique lines with a positive `lineNumber` and `quantity`, and optional
+`reasonCodeId`, `subReasonCodeId`, and `reasonCodeInput` (up to 100 characters).
+POS checks proposed lines and reasons against the purchase; it never trusts
+model-written amounts. Mirror the action's full schema from
+`Pos\Extend\Agent\posActionCatalogue.ts` if you customize the instructions.
+
+| Source | Purpose |
+| --- | --- |
+| `Pos\Create\SideChatPanel\ReturnCards.tsx` | Quantity/reason selection, confirmations, refund outcomes, and receipt preview/printing. |
+| `Pos\Extend\Agent\ReturnsHelper.ts` | Purchase/invoice lookup and confirmed return, refund, suspend and POS-handoff operations. |
+| `Pos\Extend\Agent\StoreMcpClient.ts` | Authenticated JSON-RPC calls to the current Retail Server's `/mcp/store` endpoint. |
+| `Pos\Extend\Agent\PosSession.ts` | Invalidates pending return callbacks on sign-out or terminal lock. |
+
+Returns tools take their store and register from the authenticated session, so POS
+calls them without a `channelId`. Configure the current Retail Server to allow
+your POS origin and the worker/device authentication headers. No additional APIM
+endpoint or subscription key is required for these direct store-tool calls.
+
+Update the deployed
+[assistant instructions](../AzureResources/docs/update-assistant-instructions.md)
+as well as the POS packages when upgrading an existing deployment. The supplied
+instructions route returns to the card rather than asking the model to refund.
+An instruction is not an authorization boundary: if the agent's MCP connection
+exposes `create_return_cart`, `process_return_refund` or `suspend_return_cart`,
+deny those write tools to the model through your service/tool configuration.
+Only the associate-confirmed POS card should invoke them.
+
+The persistent panel's DOM hosting and the private
+`window.Commerce.Authentication.AuthenticationProviderManager` device-token API
+are unsupported sample dependencies, not supported POS extensibility contracts.
+See the [returns usage and limitations](../docs/using-commerce-assistant.md#return-items).
+
+## Validate changes
+
+After building to restore dependencies, run the focused returns regression suite
+from `Extensions`:
+
+```powershell
+node --test Tests\returns.test.cjs
+```
+
+For a React type check:
+
+```powershell
+Set-Location Pos\Create\SideChatPanel
+npx --no-install tsc -p app.tsconfig.json
+```
+
 ## Next step
 
 Follow [Configure and use Commerce Assistant](../docs/using-commerce-assistant.md)
-to try product search, cart suggestions, counter orders, and customer-order lookup.
+to try product search, cart suggestions, returns, counter orders, and customer-order lookup.

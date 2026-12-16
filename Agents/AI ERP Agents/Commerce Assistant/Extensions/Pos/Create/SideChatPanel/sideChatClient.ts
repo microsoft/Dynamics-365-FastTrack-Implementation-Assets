@@ -150,3 +150,8 @@ export const DEFAULT_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion> = 
     "Create a beach vacation cart for me with things I could wear for it",
     "Which one is best?"
 ];
+
+/** Added behind "See more" when the host can run returns. */
+export const RETURN_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion> = [
+    "Start a return"
+];

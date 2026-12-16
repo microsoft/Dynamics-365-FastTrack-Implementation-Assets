@@ -67,6 +67,7 @@ import {
 } from "@fluentui/react-icons";
 import {
     DEFAULT_SIDE_CHAT_SUGGESTIONS,
+    RETURN_SIDE_CHAT_SUGGESTIONS,
     ICartSuggestionReply,
     ICartSuggestionRequest,
     ISideChatAttachmentPreview,
@@ -90,6 +91,7 @@ import {
     IAgentProductInventory,
     IAgentProductPreview,
     IAgentProductReason,
+    IAgentReturnOperations,
     IAgentShippingReceipt,
     IAgentShippingReceiptLine,
     IAgentToolActivity
@@ -97,6 +99,7 @@ import {
 import { PANEL_WIDTH, getIsOpen, setIsOpen, subscribe } from "./panelState";
 import { CommerceLogo } from "./CommerceLogo";
 import { ProductStock } from "./ProductStock";
+import { ReturnPurchaseCard } from "./ReturnCards";
 import { IVoiceInput, VoiceInputButton, VoiceInputStatus, useVoiceInput } from "./VoiceInput";
 import { KnowledgeReplyFooter, KnowledgeReplyText } from "./KnowledgeCitations";
 import {
@@ -1325,6 +1328,8 @@ export interface SideChatPanelProps {
     onAddProductsToSale?: (recordIds: ReadonlyArray<number>) => Promise<void>;
     /** Formats an amount in the store's currency. Without it, amounts show with two decimals. */
     formatCurrency?: (amount: number) => string;
+    /** Without these POS operations, the return card is read-only. */
+    returnOperations?: IAgentReturnOperations;
 }
 
 /** An automatic cart check whose suggestions are ready to show. */
@@ -3026,7 +3031,10 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
 
     const title = props.title ?? "Copilot";
     // A prompt that needs a file is left out when the client can't send one.
-    const suggestions: ReadonlyArray<SideChatSuggestion> = (props.suggestions ?? DEFAULT_SIDE_CHAT_SUGGESTIONS)
+    const suggestions: ReadonlyArray<SideChatSuggestion> = (props.suggestions ?? [
+        ...DEFAULT_SIDE_CHAT_SUGGESTIONS,
+        ...(props.returnOperations ? RETURN_SIDE_CHAT_SUGGESTIONS : [])
+    ])
         .filter((suggestion: SideChatSuggestion) => acceptsAttachments || getSuggestionFileWord(suggestion) === null);
     const shownSuggestions: ReadonlyArray<SideChatSuggestion> = showAllSuggestions
         ? suggestions
@@ -3178,7 +3186,7 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
                                         <React.Fragment key={`${message.id}-${receipt.action}-${index}`}>
                                             {/* Suggested products and cart plans speak for themselves; a status line would only repeat them. */}
                                             {!hasRecommendationCards(receipt)
-                                                && !(receipt.outcome === "ran" && receipt.cartPlan) && (
+                                                && !(receipt.outcome === "ran" && (receipt.cartPlan || receipt.returnPurchase)) && (
                                                 <div
                                                     className={mergeClasses(
                                                         styles.receipt,
@@ -3221,6 +3229,16 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
                                                     onProductActivated={props.onPreviewProductActivated}
                                                     onAddProducts={addPlanProducts}
                                                     formatCurrency={props.formatCurrency}
+                                                />
+                                            )}
+                                            {receipt.outcome === "ran" && receipt.returnPurchase && (
+                                                <ReturnPurchaseCard
+                                                    receipt={receipt.returnPurchase}
+                                                    operations={props.returnOperations}
+                                                    formatCurrency={props.formatCurrency}
+                                                    prompts={receipt.promptSuggestions}
+                                                    onPrompt={send}
+                                                    disabled={isProcessing}
                                                 />
                                             )}
                                         </React.Fragment>

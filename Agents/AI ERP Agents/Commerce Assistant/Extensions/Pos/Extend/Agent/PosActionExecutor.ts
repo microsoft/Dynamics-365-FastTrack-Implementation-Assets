@@ -110,7 +110,13 @@ export async function executePosActionsAsync(
                     : runResult.shippingReceipt,
                 cartPlan: typeof runResult === "string"
                     ? undefined
-                    : runResult.cartPlan
+                    : runResult.cartPlan,
+                returnPurchase: typeof runResult === "string"
+                    ? undefined
+                    : runResult.returnPurchase,
+                promptSuggestions: typeof runResult === "string"
+                    ? undefined
+                    : runResult.promptSuggestions
             });
         } catch (error) {
             const detail: string = error instanceof Error ? error.message : "Unexpected error.";

@@ -32,6 +32,7 @@ import {
     IAgentCustomerOrderReceipt,
     IAgentCustomerOrderRequest,
     IAgentPosAction,
+    IAgentReturnPurchaseReceipt,
     IAgentShippingReceipt
 } from "ContosoSideChat";
 import { createCustomerOrderAsync, ICustomerOrderExecutionResult } from "./CustomerOrderHelper";
@@ -39,6 +40,33 @@ import { IShipCartExecutionResult, shipCartAsync } from "./ShipCartHelper";
 import { buildCartPlanAsync, ICartPlanExecutionResult } from "./CartPlanHelper";
 import { retryCustomerOrderLookupAsync } from "./CustomerOrderLookup";
 import { createProductDetailsNavigationParameters } from "./ProductDetailsNavigation";
+import {
+    IReturnCardResult,
+    MAX_ORDER_REFERENCE_LENGTH,
+    MAX_REASON_CODE_INPUT_LENGTH,
+    MAX_RETURN_LINES,
+    showReturnPurchaseAsync
+} from "./ReturnsHelper";
+
+export const SHOW_RETURN_PURCHASE_ACTION: string = "showReturnPurchase";
+
+const PROMPTS_SCHEMA: Record<string, unknown> = {
+    type: "array",
+    maxItems: 4,
+    description: "Optional. Up to four short follow-up requests shown under the return card.",
+    items: { type: "string", minLength: 1, maxLength: 80 }
+};
+
+function choosePrompts(action: IAgentPosAction, defaults: ReadonlyArray<string>): string[] {
+    const sanitize = (prompts: ReadonlyArray<string> | undefined): string[] => Array.isArray(prompts)
+        ? prompts.filter((prompt: unknown): prompt is string => typeof prompt === "string")
+            .map((prompt: string) => prompt.trim().substring(0, 80))
+            .filter((prompt: string, index: number, all: string[]) => prompt.length > 0 && all.indexOf(prompt) === index)
+            .slice(0, 4)
+        : [];
+    const fromAgent: string[] = sanitize(action.details?.prompts);
+    return fromAgent.length > 0 ? fromAgent : sanitize(defaults);
+}
 
 /** Opens the POS product details page for one product. */
 export const PRODUCT_DETAILS_ACTION: string = "navigateToProductDetails";
@@ -121,6 +149,8 @@ export interface IPosActionRunResult {
     customerOrderReceipt?: IAgentCustomerOrderReceipt;
     shippingReceipt?: IAgentShippingReceipt;
     cartPlan?: IAgentCartPlanReceipt;
+    returnPurchase?: IAgentReturnPurchaseReceipt;
+    promptSuggestions?: ReadonlyArray<string>;
 }
 
 /**
@@ -1027,6 +1057,70 @@ export const READ_ITEM_LIST_CONTRACT: Readonly<Pick<IPosActionDefinition, "name"
     }
 };
 
+/**
+ * Shows a purchase as a return card. POS reads the purchase itself with find_purchase_for_return; the
+ * card creates the return cart, refunds it or suspends it only when the associate confirms.
+ */
+const showReturnPurchase: IPosActionDefinition = {
+    name: SHOW_RETURN_PURCHASE_ACTION,
+    description: "Show a purchase as a return card in the side panel: each line, how many can still be returned, why a line "
+        + "can't be, and the store's return reasons. Use when the associate wants to return or refund items from a receipt, "
+        + "sales order or invoice. orderReference is the number the associate or customer gave; ask for it if you don't have "
+        + "it, and never guess one. POS reads the purchase itself, so don't list its lines or amounts in displayMessage. "
+        + "Set returnLines only for the items the customer named, with the line numbers, quantities and reasons from "
+        + "find_purchase_for_return when you called it; POS drops lines that can't be returned and caps quantities. "
+        + "The associate picks the lines and reasons, creates the return, confirms the refund amount and cards with the "
+        + "customer and refunds, or suspends the return to finish in POS, all on the card. Never say anything was returned "
+        + "or refunded, and never call create_return_cart, process_return_refund or suspend_return_cart yourself. Only "
+        + "purchases paid entirely by card can be returned here; for any other purchase POS says to make the return in POS.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            orderReference: {
+                type: "string",
+                minLength: 1,
+                maxLength: MAX_ORDER_REFERENCE_LENGTH,
+                description: "The receipt number, channel reference, sales order or invoice the items were bought on."
+            },
+            returnLines: {
+                type: "array",
+                maxItems: MAX_RETURN_LINES,
+                description: "Optional. The lines the customer said they are returning, to preselect on the card. Leave it out "
+                    + "when they haven't said which items.",
+                items: {
+                    type: "object",
+                    properties: {
+                        lineNumber: { type: "number", exclusiveMinimum: 0, description: "The line number on the purchase." },
+                        quantity: { type: "number", exclusiveMinimum: 0, description: "How many of the line to return." },
+                        reasonCodeId: { type: "string", description: "Optional. A reasonCodeId find_purchase_for_return listed." },
+                        subReasonCodeId: { type: "string", description: "Optional. One of that reason's subReasonCodeId values." },
+                        reasonCodeInput: {
+                            type: "string",
+                            maxLength: MAX_REASON_CODE_INPUT_LENGTH,
+                            description: "Optional. The answer to the reason's inputPrompt, in the customer's words."
+                        }
+                    },
+                    required: ["lineNumber", "quantity"],
+                    additionalProperties: false
+                }
+            },
+            prompts: PROMPTS_SCHEMA
+        },
+        required: ["orderReference"],
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SHOW_RETURN_PURCHASE_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        const result: IReturnCardResult<IAgentReturnPurchaseReceipt> = await showReturnPurchaseAsync(context, action.details);
+        return { summary: result.summary, returnPurchase: result.receipt, promptSuggestions: choosePrompts(action, result.prompts) };
+    }
+};
+
 /** Every action POS can perform. Add an entry here to teach the agent a new capability. */
 export const POS_ACTION_CATALOGUE: ReadonlyArray<IPosActionDefinition> = [
     createCustomerOrder,
@@ -1036,7 +1130,8 @@ export const POS_ACTION_CATALOGUE: ReadonlyArray<IPosActionDefinition> = [
     showCartSuggestions,
     navigateToProductDetails,
     showCart,
-    retryOrderLookup
+    retryOrderLookup,
+    showReturnPurchase
 ];
 
 /**
