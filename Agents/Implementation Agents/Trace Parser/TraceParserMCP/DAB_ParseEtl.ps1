@@ -187,8 +187,9 @@ function Ensure-MethodName { param($C,[string]$name,[long]$h)
 
 function Ensure-QueryStatement { param($C,[string]$stmt)
     if ([string]::IsNullOrWhiteSpace($stmt)) { return 0L }
-    $stmt = $stmt.ToUpperInvariant()   # Real parser uppercases before hashing (LookupQueryStatement)
-    $h = Compute-Hash $stmt
+    # Hash the upper-cased form (same row identity as the real parser and the
+    # web importer), but store the statement with its original casing.
+    $h = Compute-Hash $stmt.ToUpperInvariant()
     if (-not $script:CacheStmt.ContainsKey($h)) {
         Exec-Sql $C @"
         IF NOT EXISTS(SELECT 1 FROM QueryStatements WHERE QueryStatementHash=@h)
