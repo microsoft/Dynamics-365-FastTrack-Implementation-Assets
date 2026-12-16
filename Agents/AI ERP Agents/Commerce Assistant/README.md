@@ -41,6 +41,7 @@ through conversation in **Cloud POS** or **Windows Store Commerce**.
 | Find and compare products | Describe what the customer needs, review product cards, choose variants, and compare options. |
 | Build a sale | Add products to the sale and review suggestions for the current cart. |
 | Prepare a customer order | Ask for help with customer-order and shipping tasks. |
+| Handle a return | Look up a receipt or invoice, choose items and reasons, then confirm a refund or finish the return in POS. |
 | Enter a counter order | Paste item IDs and quantities, or add an item list from a photo. |
 | Ask about store information | Ask questions using the product guides and policies you provide. |
 | Use voice and attachments | Speak a request or attach a photo when supported by the browser and configured model. |
@@ -87,6 +88,13 @@ This sample is provided as is. Test the complete experience in a nonproduction
 environment before using it for store operations. Review AI-generated answers and
 verify cart quantities, prices, and order details before completing a transaction.
 Azure services incur usage charges.
+
+The persistent chat panel uses DOM manipulation, and device-token authentication uses
+the private `window.Commerce.Authentication.AuthenticationProviderManager` API.
+These are unsupported POS extension patterns; revalidate compatibility after upgrades.
+Returns additionally require the Commerce store MCP returns tools and the associate's
+return permissions. Refunds are real financial operations: use test purchases when
+trying the sample.
 
 Customer-order lookup starts in demonstration mode. See the
 [usage guide](docs/using-commerce-assistant.md#customer-order-lookup) before using it for real orders.

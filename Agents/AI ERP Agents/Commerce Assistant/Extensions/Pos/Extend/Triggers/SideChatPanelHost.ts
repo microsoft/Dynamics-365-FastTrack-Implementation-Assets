@@ -31,6 +31,8 @@ import { filterProductsAsync } from "../Agent/ProductFacetResolver";
 import { addProductsToSaleAsync, addProductToSaleAsync } from "../Agent/ProductSaleHelper";
 import { resetCustomerOrderLookup } from "../Agent/CustomerOrderLookup";
 import { createProductDetailsNavigationParameters } from "../Agent/ProductDetailsNavigation";
+import { createReturnOperations } from "../Agent/ReturnsHelper";
+import { resetPosSession } from "../Agent/PosSession";
 
 /** Id of the container appended to document.body. Also the idempotency key for install/remove. */
 const HOST_ELEMENT_ID: string = "contosoSideChatHost";
@@ -167,7 +169,8 @@ export function showSideChatPanel(context: IExtensionContext): void {
         },
         formatCurrency: (amount: number): string => {
             return CurrencyFormatter.toCurrency(amount);
-        }
+        },
+        returnOperations: createReturnOperations(context)
     });
 }
 
@@ -232,6 +235,7 @@ export function hideSideChatPanel(): void {
     // Forgotten even when the panel was never shown: a pending cart check, a failed lookup or a
     // conversation must not carry over to the next operator.
     resetCartSuggestions();
+    resetPosSession();
     resetCustomerOrderLookup();
     SideChat.clearPosError();
     sideChatClient = null;
