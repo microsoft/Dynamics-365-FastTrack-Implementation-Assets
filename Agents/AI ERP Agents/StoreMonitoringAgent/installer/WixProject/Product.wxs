@@ -50,6 +50,12 @@
     <!-- Service Component -->
     <Component Id="ServiceComponent" Directory="INSTALLFOLDER" Guid="B2C3D4E5-F6A7-4890-B123-4567890ABCDE">
       <File Id="MainExe" Source="$(var.PublishDir)DatabaseMetricsService.exe" KeyPath="yes" />
+      <util:EventSource Name="DatabaseMetricsService"
+                        Log="Application"
+                        EventMessageFile="%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll"
+                        SupportsErrors="yes"
+                        SupportsWarnings="yes"
+                        SupportsInformationals="yes" />
       <ServiceInstall Id="ServiceInstall"
                       Type="ownProcess"
                       Name="DatabaseMetricsService"

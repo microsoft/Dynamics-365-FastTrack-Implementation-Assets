@@ -126,7 +126,7 @@ finally {
 }
 
 # Find the output MSI
-$MsiPath = Get-ChildItem -Path "$WixProjectDir\bin\$Configuration" -Filter "*.msi" -Recurse | Select-Object -First 1
+$MsiPath = Get-Item -LiteralPath "$WixProjectDir\bin\x64\$Configuration\DatabaseMetricsService.Installer.msi" -ErrorAction Stop
 
 Write-Host ""
 Write-Host "==================================================" -ForegroundColor Cyan
@@ -134,10 +134,5 @@ Write-Host "  Build Complete!" -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Installer location:" -ForegroundColor Yellow
-if ($MsiPath) {
-    Write-Host "  $($MsiPath.FullName)" -ForegroundColor White
-}
-else {
-    Write-Host "  $WixProjectDir\bin\$Configuration\x64\DatabaseMetricsService.Installer.msi" -ForegroundColor White
-}
+Write-Host "  $($MsiPath.FullName)" -ForegroundColor White
 Write-Host ""

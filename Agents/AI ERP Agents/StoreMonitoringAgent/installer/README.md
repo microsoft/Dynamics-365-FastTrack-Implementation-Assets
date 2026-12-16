@@ -15,6 +15,7 @@ installer/
 │   └── Revoke-SqlPermissions.ps1          # Revoke SQL permissions (run before uninstall)
 └── WixProject/                            # WiX installer project
     ├── DatabaseMetricsService.Installer.wixproj
+    ├── ExcludeServiceExecutable.xsl        # Excludes the service EXE from harvesting
     └── Product.wxs                        # WiX source file
 ```
 
@@ -27,6 +28,8 @@ installer/
 > **Note:** WiX Toolset v4 is included as an SDK-style NuGet package (`WixToolset.Sdk/4.0.6`) and does **not** require a separate installation.
 
 ## Building the Installer
+
+The harvest transform excludes `DatabaseMetricsService.exe` and its component reference from the generated publish-file components. `ServiceComponent` in `Product.wxs` installs the executable and registers the service, avoiding duplicate file ownership and ICE30 validation errors. Other published files remain harvested.
 
 ### Option 1: Using PowerShell Script (Recommended)
 
@@ -50,7 +53,7 @@ The script will:
 1. Open `DatabaseMetricsService.Installer.sln` in Visual Studio
 2. Ensure the DatabaseMetricsService project is published first
 3. Build the solution (F6)
-4. The MSI will be created in `WixProject\bin\Release\`
+4. The MSI will be created in `WixProject\bin\x64\Release\` (or `WixProject\bin\x64\Debug\` for Debug builds).
 
 ### Option 3: Manual Build
 

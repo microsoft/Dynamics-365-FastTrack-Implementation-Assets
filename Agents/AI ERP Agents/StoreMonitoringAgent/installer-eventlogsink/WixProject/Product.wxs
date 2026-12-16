@@ -46,6 +46,12 @@
     <!-- Service Component -->
     <Component Id="ServiceComponent" Directory="INSTALLFOLDER" Guid="C3D4E5F6-A7B8-4901-C234-567890ABCDEF">
       <File Id="MainExe" Source="$(var.PublishDir)EventLogSinkConfigService.exe" KeyPath="yes" />
+      <util:EventSource Name="EventLogSinkConfigService"
+                        Log="Application"
+                        EventMessageFile="%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll"
+                        SupportsErrors="yes"
+                        SupportsWarnings="yes"
+                        SupportsInformationals="yes" />
       <ServiceInstall Id="ServiceInstall"
                       Type="ownProcess"
                       Name="EventLogSinkConfigService"
