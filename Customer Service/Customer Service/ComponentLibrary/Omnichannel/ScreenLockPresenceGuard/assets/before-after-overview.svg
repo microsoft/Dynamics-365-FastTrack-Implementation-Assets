@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500" width="1120" height="500" role="img" aria-label="Before and After comparison in Copilot Service workspace when an agent locks their PC">
+  <defs>
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FAF7F2"/>
+      <stop offset="100%" stop-color="#F1EAE0"/>
+    </linearGradient>
+    <linearGradient id="cswBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.07"/>
+    </filter>
+    <filter id="toastShadow" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L10,5 L0,9 Z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L10,5 L0,9 Z" fill="#0F766E"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect width="1120" height="500" rx="20" fill="url(#canvasBg)" stroke="#DED6C8" stroke-width="1.5"/>
+
+  <!-- Top Trigger Banner -->
+  <g transform="translate(330, 20)">
+    <rect width="460" height="38" rx="19" fill="#0F172A"/>
+    <!-- Lock Icon -->
+    <rect x="20" y="17" width="14" height="11" rx="2.5" fill="none" stroke="#FBBF24" stroke-width="1.8"/>
+    <path d="M23.5 17V13.5C23.5 11.6 25.1 10 27 10C28.9 10 30.5 11.6 30.5 13.5V17" fill="none" stroke="#FBBF24" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="44" y="24" font-family="Segoe UI, system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#F8FAFC">Agent steps away &amp; presses</text>
+    <rect x="236" y="8" width="58" height="22" rx="5" fill="#334155" stroke="#64748B" stroke-width="1"/>
+    <text x="265" y="23" text-anchor="middle" font-family="Consolas, monospace" font-size="12.5" font-weight="700" fill="#FBBF24">Win+L</text>
+    <text x="304" y="24" font-family="Segoe UI, system-ui, sans-serif" font-size="13.5" font-weight="600" fill="#CBD5E1">(screen locked)</text>
+  </g>
+
+  <!-- ======================================================================= -->
+  <!-- LEFT CARD: BEFORE (OUT OF THE BOX)                                      -->
+  <!-- ======================================================================= -->
+  <g transform="translate(32, 76)" filter="url(#cardShadow)">
+    <rect width="512" height="392" rx="16" fill="#FFFFFF" stroke="#FECACA" stroke-width="2"/>
+    <rect width="512" height="6" rx="3" fill="#DC2626"/>
+
+    <!-- Section Label -->
+    <rect x="22" y="20" width="84" height="24" rx="12" fill="#FEF2F2" stroke="#FECACA"/>
+    <text x="64" y="36" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="800" letter-spacing="0.06em" fill="#B91C1C">BEFORE</text>
+    <text x="116" y="37" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Out of the Box</text>
+
+    <!-- Mock Copilot Service Workspace Window -->
+    <g transform="translate(22, 58)">
+      <rect width="468" height="202" rx="11" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+      <!-- CSW Top Shell Bar -->
+      <path d="M0 11C0 4.9 4.9 0 11 0H457C463.1 0 468 4.9 468 11V38H0V11Z" fill="url(#cswBar)"/>
+      <circle cx="16" cy="19" r="4" fill="#64748B"/>
+      <text x="28" y="23.5" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">Copilot Service workspace</text>
+
+      <!-- Stale Green Presence Pill -->
+      <rect x="338" y="8" width="118" height="22" rx="11" fill="#14532D" stroke="#22C55E" stroke-width="1.2"/>
+      <circle cx="352" cy="19" r="4.5" fill="#4ADE80"/>
+      <text x="363" y="23" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#F0FDF4">Available</text>
+
+      <!-- Workspace Canvas: Unanswered Call Ringing -->
+      <g transform="translate(20, 54)" filter="url(#toastShadow)">
+        <rect width="268" height="126" rx="10" fill="#FFFFFF" stroke="#FCA5A5" stroke-width="1.5"/>
+        <rect width="5" height="126" rx="2.5" fill="#DC2626"/>
+        <!-- Phone handset + ring waves icon -->
+        <circle cx="30" cy="30" r="14" fill="#FEF2F2"/>
+        <path d="M26 24.5C26 29.8 30.2 34 35.5 34L37.3 32.2C37.7 31.8 38.2 31.7 38.7 31.9L41 32.8" transform="translate(-3.5,-0.5)" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M32 22.5C34.2 22.8 36 24.6 36.3 26.8" fill="none" stroke="#DC2626" stroke-width="1.6" stroke-linecap="round"/>
+        <text x="52" y="27" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Incoming Voice Call</text>
+        <text x="52" y="43" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#64748B">Ringing locked PC... 00:28s</text>
+
+        <!-- Timeout Progress Bar -->
+        <rect x="18" y="58" width="232" height="7" rx="3.5" fill="#FEE2E2"/>
+        <rect x="18" y="58" width="208" height="7" rx="3.5" fill="#DC2626"/>
+
+        <rect x="18" y="78" width="232" height="32" rx="7" fill="#FEF2F2"/>
+        <text x="134" y="98" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#B91C1C">Timed Out — Missed Notification</text>
+      </g>
+
+      <!-- Transition on Return -->
+      <line x1="296" y1="117" x2="322" y2="117" stroke="#DC2626" stroke-width="2" marker-end="url(#arrRed)"/>
+
+      <g transform="translate(330, 74)">
+        <rect width="122" height="86" rx="10" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.5"/>
+        <circle cx="22" cy="24" r="5" fill="#F59E0B"/>
+        <text x="33" y="28" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700" fill="#9A3412">Inactive</text>
+        <text x="14" y="48" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#7C2D12">Stuck on return;</text>
+        <text x="14" y="64" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600" fill="#7C2D12">manual reset</text>
+        <text x="14" y="78" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600" fill="#7C2D12">required</text>
+      </g>
+    </g>
+
+    <!-- 3 Crisp Pain Bullets -->
+    <g transform="translate(26, 280)" font-family="Segoe UI, system-ui, sans-serif" font-size="13.5" fill="#334155">
+      <circle cx="8" cy="11" r="4" fill="#DC2626"/>
+      <text x="22" y="16"><tspan font-weight="700" fill="#0F172A">20–30s dead wait</tspan> per customer while locked PC rings</text>
+
+      <circle cx="8" cy="43" r="4" fill="#DC2626"/>
+      <text x="22" y="48"><tspan font-weight="700" fill="#0F172A">Inflated missed-offer</tspan> &amp; reroute metrics in reports</text>
+
+      <circle cx="8" cy="75" r="4" fill="#DC2626"/>
+      <text x="22" y="80"><tspan font-weight="700" fill="#0F172A">Manual click needed</tspan> to clear Inactive when returning</text>
+    </g>
+  </g>
+
+  <!-- ======================================================================= -->
+  <!-- RIGHT CARD: AFTER (WITH SCREEN-LOCK PRESENCE GUARD)                     -->
+  <!-- ======================================================================= -->
+  <g transform="translate(576, 76)" filter="url(#cardShadow)">
+    <rect width="512" height="392" rx="16" fill="#FFFFFF" stroke="#99F6E4" stroke-width="2"/>
+    <rect width="512" height="6" rx="3" fill="#0F766E"/>
+
+    <!-- Section Label -->
+    <rect x="22" y="20" width="76" height="24" rx="12" fill="#F0FDFA" stroke="#99F6E4"/>
+    <text x="60" y="36" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="800" letter-spacing="0.06em" fill="#0F766E">AFTER</text>
+    <text x="108" y="37" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0F172A">With Screen-Lock Presence Guard</text>
+
+    <!-- Mock Copilot Service Workspace Window -->
+    <g transform="translate(22, 58)">
+      <rect width="468" height="202" rx="11" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+      <!-- CSW Top Shell Bar -->
+      <path d="M0 11C0 4.9 4.9 0 11 0H457C463.1 0 468 4.9 468 11V38H0V11Z" fill="url(#cswBar)"/>
+      <circle cx="16" cy="19" r="4" fill="#64748B"/>
+      <text x="28" y="23.5" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">Copilot Service workspace</text>
+
+      <!-- Auto-Away Presence Pill -->
+      <rect x="304" y="8" width="152" height="22" rx="11" fill="#451A03" stroke="#F59E0B" stroke-width="1.2"/>
+      <circle cx="318" cy="19" r="4.5" fill="#FBBF24"/>
+      <text x="329" y="23" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#FEF3C7">Away - Locked</text>
+
+      <!-- Left Stage inside CSW: On Lock -->
+      <g transform="translate(18, 54)" filter="url(#toastShadow)">
+        <rect width="194" height="126" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+        <rect width="5" height="126" rx="2.5" fill="#F59E0B"/>
+        <text x="18" y="26" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700" fill="#0F172A">1. Instant on Win+L</text>
+        <text x="18" y="46" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#475569">Queue routing paused</text>
+        <text x="18" y="63" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#475569">at 0.0s — calls go</text>
+        <text x="18" y="80" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#0F766E">straight to ready peer</text>
+        <rect x="18" y="94" width="160" height="20" rx="5" fill="#F0FDFA"/>
+        <text x="98" y="108" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#0F766E">Active calls &amp; lunch safe</text>
+      </g>
+
+      <!-- Arrow to Unlock -->
+      <line x1="218" y1="117" x2="242" y2="117" stroke="#0F766E" stroke-width="2" marker-end="url(#arrGreen)"/>
+
+      <!-- Right Stage inside CSW: On Unlock Grace Toast -->
+      <g transform="translate(248, 54)" filter="url(#toastShadow)">
+        <rect width="204" height="126" rx="10" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.5"/>
+        <rect width="5" height="126" rx="2.5" fill="#0F766E"/>
+        <text x="16" y="26" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700" fill="#0F172A">2. On PC Unlock</text>
+        <text x="16" y="45" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#475569">Restoring Available in 10s...</text>
+
+        <!-- Countdown Bar -->
+        <rect x="16" y="55" width="172" height="6" rx="3" fill="#E2E8F0"/>
+        <rect x="16" y="55" width="118" height="6" rx="3" fill="#0F766E"/>
+
+        <!-- Action Buttons -->
+        <rect x="16" y="72" width="84" height="24" rx="6" fill="#0F766E"/>
+        <text x="58" y="88" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF">Resume Now</text>
+
+        <rect x="108" y="72" width="80" height="24" rx="6" fill="#F8FAFC" stroke="#CBD5E1"/>
+        <text x="148" y="88" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5" font-weight="600" fill="#334155">Stay Away</text>
+
+        <text x="16" y="114" font-family="Segoe UI, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#15803D">● Auto-restored to Available</text>
+      </g>
+    </g>
+
+    <!-- 3 Crisp Outcome Bullets -->
+    <g transform="translate(26, 280)" font-family="Segoe UI, system-ui, sans-serif" font-size="13.5" fill="#334155">
+      <circle cx="8" cy="11" r="4" fill="#0F766E"/>
+      <text x="22" y="16"><tspan font-weight="700" fill="#0F172A">0s wasted ring time</tspan> — customers route to live agents</text>
+
+      <circle cx="8" cy="43" r="4" fill="#0F766E"/>
+      <text x="22" y="48"><tspan font-weight="700" fill="#0F172A">10s headset buffer</tspan> on unlock, then auto-restores status</text>
+
+      <circle cx="8" cy="75" r="4" fill="#0F766E"/>
+      <text x="22" y="80"><tspan font-weight="700" fill="#0F172A">100% browser-native</tspan> in Edge — zero desktop app install</text>
+    </g>
+  </g>
+</svg>

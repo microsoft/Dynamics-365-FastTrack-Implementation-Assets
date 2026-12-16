@@ -83,6 +83,7 @@ Outline the file contents of the repository. It helps users navigate the codebas
 
 ### Customer Service
 - [Solution Component Validator](/Customer%20Service/ALM) Sample to monitor components in solutions based on Horizontal Solution Segmentation approach.
+- [Screen-Lock Presence Guard](Customer%20Service/Customer%20Service/ComponentLibrary/Omnichannel/ScreenLockPresenceGuard) Browser-native OS screen-lock presence automation for Dynamics 365 Contact Center and Copilot Service workspace using W3C `IdleDetector`, `CCaaS.StandaloneSDK.presence`, and `CIFramework` with active-call, break, and unlock-grace guardrails.
 
 ### Field Service
 - [Schedule Board Settings Management PCF Control](Customer%20Service/Field%20Service/Component%20Library/URS/ScheduleBoardSettingsManagement) A PCF control created to help manage Schedule Board Settings records, including viewing details about each attribute, copying boards, deleting boards, disabling/enabling boards, and opening the board record form.

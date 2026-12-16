@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("scoutTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>D365 Contact Center — Screen-Lock Presence Guard (PoC)</title>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--cp-bg);
+  color: var(--cp-text);
+  font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+code, pre, .mono {
+  font-family: Consolas, "Courier New", Courier, monospace;
+}
+
+.shell {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--cp-border);
+}
+
+.brand-group h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand-subtitle {
+  margin: 4px 0 0;
+  color: var(--cp-text-muted);
+  font-size: 13px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 0.625rem;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-surface);
+  color: var(--cp-text);
+}
+
+.badge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cp-text-muted);
+  flex-shrink: 0;
+}
+
+.badge-success {
+  border-color: color-mix(in srgb, var(--cp-success) 40%, var(--cp-border));
+  background: color-mix(in srgb, var(--cp-success) 10%, var(--cp-surface));
+}
+.badge-success .badge-dot { background: var(--cp-success); }
+
+.badge-warning {
+  border-color: color-mix(in srgb, var(--cp-warning) 45%, var(--cp-border));
+  background: color-mix(in srgb, var(--cp-warning) 12%, var(--cp-surface));
+}
+.badge-warning .badge-dot { background: var(--cp-warning); }
+
+.badge-danger {
+  border-color: color-mix(in srgb, var(--cp-danger) 45%, var(--cp-border));
+  background: color-mix(in srgb, var(--cp-danger) 10%, var(--cp-surface));
+}
+.badge-danger .badge-dot { background: var(--cp-danger); }
+
+.badge-accent {
+  border-color: color-mix(in srgb, var(--cp-accent) 40%, var(--cp-border));
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
+}
+.badge-accent .badge-dot { background: var(--cp-accent); }
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--cp-border);
+  padding-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.tab-btn {
+  appearance: none;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-surface);
+  color: var(--cp-text-muted);
+  padding: 8px 16px;
+  border-radius: 0.625rem;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.tab-btn:hover {
+  color: var(--cp-text);
+  border-color: var(--cp-border-strong);
+}
+
+.tab-btn.active {
+  background: var(--cp-accent);
+  color: var(--cp-accent-fg);
+  border-color: var(--cp-accent);
+}
+
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-surface);
+  color: var(--cp-text);
+  padding: 8px 14px;
+  border-radius: 0.625rem;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--cp-surface-soft);
+  border-color: var(--cp-border-strong);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--cp-accent);
+  color: var(--cp-accent-fg);
+  border-color: var(--cp-accent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--cp-accent-hover);
+  border-color: var(--cp-accent-hover);
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.grace-banner {
+  display: none;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--cp-warning) 12%, var(--cp-surface));
+  border: 1px solid color-mix(in srgb, var(--cp-warning) 50%, var(--cp-border));
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.grace-banner.visible {
+  display: flex;
+}
+
+.grace-progress-track {
+  width: 100%;
+  height: 6px;
+  background: var(--cp-surface-soft);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.grace-progress-fill {
+  height: 100%;
+  background: var(--cp-accent);
+  width: 100%;
+  transition: width 0.2s linear;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 960px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.kpi-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--cp-text-muted);
+  margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-size: 18px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.kpi-sub {
+  font-size: 12px;
+  color: var(--cp-text-soft);
+}
+
+.presence-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.dot-available { background: var(--cp-success); }
+.dot-busy, .dot-dnd { background: var(--cp-danger); }
+.dot-away { background: var(--cp-warning); }
+.dot-offline { background: var(--cp-text-muted); }
+
+.main-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 980px) {
+  .main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.card-desc {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--cp-text-muted);
+}
+
+.control-section {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--cp-border);
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.control-row label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+select, input[type="text"], input[type="number"] {
+  background: var(--cp-bg-elevated);
+  color: var(--cp-text);
+  border: 1px solid var(--cp-border);
+  border-radius: 0.625rem;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+select:focus, input:focus {
+  outline: 2px solid var(--cp-accent);
+  outline-offset: 1px;
+}
+
+.preset-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.pill-btn {
+  appearance: none;
+  background: var(--cp-bg-elevated);
+  border: 1px solid var(--cp-border);
+  color: var(--cp-text);
+  border-radius: 0.625rem;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill-btn:hover {
+  border-color: var(--cp-border-strong);
+}
+
+.pill-btn.selected {
+  border-color: var(--cp-accent);
+  background: var(--cp-accent-soft);
+  font-weight: 600;
+}
+
+.fsm-svg-wrap {
+  background: var(--cp-bg-elevated);
+  border: 1px solid var(--cp-border);
+  border-radius: 0.625rem;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.fsm-node {
+  transition: stroke-width 0.2s ease;
+}
+
+.guard-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .guard-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.guard-item {
+  padding: 8px 10px;
+  border-radius: 0.625rem;
+  background: var(--cp-bg-elevated);
+  border: 1px solid var(--cp-border);
+  font-size: 12px;
+}
+
+.guard-item strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--cp-text);
+}
+
+.guard-item span {
+  color: var(--cp-text-muted);
+}
+
+.log-box {
+  background: var(--cp-bg-elevated);
+  border: 1px solid var(--cp-border);
+  border-radius: 0.625rem;
+  padding: 12px;
+  max-height: 290px;
+  overflow-y: auto;
+  font-family: Consolas, "Courier New", Courier, monospace;
+  font-size: 12px;
+}
+
+.log-entry {
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--cp-border);
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.log-entry:last-child {
+  border-bottom: none;
+}
+
+.log-ts {
+  color: var(--cp-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.log-tag {
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  flex-shrink: 0;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+}
+
+.log-tag.tag-lock { color: var(--cp-warning); }
+.log-tag.tag-unlock { color: var(--cp-success); }
+.log-tag.tag-guard { color: var(--cp-accent); }
+.log-tag.tag-api { color: var(--cp-link); }
+
+.code-block-wrap {
+  position: relative;
+  margin-top: 10px;
+}
+
+pre.code-block {
+  background: var(--cp-bg-elevated);
+  border: 1px solid var(--cp-border);
+  border-radius: 0.625rem;
+  padding: 14px;
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+  max-height: 420px;
+}
+
+.step-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.step-list li {
+  margin-bottom: 8px;
+}
+
+.callout {
+  padding: 12px 14px;
+  border-radius: 0.625rem;
+  background: var(--cp-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--cp-accent) 30%, var(--cp-border));
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+  .two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.toggle-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.toggle-switch input {
+  accent-color: var(--cp-accent);
+  width: 16px;
+  height: 16px;
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand-group">
+      <h1>D365 Contact Center — Screen-Lock Presence Guard (PoC)</h1>
+      <p class="brand-subtitle">Chromium <code class="mono">IdleDetector</code> (<code class="mono">screenState</code>) + Public <code class="mono">CCaaS.StandaloneSDK.presence</code> / <code class="mono">CIFramework</code> with active-call &amp; manual-override guardrails</p>
+    </div>
+    <div class="header-actions">
+      <span id="adapterBadge" class="badge badge-accent"><span class="badge-dot"></span><span id="adapterBadgeText">Adapter: Local Pulse Simulator</span></span>
+      <span id="detectorBadge" class="badge badge-warning"><span class="badge-dot"></span><span id="detectorBadgeText">IdleDetector: Disarmed</span></span>
+      <button id="themeToggleBtn" class="btn btn-sm" type="button">Toggle Theme</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="PoC Modes">
+    <button class="tab-btn active" data-tab="panel-testbench" type="button">1. Live Win+L Testbench &amp; State Machine</button>
+    <button class="tab-btn" data-tab="panel-injector" type="button">2. Zero-Deploy D365 Org Console Injector</button>
+    <button class="tab-btn" data-tab="panel-webresource" type="button">3. Dataverse Web Resource &amp; Edge GPO Pack</button>
+  </nav>
+
+  <!-- TAB 1: LIVE TESTBENCH -->
+  <section id="panel-testbench" class="tab-panel active">
+    <div id="graceBanner" class="grace-banner" role="status" aria-live="polite">
+      <div style="flex: 1 1 320px;">
+        <strong>Workstation Unlocked — Headset Readiness Grace Timer (<span id="graceRemainingText">10.0s</span>)</strong>
+        <div style="font-size: 12.5px; color: var(--cp-text-muted); margin-top: 2px;">
+          Restoring representative presence to <strong id="graceTargetText">Available</strong> unless cancelled or re-locked.
+        </div>
+        <div class="grace-progress-track">
+          <div id="graceProgressFill" class="grace-progress-fill"></div>
+        </div>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button id="graceRestoreNowBtn" class="btn btn-primary btn-sm" type="button">Restore Now</button>
+        <button id="graceStayAwayBtn" class="btn btn-sm" type="button">Stay Away</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">OS Workstation Screen</div>
+        <div class="kpi-value">
+          <span id="screenDot" class="presence-dot dot-available"></span>
+          <span id="screenStateValue">Unlocked</span>
+        </div>
+        <div id="screenSubText" class="kpi-sub">User input: active | Last lock: none</div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-label">D365 Contact Center Presence</div>
+        <div class="kpi-value">
+          <span id="presenceDot" class="presence-dot dot-available"></span>
+          <span id="presenceTextValue">Available</span>
+        </div>
+        <div id="presenceSubText" class="kpi-sub">Base: AVAILABLE (192360000) | Routing: Open</div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-label">Lock Snapshot (sessionStorage)</div>
+        <div class="kpi-value">
+          <span id="snapshotValue" class="mono" style="font-size: 15px;">None</span>
+        </div>
+        <div id="snapshotSubText" class="kpi-sub">System owns Away state: false</div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-label">Active Workload Guard</div>
+        <div class="kpi-value">
+          <span id="workloadValue">0 Active Sessions</span>
+        </div>
+        <div id="workloadSubText" class="kpi-sub">Voice call: No | Lock transition: Allowed</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="card">
+        <h2 class="card-title">Guarded Presence State Machine (Live Topology)</h2>
+        <p class="card-desc">Highlights real-time transitions and the 6 contact-center safety guardrails preventing mid-call drops or unintended lunch-break resets.</p>
+
+        <div class="fsm-svg-wrap">
+          <svg viewBox="0 0 680 230" width="100%" height="auto" role="img" aria-label="State machine diagram">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--cp-border-strong)" />
+              </marker>
+              <marker id="arrowAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--cp-accent)" />
+              </marker>
+            </defs>
+
+            <!-- Node 1: Eligible Ready State -->
+            <rect id="nodeReady" class="fsm-node" x="16" y="26" width="180" height="72" rx="12" fill="var(--cp-surface)" stroke="var(--cp-success)" stroke-width="2.5" />
+            <circle cx="36" cy="50" r="5" fill="var(--cp-success)" />
+            <text x="48" y="54" fill="var(--cp-text)" font-size="13" font-weight="700">Available / Idle Chat</text>
+            <text x="32" y="74" fill="var(--cp-text-muted)" font-size="11">0 active voice calls</text>
+            <text x="32" y="88" fill="var(--cp-text-muted)" font-size="10.5">Eligible for Auto-Away</text>
+
+            <!-- Node 2: Guarded / Manual State -->
+            <rect id="nodeProtected" class="fsm-node" x="16" y="134" width="180" height="76" rx="12" fill="var(--cp-surface)" stroke="var(--cp-border)" stroke-width="1.5" />
+            <circle cx="36" cy="158" r="5" fill="var(--cp-danger)" />
+            <text x="48" y="162" fill="var(--cp-text)" font-size="13" font-weight="700">Voice Call / Manual Away</text>
+            <text x="32" y="181" fill="var(--cp-text-muted)" font-size="11">In Call, Manual DND, Lunch</text>
+            <text x="32" y="196" fill="var(--cp-accent)" font-size="10.5" font-weight="600">G1/G2: Lock Ignored</text>
+
+            <!-- Node 3: System Locked Away -->
+            <rect id="nodeLocked" class="fsm-node" x="262" y="26" width="186" height="72" rx="12" fill="var(--cp-surface)" stroke="var(--cp-border)" stroke-width="1.5" />
+            <circle cx="282" cy="50" r="5" fill="var(--cp-warning)" />
+            <text x="294" y="54" fill="var(--cp-text)" font-size="13" font-weight="700">Away - Locked</text>
+            <text x="278" y="74" fill="var(--cp-text-muted)" font-size="11">Base: AWAY (Routing paused)</text>
+            <text x="278" y="88" fill="var(--cp-text-muted)" font-size="10.5">Snapshot saved in session</text>
+
+            <!-- Node 4: Grace Timer -->
+            <rect id="nodeGrace" class="fsm-node" x="496" y="26" width="168" height="72" rx="12" fill="var(--cp-surface)" stroke="var(--cp-border)" stroke-width="1.5" />
+            <circle cx="516" cy="50" r="5" fill="var(--cp-accent)" />
+            <text x="528" y="54" fill="var(--cp-text)" font-size="13" font-weight="700">Unlock Grace</text>
+            <text x="512" y="74" fill="var(--cp-text-muted)" font-size="11">10s headset buffer</text>
+            <text x="512" y="88" fill="var(--cp-text-muted)" font-size="10.5">G5: Verify no override</text>
+
+            <!-- Node 5: Aborted Restore -->
+            <rect id="nodeAborted" class="fsm-node" x="376" y="142" width="288" height="64" rx="12" fill="var(--cp-surface)" stroke="var(--cp-border)" stroke-width="1.5" />
+            <text x="394" y="166" fill="var(--cp-text)" font-size="12.5" font-weight="700">Supervisor Override / Agent Clicked "Stay Away"</text>
+            <text x="394" y="186" fill="var(--cp-text-muted)" font-size="11">Snapshot cleared cleanly — manual/supervisor state kept</text>
+
+            <!-- Edges -->
+            <line x1="196" y1="62" x2="256" y2="62" stroke="var(--cp-accent)" stroke-width="2" marker-end="url(#arrowAccent)" />
+            <text x="203" y="54" fill="var(--cp-accent)" font-size="10.5" font-weight="700">Win+L</text>
+
+            <line x1="448" y1="62" x2="490" y2="62" stroke="var(--cp-border-strong)" stroke-width="1.8" marker-end="url(#arrow)" />
+            <text x="451" y="54" fill="var(--cp-text-muted)" font-size="10.5">Unlock</text>
+
+            <path d="M 580 26 C 580 4, 106 4, 106 22" fill="none" stroke="var(--cp-border-strong)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow)" />
+            <text x="290" y="16" fill="var(--cp-text-muted)" font-size="10.5">Grace elapsed → Restore snapshot / ResetPresence</text>
+
+            <path d="M 355 98 L 460 138" fill="none" stroke="var(--cp-border-strong)" stroke-width="1.5" marker-end="url(#arrow)" />
+            <path d="M 580 98 L 540 138" fill="none" stroke="var(--cp-border-strong)" stroke-width="1.5" marker-end="url(#arrow)" />
+          </svg>
+        </div>
+
+        <div class="guard-list">
+          <div class="guard-item">
+            <strong>G1 · Active Voice / Session Guard</strong>
+            <span>Never flips to Away if agent is on an active voice call (prevents ACW &amp; capacity corruption).</span>
+          </div>
+          <div class="guard-item">
+            <strong>G2 · Manual Break Preservation</strong>
+            <span>If agent manually set <em>Appear away</em> or <em>DND</em> before locking, unlock will NOT set them Available.</span>
+          </div>
+          <div class="guard-item">
+            <strong>G5 · Supervisor Override Respect</strong>
+            <span>On unlock, re-queries live Pulse status; if changed externally while locked, skips restore.</span>
+          </div>
+          <div class="guard-item">
+            <strong>G6 · Headset Grace Countdown</strong>
+            <span>Configurable buffer (e.g., 10s) on unlock prevents RONA before headset is back on.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Test Controls (Real Win+L + Scenario Simulator)</h2>
+        <p class="card-desc">Arm the real Chromium <code class="mono">IdleDetector</code> and press <strong>Win+L</strong> on Windows, or click the simulator buttons to test edge cases immediately.</p>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+          <button id="armDetectorBtn" class="btn btn-primary" type="button">Arm Live Win+L Detector</button>
+          <button id="simLockBtn" class="btn" type="button">Simulate Screen Lock</button>
+          <button id="simUnlockBtn" class="btn" type="button">Simulate Unlock</button>
+        </div>
+        <div id="detectorDiagText" style="font-size: 12px; color: var(--cp-text-muted); margin-bottom: 8px;">
+          Checking <code class="mono">window.IdleDetector</code> availability...
+        </div>
+
+        <div class="control-section">
+          <div style="font-size: 12px; font-weight: 600; color: var(--cp-text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+            Agent Starting State (Click to stage scenario before locking)
+          </div>
+          <div class="preset-pills" id="presencePresets">
+            <button class="pill-btn selected" data-preset="available" type="button"><span class="presence-dot dot-available"></span>Available (Idle)</button>
+            <button class="pill-btn" data-preset="busy_chat" type="button"><span class="presence-dot dot-busy"></span>Busy (1 Chat, 0 Voice)</button>
+            <button class="pill-btn" data-preset="voice_call" type="button"><span class="presence-dot dot-dnd"></span>Busy DND (Active Voice Call)</button>
+            <button class="pill-btn" data-preset="manual_away" type="button"><span class="presence-dot dot-away"></span>Appear away (Manual Lunch)</button>
+            <button class="pill-btn" data-preset="manual_dnd" type="button"><span class="presence-dot dot-dnd"></span>Do not disturb (Manual)</button>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <div class="control-row">
+            <label for="graceSecondsInput">Unlock Grace Buffer (seconds)</label>
+            <input id="graceSecondsInput" type="number" min="0" max="60" step="1" value="10" style="width: 80px;" />
+          </div>
+          <div class="control-row">
+            <label for="lockedPresenceInput">Target Custom Presence Text</label>
+            <input id="lockedPresenceInput" type="text" value="Away - Workstation Locked" style="width: 220px;" />
+          </div>
+          <div class="control-row">
+            <label class="toggle-switch">
+              <input id="allowBusyChatLockToggle" type="checkbox" />
+              <span>Also set Away on lock when Busy on async chat (0 voice calls)</span>
+            </label>
+          </div>
+          <div class="control-row">
+            <label class="toggle-switch">
+              <input id="chimeOnUnlockToggle" type="checkbox" checked />
+              <span>Play subtle audio chime when unlock grace countdown starts</span>
+            </label>
+          </div>
+          <div class="control-row" style="margin-bottom: 0;">
+            <span style="font-size: 12.5px; color: var(--cp-text-muted);">Mid-lock chaos test:</span>
+            <button id="simSupervisorOverrideBtn" class="btn btn-sm" type="button">Simulate Supervisor Setting DND</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+        <div>
+          <h2 class="card-title" style="margin-bottom: 2px;">Live Telemetry &amp; CCaaS API Execution Log</h2>
+          <p class="card-desc" style="margin-bottom: 0;">Records exact OS lock/unlock timestamps while your screen is locked so you can inspect the full sequence upon return.</p>
+        </div>
+        <button id="clearLogBtn" class="btn btn-sm" type="button">Clear Log</button>
+      </div>
+      <div id="logBox" class="log-box" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: ZERO-DEPLOY D365 CONSOLE INJECTOR -->
+  <section id="panel-injector" class="tab-panel">
+    <div class="callout">
+      <strong>Fastest way to test against a real Dynamics 365 Contact Center environment (60 seconds, zero solution import):</strong>
+      Open <strong>Copilot Service workspace</strong> in Microsoft Edge as a test representative, open DevTools (<code class="mono">F12</code> → Console), paste the snippet below, click <strong>Arm Screen-Lock Guard</strong> on the mini HUD that appears in the bottom-right corner, and press <strong>Win+L</strong>.
+    </div>
+
+    <div class="card">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+        <div>
+          <h2 class="card-title">Live Copilot Service Workspace Floating HUD Snippet</h2>
+          <p class="card-desc" style="margin-bottom: 0;">Uses publicly documented <code class="mono">Microsoft.CCaaS.StandaloneSDK.presence</code>, <code class="mono">Microsoft.CIFramework.setPresence</code>, <code class="mono">msdyn_presences</code>, and <code class="mono">msdyn_ocliveworkitems</code>.</p>
+        </div>
+        <button id="copyConsoleSnippetBtn" class="btn btn-primary" type="button">Copy DevTools Snippet</button>
+      </div>
+      <div class="code-block-wrap">
+        <pre id="consoleSnippetCode" class="code-block"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: WEBRESOURCE & GPO PACK -->
+  <section id="panel-webresource" class="tab-panel">
+    <div class="two-col">
+      <div class="card">
+        <h2 class="card-title">Step 1 · Admin Setup in Copilot Service Admin Center</h2>
+        <p class="card-desc">Gives Contoso clean supervisor reporting and prevents routing while locked.</p>
+        <ol class="step-list">
+          <li>In <strong>Copilot Service admin center</strong> → <strong>Support experience</strong> → <strong>Productivity</strong> → <strong>Custom Presence</strong>, create:
+            <ul>
+              <li><strong>Name:</strong> <code class="mono">Away - Workstation Locked</code></li>
+              <li><strong>Presence text:</strong> <code class="mono">Away - Workstation Locked</code></li>
+              <li><strong>Base status:</strong> <code class="mono">Away</code></li>
+            </ul>
+          </li>
+          <li>Verify your voice &amp; messaging <strong>Workstreams</strong> only include <code class="mono">Available</code> / <code class="mono">Busy</code> in <em>Allowed Presences</em> (so <code class="mono">Away</code> base status blocks new push assignments).</li>
+          <li>Upload the script below as JS Web Resource <code class="mono">ccg_screenlock_guard.js</code> (or embed this HTML file via <code class="mono">Xrm.App.sidePanes.createPane</code> in the agent Experience Profile).</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Step 2 · Edge Enterprise Policies (Zero Permission Prompts)</h2>
+        <p class="card-desc">Required so agents never see a browser permission prompt and locked tabs never sleep.</p>
+        <pre class="code-block" style="max-height: 220px;">Windows Registry / Intune Settings Catalog (Microsoft Edge &gt;= 145)
+
+# 1. Pre-grant IdleDetector API silently (no user prompt or click needed!)
+HKLM\SOFTWARE\Policies\Microsoft\Edge\IdleDetectionAllowedForUrls
+  "1" = "https://[*.]crm4.dynamics.com"
+  "2" = "https://[*.]dynamics.com"
+
+# 2. Prevent Sleeping Tabs from disconnecting Pulse SignalR (&gt;2.5m -&gt; Offline)
+HKLM\SOFTWARE\Policies\Microsoft\Edge\SleepingTabsBlockedForUrls
+  "1" = "https://[*.]crm4.dynamics.com"
+  "2" = "https://[*.]dynamics.com"</pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+        <div>
+          <h2 class="card-title">Production-Ready Dataverse JS Web Resource (<code class="mono">ccg_screenlock_guard.js</code>)</h2>
+          <p class="card-desc" style="margin-bottom: 0;">When Edge policy <code class="mono">IdleDetectionAllowedForUrls</code> is set, <code class="mono">navigator.permissions.query({name:'idle-detection'})</code> resolves <code class="mono">'granted'</code> on app load — so this runs 100% headless with zero clicks.</p>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="copyWebResourceBtn" class="btn" type="button">Copy JS</button>
+          <button id="downloadWebResourceBtn" class="btn btn-primary" type="button">Download .js File</button>
+        </div>
+      </div>
+      <div class="code-block-wrap">
+        <pre id="webResourceCode" class="code-block"></pre>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ============================================================================
+  // 1. CONSTANTS & PRESENCE CATALOG (Matches D365 msdyn_presence schema)
+  // ============================================================================
+  const BASE_STATUS = {
+    AVAILABLE: 192360000,
+    BUSY: 192360001,
+    BUSY_DND: 192360002,
+    AWAY: 192360003,
+    OFFLINE: 192360004
+  };
+
+  const BASE_STATUS_LABELS = {
+    [BASE_STATUS.AVAILABLE]: "AVAILABLE",
+    [BASE_STATUS.BUSY]: "BUSY",
+    [BASE_STATUS.BUSY_DND]: "BUSY_DO_NOT_DISTURB",
+    [BASE_STATUS.AWAY]: "AWAY",
+    [BASE_STATUS.OFFLINE]: "OFFLINE"
+  };
+
+  const OOB_PRESENCES = [
+    { presenceId: "f523f628-c07a-e811-8162-000d3aa11f50", presenceText: "Available", baseStatus: BASE_STATUS.AVAILABLE },
+    { presenceId: "efdeb843-c07a-e811-8162-000d3aa11f50", presenceText: "Busy", baseStatus: BASE_STATUS.BUSY },
+    { presenceId: "08971864-c07a-e811-8162-000d3aa11f50", presenceText: "Do not disturb", baseStatus: BASE_STATUS.BUSY_DND },
+    { presenceId: "3dacae76-c07a-e811-8162-000d3aa11f50", presenceText: "Appear away", baseStatus: BASE_STATUS.AWAY },
+    { presenceId: "a1b2c3d4-1111-4222-8333-000d3aa11f50", presenceText: "Away - Workstation Locked", baseStatus: BASE_STATUS.AWAY },
+    { presenceId: "70139190-c07a-e811-8162-000d3aa11f50", presenceText: "Offline", baseStatus: BASE_STATUS.OFFLINE }
+  ];
+
+  const STORAGE_KEY = "d365_cc_screenlock_snapshot_v1";
+
+  // ============================================================================
+  // 2. LOGGING & AUDIO CHIME HELPERS
+  // ============================================================================
+  const logBox = document.getElementById("logBox");
+
+  function nowTimeStr() {
+    const d = new Date();
+    return d.toTimeString().split(" ")[0] + "." + String(d.getMilliseconds()).padStart(3, "0");
+  }
+
+  function appendLog(tag, tagClass, message) {
+    const row = document.createElement("div");
+    row.className = "log-entry";
+
+    const ts = document.createElement("span");
+    ts.className = "log-ts";
+    ts.textContent = nowTimeStr();
+
+    const badge = document.createElement("span");
+    badge.className = "log-tag " + (tagClass || "");
+    badge.textContent = tag;
+
+    const msg = document.createElement("span");
+    msg.textContent = message;
+
+    row.appendChild(ts);
+    row.appendChild(badge);
+    row.appendChild(msg);
+    logBox.prepend(row);
+  }
+
+  function playSubtleChime() {
+    if (!document.getElementById("chimeOnUnlockToggle").checked) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.09); // A5
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } catch (_) {
+      // Ignore audio errors when autoplay blocked
+    }
+  }
+
+  // ============================================================================
+  // 3. DUAL ADAPTER: SANDBOX vs LIVE DYNAMICS 365 DATAVERSE / CIF
+  // ============================================================================
+  const sandboxState = {
+    currentPresence: { ...OOB_PRESENCES[0] },
+    activeVoiceCalls: 0,
+    activeChatSessions: 0,
+    presetKey: "available"
+  };
+
+  function detectD365Context() {
+    try {
+      if (window.Xrm?.Utility?.getGlobalContext) return window.Xrm;
+      if (window.parent && window.parent !== window && window.parent.Xrm?.Utility?.getGlobalContext) return window.parent.Xrm;
+      if (window.top && window.top !== window && window.top.Xrm?.Utility?.getGlobalContext) return window.top.Xrm;
+    } catch (_) {
+      // Cross-origin guard
+    }
+    return null;
+  }
+
+  const liveXrm = detectD365Context();
+  let isLiveD365 = Boolean(liveXrm);
+  let livePresenceCatalog = [...OOB_PRESENCES];
+
+  const Adapter = {
+    async init() {
+      const badge = document.getElementById("adapterBadge");
+      const badgeText = document.getElementById("adapterBadgeText");
+      if (!isLiveD365) {
+        badgeText.textContent = "Adapter: Local Pulse Simulator";
+        appendLog("INIT", "tag-api", "Running in Local Pulse Simulator mode (open inside D365 CSW or use Tab 2 to run against live Dataverse).");
+        return;
+      }
+      try {
+        const clientUrl = liveXrm.Utility.getGlobalContext().getClientUrl();
+        const res = await fetch(
+          `${clientUrl}/api/data/v9.2/msdyn_presences?$select=msdyn_presenceid,msdyn_name,msdyn_presencestatustext,msdyn_basepresencestatus&$filter=statecode eq 0`,
+          { headers: { Accept: "application/json", "OData-Version": "4.0" } }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.value) && data.value.length > 0) {
+            livePresenceCatalog = data.value.map((r) => ({
+              presenceId: r.msdyn_presenceid,
+              presenceText: r.msdyn_presencestatustext || r.msdyn_name,
+              baseStatus: r.msdyn_basepresencestatus
+            }));
+          }
+          badge.className = "badge badge-success";
+          badgeText.textContent = "Adapter: Live D365 CCaaS Connected";
+          appendLog("D365", "tag-api", `Connected to live Dataverse org (${livePresenceCatalog.length} presence definitions loaded).`);
+        }
+      } catch (err) {
+        isLiveD365 = false;
+        appendLog("WARN", "tag-guard", `D365 probe failed (${err.message}); falling back to Local Pulse Simulator.`);
+      }
+    },
+
+    async getLiveState() {
+      if (!isLiveD365) {
+        return {
+          presence: { ...sandboxState.currentPresence },
+          activeVoiceCalls: sandboxState.activeVoiceCalls,
+          activeChatSessions: sandboxState.activeChatSessions
+        };
+      }
+
+      const ctx = liveXrm.Utility.getGlobalContext();
+      const clientUrl = ctx.getClientUrl();
+      const userId = ctx.userSettings.userId.replace(/[{}]/g, "");
+
+      const topWin = window.top || window;
+      const ccaas = topWin.Microsoft?.CCaaS?.StandaloneSDK?.presence || topWin.Microsoft?.CCaaS?.EmbedSDK?.presence;
+      const cif = topWin.Microsoft?.CIFramework || window.Microsoft?.CIFramework;
+
+      const workPromise = fetch(
+        `${clientUrl}/api/data/v9.2/msdyn_ocliveworkitems?$select=msdyn_ocliveworkitemid,msdyn_channel&$filter=_msdyn_activeagentid_value eq ${userId} and statecode eq 0`,
+        { headers: { Accept: "application/json", "OData-Version": "4.0" } }
+      );
+
+      let matched = null;
+      if (ccaas?.getPresence) {
+        try {
+          const p = await ccaas.getPresence();
+          if (p) {
+            const pid = String(p.presenceId || "").toLowerCase();
+            matched = livePresenceCatalog.find((x) => x.presenceId.toLowerCase() === pid) || {
+              presenceId: pid,
+              presenceText: p.presenceText || p.presenceName || "Unknown",
+              baseStatus: BASE_STATUS.AVAILABLE
+            };
+          }
+        } catch (_) {}
+      }
+      if (!matched && cif?.getPresence) {
+        try {
+          const txt = await cif.getPresence();
+          if (txt && txt !== "FAILED") {
+            matched = livePresenceCatalog.find((x) => x.presenceText.toLowerCase() === String(txt).trim().toLowerCase()) || null;
+          }
+        } catch (_) {}
+      }
+      if (!matched) {
+        const sRes = await fetch(
+          `${clientUrl}/api/data/v9.2/msdyn_agentstatuses?$select=msdyn_agentstatusid&$expand=msdyn_currentpresenceid($select=msdyn_presenceid,msdyn_name,msdyn_presencestatustext,msdyn_basepresencestatus)&$filter=_msdyn_agentid_value eq ${userId}`,
+          { headers: { Accept: "application/json", "OData-Version": "4.0" } }
+        );
+        if (sRes.ok) {
+          const row = (await sRes.json()).value?.[0]?.msdyn_currentpresenceid;
+          if (row?.msdyn_presenceid) {
+            const pid = String(row.msdyn_presenceid).toLowerCase();
+            matched = livePresenceCatalog.find((x) => x.presenceId.toLowerCase() === pid) || {
+              presenceId: pid,
+              presenceText: row.msdyn_presencestatustext || row.msdyn_name || "Unknown",
+              baseStatus: row.msdyn_basepresencestatus
+            };
+          }
+        }
+      }
+      matched = matched || { presenceId: "", presenceText: "Unknown", baseStatus: BASE_STATUS.AVAILABLE };
+
+      const workRes = await workPromise;
+      let voiceCalls = 0;
+      let chats = 0;
+      if (workRes.ok) {
+        const workJson = await workRes.json();
+        for (const item of workJson.value || []) {
+          if (item.msdyn_channel === 192370000) voiceCalls++;
+          else chats++;
+        }
+      }
+
+      return { presence: matched, activeVoiceCalls: voiceCalls, activeChatSessions: chats };
+    },
+
+    async setPresenceByTextOrId(targetText, fallbackBaseStatus) {
+      const catalog = isLiveD365 ? livePresenceCatalog : OOB_PRESENCES;
+      let target =
+        catalog.find((p) => p.presenceText.toLowerCase() === String(targetText).trim().toLowerCase()) ||
+        catalog.find((p) => p.baseStatus === fallbackBaseStatus);
+
+      if (!target && !isLiveD365) {
+        target = {
+          presenceId: "c0ffee00-1111-4222-8333-000d3aa11f50",
+          presenceText: String(targetText).trim(),
+          baseStatus: fallbackBaseStatus || BASE_STATUS.AWAY
+        };
+      }
+
+      if (!isLiveD365) {
+        appendLog("SDK", "tag-api", `CCaaS.StandaloneSDK.presence.setPresence("${target.presenceId}") / CIFramework.setPresence("${target.presenceText}")`);
+        sandboxState.currentPresence = { ...target };
+        return target;
+      }
+
+      const topWin = window.top || window;
+      const ccaas = topWin.Microsoft?.CCaaS?.StandaloneSDK?.presence || topWin.Microsoft?.CCaaS?.EmbedSDK?.presence;
+      const cif = topWin.Microsoft?.CIFramework || window.Microsoft?.CIFramework;
+
+      if (ccaas?.setPresence) {
+        await ccaas.setPresence(target.presenceId);
+        appendLog("SDK", "tag-api", `Microsoft.CCaaS.StandaloneSDK.presence.setPresence("${target.presenceId}") -> "${target.presenceText}"`);
+        return target;
+      }
+      if (cif?.setPresence) {
+        const ok = await cif.setPresence(target.presenceText);
+        if (!ok) throw new Error(`CIFramework.setPresence("${target.presenceText}") returned false`);
+        appendLog("CIF", "tag-api", `Microsoft.CIFramework.setPresence("${target.presenceText}") succeeded.`);
+        return target;
+      }
+      throw new Error("Public presence SDK unavailable in current window.");
+    }
+  };
+
+  // ============================================================================
+  // 4. GUARDED STATE MACHINE ENGINE
+  // ============================================================================
+  let screenState = "unlocked";
+  let userState = "active";
+  let lastLockedAt = null;
+  let graceInterval = null;
+  let graceEndsAt = 0;
+  let graceTotalMs = 10000;
+  let activeFsmNode = "nodeReady";
+
+  function readSnapshot() {
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeSnapshot(snap) {
+    try {
+      if (!snap) sessionStorage.removeItem(STORAGE_KEY);
+      else sessionStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
+    } catch (_) {}
+  }
+
+  function cancelGraceTimer(reason) {
+    if (graceInterval) {
+      clearInterval(graceInterval);
+      graceInterval = null;
+      document.getElementById("graceBanner").classList.remove("visible");
+      if (reason) appendLog("GRACE", "tag-guard", reason);
+    }
+  }
+
+  async function onScreenLocked(sourceLabel) {
+    screenState = "locked";
+    lastLockedAt = Date.now();
+    appendLog("LOCK", "tag-lock", `Workstation screen LOCKED via ${sourceLabel}. Evaluating guardrails...`);
+
+    // If agent re-locked during an active unlock grace countdown, cancel restore and keep snapshot!
+    if (graceInterval) {
+      cancelGraceTimer("Workstation re-locked before grace timer finished — keeping Away status & original snapshot.");
+      activeFsmNode = "nodeLocked";
+      await refreshUI();
+      return;
+    }
+
+    const live = await Adapter.getLiveState();
+
+    // Guardrail G1: Active Voice Call (or active chat if toggle off)
+    const allowBusyChat = document.getElementById("allowBusyChatLockToggle").checked;
+    if (live.activeVoiceCalls > 0) {
+      activeFsmNode = "nodeProtected";
+      appendLog("GUARD G1", "tag-guard", `Active voice call detected (${live.activeVoiceCalls}) — skipping Away transition to protect call & ACW state.`);
+      await refreshUI();
+      return;
+    }
+    if (live.activeChatSessions > 0 && !allowBusyChat) {
+      activeFsmNode = "nodeProtected";
+      appendLog("GUARD G1", "tag-guard", `Active chat session (${live.activeChatSessions}) & async-chat lock toggle is off — keeping "${live.presence.presenceText}".`);
+      await refreshUI();
+      return;
+    }
+
+    // Guardrail G2: Only auto-transition from AVAILABLE (or BUSY when allowed). Never touch Manual Away / DND / Offline!
+    const eligibleBases = allowBusyChat
+      ? [BASE_STATUS.AVAILABLE, BASE_STATUS.BUSY]
+      : [BASE_STATUS.AVAILABLE];
+
+    if (!eligibleBases.includes(live.presence.baseStatus)) {
+      activeFsmNode = "nodeProtected";
+      writeSnapshot(null);
+      appendLog(
+        "GUARD G2",
+        "tag-guard",
+        `Current presence "${live.presence.presenceText}" (${BASE_STATUS_LABELS[live.presence.baseStatus]}) was set manually/by DND — NOT taking ownership so unlock won't reset break.`
+      );
+      await refreshUI();
+      return;
+    }
+
+    // Guardrail G3: Save snapshot & transition to Away - Workstation Locked
+    const targetText = document.getElementById("lockedPresenceInput").value.trim() || "Away - Workstation Locked";
+    const snapshot = {
+      previousPresenceId: live.presence.presenceId,
+      previousPresenceText: live.presence.presenceText,
+      previousBaseStatus: live.presence.baseStatus,
+      appliedPresenceText: targetText,
+      lockedAtIso: new Date().toISOString()
+    };
+    writeSnapshot(snapshot);
+
+    await Adapter.setPresenceByTextOrId(targetText, BASE_STATUS.AWAY);
+    activeFsmNode = "nodeLocked";
+    appendLog("STATE", "tag-lock", `Snapshot saved ("${snapshot.previousPresenceText}") -> Presence set to "${targetText}". Inbound routing paused.`);
+    await refreshUI();
+  }
+
+  async function executeRestoreNow(triggerSource) {
+    cancelGraceTimer();
+    const snap = readSnapshot();
+    if (!snap) return;
+
+    const live = await Adapter.getLiveState();
+    // Guardrail G5: Re-verify presence wasn't overridden during grace window
+    if (live.presence.presenceText.toLowerCase() !== snap.appliedPresenceText.toLowerCase() && live.presence.baseStatus !== BASE_STATUS.AWAY) {
+      writeSnapshot(null);
+      activeFsmNode = "nodeAborted";
+      appendLog(
+        "GUARD G5",
+        "tag-guard",
+        `External override detected ("${live.presence.presenceText}" != "${snap.appliedPresenceText}"). Clearing snapshot without restoring.`
+      );
+      await refreshUI();
+      return;
+    }
+
+    await Adapter.setPresenceByTextOrId(snap.previousPresenceText, snap.previousBaseStatus);
+    writeSnapshot(null);
+    activeFsmNode = "nodeReady";
+    appendLog("RESTORE", "tag-unlock", `Presence restored to "${snap.previousPresenceText}" (${triggerSource}). Inbound routing resumed.`);
+    await refreshUI();
+  }
+
+  async function onScreenUnlocked(sourceLabel) {
+    const lockedDurationSec = lastLockedAt ? ((Date.now() - lastLockedAt) / 1000).toFixed(1) : "0.0";
+    screenState = "unlocked";
+    appendLog("UNLOCK", "tag-unlock", `Workstation screen UNLOCKED via ${sourceLabel} (locked for ${lockedDurationSec}s).`);
+
+    const snap = readSnapshot();
+    // Guardrail G4: Did the lock guard actually set the status?
+    if (!snap) {
+      appendLog("GUARD G4", "tag-guard", "No system lock snapshot active — leaving agent's current presence untouched.");
+      await refreshUI();
+      return;
+    }
+
+    // Guardrail G5: Check if a Supervisor or disconnect changed status while locked
+    const live = await Adapter.getLiveState();
+    if (live.presence.presenceText.toLowerCase() !== snap.appliedPresenceText.toLowerCase()) {
+      writeSnapshot(null);
+      activeFsmNode = "nodeAborted";
+      appendLog(
+        "GUARD G5",
+        "tag-guard",
+        `Presence changed externally while locked (now "${live.presence.presenceText}", expected "${snap.appliedPresenceText}"). Aborting auto-restore.`
+      );
+      await refreshUI();
+      return;
+    }
+
+    // Guardrail G6: Headset readiness grace buffer
+    const graceSec = Math.max(0, Number(document.getElementById("graceSecondsInput").value) || 0);
+    if (graceSec === 0) {
+      await executeRestoreNow("0s instant restore");
+      return;
+    }
+
+    activeFsmNode = "nodeGrace";
+    graceTotalMs = graceSec * 1000;
+    graceEndsAt = Date.now() + graceTotalMs;
+    document.getElementById("graceTargetText").textContent = snap.previousPresenceText;
+    document.getElementById("graceBanner").classList.add("visible");
+    playSubtleChime();
+    appendLog("GRACE G6", "tag-unlock", `Started ${graceSec}s headset-readiness countdown before restoring "${snap.previousPresenceText}".`);
+
+    cancelGraceTimer();
+    document.getElementById("graceBanner").classList.add("visible");
+    graceInterval = setInterval(() => {
+      const remMs = Math.max(0, graceEndsAt - Date.now());
+      document.getElementById("graceRemainingText").textContent = (remMs / 1000).toFixed(1) + "s";
+      const pct = Math.max(0, Math.min(100, (remMs / graceTotalMs) * 100));
+      document.getElementById("graceProgressFill").style.width = pct + "%";
+      if (remMs <= 0) {
+        executeRestoreNow(`${graceSec}s grace completed`);
+      }
+    }, 100);
+
+    await refreshUI();
+  }
+
+  // ============================================================================
+  // 5. REAL CHROMIUM IDLEDETECTOR WIRING
+  // ============================================================================
+  let idleDetector = null;
+  let idleAbortController = null;
+
+  async function startIdleDetector(fromUserClick) {
+    const badge = document.getElementById("detectorBadge");
+    const badgeText = document.getElementById("detectorBadgeText");
+    const diag = document.getElementById("detectorDiagText");
+    const armBtn = document.getElementById("armDetectorBtn");
+
+    if (!("IdleDetector" in window)) {
+      badge.className = "badge badge-danger";
+      badgeText.textContent = "IdleDetector: Unsupported Browser";
+      diag.textContent = "Open this page in Microsoft Edge or Google Chrome on Windows to use hardware Win+L detection.";
+      return;
+    }
+
+    if (!window.isSecureContext) {
+      badge.className = "badge badge-danger";
+      badgeText.textContent = "IdleDetector: Needs localhost / HTTPS";
+      diag.textContent = "IdleDetector requires http://localhost or https:// (file:// restricts permission prompts in Chromium).";
+      return;
+    }
+
+    try {
+      if (fromUserClick) {
+        const perm = await IdleDetector.requestPermission();
+        if (perm !== "granted") {
+          badge.className = "badge badge-danger";
+          badgeText.textContent = "IdleDetector: Permission Denied";
+          diag.textContent = "Browser permission was declined. Allow 'Idle detection' in the Edge address-bar lock icon and retry.";
+          appendLog("PERM", "tag-guard", `IdleDetector.requestPermission() returned "${perm}".`);
+          return;
+        }
+      } else if (navigator.permissions?.query) {
+        const status = await navigator.permissions.query({ name: "idle-detection" });
+        if (status.state !== "granted") {
+          diag.innerHTML = `Browser supports <code class="mono">IdleDetector</code> (permission state: <strong>${status.state}</strong>). Click <strong>Arm Live Win+L Detector</strong> once, then press <strong>Win+L</strong>!`;
+          return;
+        }
+      }
+
+      if (idleAbortController) idleAbortController.abort();
+      idleAbortController = new AbortController();
+      idleDetector = new IdleDetector();
+
+      let previousScreen = null;
+      idleDetector.addEventListener("change", () => {
+        userState = idleDetector.userState || "active";
+        const nextScreen = idleDetector.screenState || "unlocked";
+        if (previousScreen !== null && nextScreen !== previousScreen) {
+          if (nextScreen === "locked") onScreenLocked("Chromium IdleDetector (OS Win+L)");
+          else if (nextScreen === "unlocked") onScreenUnlocked("Chromium IdleDetector (OS Unlock)");
+        } else {
+          screenState = nextScreen;
+          refreshUI();
+        }
+        previousScreen = nextScreen;
+      });
+
+      await idleDetector.start({ threshold: 60000, signal: idleAbortController.signal });
+      previousScreen = idleDetector.screenState || "unlocked";
+      screenState = previousScreen;
+      userState = idleDetector.userState || "active";
+
+      badge.className = "badge badge-success";
+      badgeText.textContent = "IdleDetector: Armed (Win+L Live!)";
+      armBtn.textContent = "Armed — Press Win+L to Test!";
+      armBtn.disabled = true;
+      diag.innerHTML = `<strong>Live OS hook active!</strong> Press <strong>Win+L</strong> to lock Windows, wait 3–5 seconds, and unlock to watch the full cycle.`;
+      appendLog("ARMED", "tag-unlock", `IdleDetector started (initial screenState="${screenState}", userState="${userState}", threshold=60s).`);
+      await refreshUI();
+    } catch (err) {
+      diag.textContent = `IdleDetector start note: ${err.message}. Click 'Arm Live Win+L Detector' to grant user activation.`;
+      if (fromUserClick) appendLog("ERR", "tag-guard", `IdleDetector failed: ${err.message}`);
+    }
+  }
+
+  // ============================================================================
+  // 6. UI RENDERING & INTERACTIVE CONTROLS
+  // ============================================================================
+  function dotClassForBase(base) {
+    if (base === BASE_STATUS.AVAILABLE) return "presence-dot dot-available";
+    if (base === BASE_STATUS.BUSY || base === BASE_STATUS.BUSY_DND) return "presence-dot dot-dnd";
+    if (base === BASE_STATUS.AWAY) return "presence-dot dot-away";
+    return "presence-dot dot-offline";
+  }
+
+  function highlightFsmNode(nodeId) {
+    const ids = ["nodeReady", "nodeProtected", "nodeLocked", "nodeGrace", "nodeAborted"];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      if (id === nodeId) {
+        el.setAttribute("stroke", "var(--cp-accent)");
+        el.setAttribute("stroke-width", "3");
+      } else {
+        el.setAttribute("stroke", "var(--cp-border)");
+        el.setAttribute("stroke-width", "1.5");
+      }
+    }
+  }
+
+  async function refreshUI() {
+    const live = await Adapter.getLiveState();
+    const snap = readSnapshot();
+
+    // Card 1: Screen
+    document.getElementById("screenDot").className =
+      screenState === "locked" ? "presence-dot dot-away" : "presence-dot dot-available";
+    document.getElementById("screenStateValue").textContent =
+      screenState === "locked" ? "Locked" : "Unlocked";
+    document.getElementById("screenSubText").textContent =
+      `User input: ${userState} | Last lock: ${lastLockedAt ? new Date(lastLockedAt).toLocaleTimeString() : "none"}`;
+
+    // Card 2: Presence
+    document.getElementById("presenceDot").className = dotClassForBase(live.presence.baseStatus);
+    document.getElementById("presenceTextValue").textContent = live.presence.presenceText;
+    const routingOpen = live.presence.baseStatus === BASE_STATUS.AVAILABLE || live.presence.baseStatus === BASE_STATUS.BUSY;
+    document.getElementById("presenceSubText").textContent =
+      `Base: ${BASE_STATUS_LABELS[live.presence.baseStatus]} (${live.presence.baseStatus}) | Routing: ${routingOpen ? "Open" : "Paused"}`;
+
+    // Card 3: Snapshot
+    if (snap) {
+      document.getElementById("snapshotValue").textContent = snap.previousPresenceText;
+      document.getElementById("snapshotSubText").textContent = `System owns Away state: true`;
+    } else {
+      document.getElementById("snapshotValue").textContent = "None";
+      document.getElementById("snapshotSubText").textContent = `System owns Away state: false`;
+    }
+
+    // Card 4: Workload
+    const totalActive = live.activeVoiceCalls + live.activeChatSessions;
+    document.getElementById("workloadValue").textContent =
+      `${totalActive} Active Session${totalActive === 1 ? "" : "s"}`;
+    const allowChat = document.getElementById("allowBusyChatLockToggle").checked;
+    const blockedByWork = live.activeVoiceCalls > 0 || (live.activeChatSessions > 0 && !allowChat);
+    const blockedByManual = ![BASE_STATUS.AVAILABLE, ...(allowChat ? [BASE_STATUS.BUSY] : [])].includes(live.presence.baseStatus) && !snap;
+    document.getElementById("workloadSubText").textContent =
+      `Voice: ${live.activeVoiceCalls} | Chat: ${live.activeChatSessions} | Lock Away: ${blockedByWork || blockedByManual ? "Blocked by Guard" : "Armed"}`;
+
+    highlightFsmNode(activeFsmNode);
+  }
+
+  // Preset scenario buttons
+  document.getElementById("presencePresets").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-preset]");
+    if (!btn) return;
+    if (isLiveD365) {
+      appendLog("INFO", "tag-guard", "Scenario presets apply to the Local Simulator; in Live D365 mode, change status directly in CSW.");
+      return;
+    }
+
+    document.querySelectorAll("#presencePresets .pill-btn").forEach((b) => b.classList.remove("selected"));
+    btn.classList.add("selected");
+
+    cancelGraceTimer();
+    writeSnapshot(null);
+    const preset = btn.getAttribute("data-preset");
+    sandboxState.presetKey = preset;
+
+    if (preset === "available") {
+      sandboxState.currentPresence = { ...OOB_PRESENCES[0] };
+      sandboxState.activeVoiceCalls = 0;
+      sandboxState.activeChatSessions = 0;
+      activeFsmNode = "nodeReady";
+    } else if (preset === "busy_chat") {
+      sandboxState.currentPresence = { ...OOB_PRESENCES[1] };
+      sandboxState.activeVoiceCalls = 0;
+      sandboxState.activeChatSessions = 1;
+      activeFsmNode = document.getElementById("allowBusyChatLockToggle").checked ? "nodeReady" : "nodeProtected";
+    } else if (preset === "voice_call") {
+      sandboxState.currentPresence = { ...OOB_PRESENCES[2] };
+      sandboxState.activeVoiceCalls = 1;
+      sandboxState.activeChatSessions = 0;
+      activeFsmNode = "nodeProtected";
+    } else if (preset === "manual_away") {
+      sandboxState.currentPresence = { ...OOB_PRESENCES[3] };
+      sandboxState.activeVoiceCalls = 0;
+      sandboxState.activeChatSessions = 0;
+      activeFsmNode = "nodeProtected";
+    } else if (preset === "manual_dnd") {
+      sandboxState.currentPresence = { ...OOB_PRESENCES[2] };
+      sandboxState.activeVoiceCalls = 0;
+      sandboxState.activeChatSessions = 0;
+      activeFsmNode = "nodeProtected";
+    }
+
+    appendLog("STAGE", "tag-api", `Staged agent scenario: "${sandboxState.currentPresence.presenceText}" (Voice=${sandboxState.activeVoiceCalls}, Chat=${sandboxState.activeChatSessions}).`);
+    await refreshUI();
+  });
+
+  document.getElementById("armDetectorBtn").addEventListener("click", () => startIdleDetector(true));
+  document.getElementById("simLockBtn").addEventListener("click", () => onScreenLocked("Simulator Button"));
+  document.getElementById("simUnlockBtn").addEventListener("click", () => onScreenUnlocked("Simulator Button"));
+  document.getElementById("graceRestoreNowBtn").addEventListener("click", () => executeRestoreNow("Manual 'Restore Now' click"));
+  document.getElementById("graceStayAwayBtn").addEventListener("click", async () => {
+    cancelGraceTimer("Agent clicked 'Stay Away' — keeping Away status and clearing lock snapshot.");
+    writeSnapshot(null);
+    activeFsmNode = "nodeAborted";
+    await refreshUI();
+  });
+  document.getElementById("simSupervisorOverrideBtn").addEventListener("click", async () => {
+    if (isLiveD365) return;
+    sandboxState.currentPresence = { ...OOB_PRESENCES[2] }; // Do not disturb
+    appendLog("SUPERVISOR", "tag-guard", `Simulated Supervisor calling CCaaS_ModifyAgentPresence -> "Do not disturb" while agent is locked.`);
+    await refreshUI();
+  });
+  document.getElementById("clearLogBtn").addEventListener("click", () => { logBox.innerHTML = ""; });
+  document.getElementById("allowBusyChatLockToggle").addEventListener("change", () => refreshUI());
+
+  // Tabs
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.getAttribute("data-tab")).classList.add("active");
+    });
+  });
+
+  // Theme toggle
+  document.getElementById("themeToggleBtn").addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+  });
+
+  // ============================================================================
+  // 7. GENERATE LIVE D365 CONSOLE INJECTOR & DATAVERSE WEB RESOURCE CODE
+  // ============================================================================
+  const consoleInjectorSource = `// ============================================================================
+// D365 Contact Center — Zero-Deploy Screen-Lock Presence Guard (DevTools PoC)
+// Paste into Edge F12 Console on an open Copilot Service workspace tab.
+// ============================================================================
+(async () => {
+  if (document.getElementById("Contoso-lock-hud")) document.getElementById("Contoso-lock-hud").remove();
+
+  const CONFIG = {
+    lockedPresenceText: "Away - Workstation Locked", // Falls back to "Appear away" if custom presence isn't created yet
+    unlockGraceSeconds: 10,
+    idleThresholdMs: 60000
+  };
+
+  const BASE = { AVAILABLE: 192360000, BUSY: 192360001, DND: 192360002, AWAY: 192360003, OFFLINE: 192360004 };
+  const SNAP_KEY = "Contoso_csw_lock_snapshot_v1";
+  const clientUrl = Xrm.Utility.getGlobalContext().getClientUrl();
+  const userId = Xrm.Utility.getGlobalContext().userSettings.userId.replace(/[{}]/g, "");
+
+  // 1. Load active msdyn_presence definitions
+  const presResp = await fetch(\`\${clientUrl}/api/data/v9.2/msdyn_presences?$select=msdyn_presenceid,msdyn_name,msdyn_presencestatustext,msdyn_basepresencestatus&$filter=statecode eq 0\`);
+  const presCatalog = (await presResp.json()).value.map(r => ({
+    id: r.msdyn_presenceid,
+    text: r.msdyn_presencestatustext || r.msdyn_name,
+    base: r.msdyn_basepresencestatus
+  }));
+
+  const targetAway =
+    presCatalog.find(p => p.text.toLowerCase() === CONFIG.lockedPresenceText.toLowerCase()) ||
+    presCatalog.find(p => p.text.toLowerCase() === "appear away") ||
+    presCatalog.find(p => p.base === BASE.AWAY);
+
+  async function getState() {
+    const topWin = window.top || window;
+    const ccaas = topWin.Microsoft?.CCaaS?.StandaloneSDK?.presence;
+    const cif = topWin.Microsoft?.CIFramework;
+    const wRes = await fetch(\`\${clientUrl}/api/data/v9.2/msdyn_ocliveworkitems?$select=msdyn_ocliveworkitemid,msdyn_channel&$filter=_msdyn_activeagentid_value eq \${userId} and statecode eq 0\`);
+
+    let cur = null;
+    if (ccaas?.getPresence) {
+      const p = await ccaas.getPresence();
+      cur = presCatalog.find(x => x.id.toLowerCase() === String(p?.presenceId || "").toLowerCase()) || null;
+    } else if (cif?.getPresence) {
+      const txt = await cif.getPresence();
+      cur = presCatalog.find(x => x.text.toLowerCase() === String(txt || "").toLowerCase()) || null;
+    } else {
+      const sRes = await fetch(\`\${clientUrl}/api/data/v9.2/msdyn_agentstatuses?$select=msdyn_agentstatusid&$expand=msdyn_currentpresenceid($select=msdyn_presenceid,msdyn_name,msdyn_presencestatustext,msdyn_basepresencestatus)&$filter=_msdyn_agentid_value eq \${userId}\`);
+      const row = (await sRes.json()).value?.[0]?.msdyn_currentpresenceid;
+      cur = presCatalog.find(x => x.id.toLowerCase() === String(row?.msdyn_presenceid || "").toLowerCase()) || null;
+    }
+    cur = cur || { id: "", text: "Unknown", base: -1 };
+    const items = wRes.ok ? ((await wRes.json()).value || []) : [];
+    const activeVoice = items.filter(i => i.msdyn_channel === 192370000).length;
+    return { cur, activeVoice, totalItems: items.length };
+  }
+
+  async function applyPresence(presObj) {
+    const topWin = window.top || window;
+    const ccaas = topWin.Microsoft?.CCaaS?.StandaloneSDK?.presence;
+    if (ccaas?.setPresence) {
+      await ccaas.setPresence(presObj.id);
+      return;
+    }
+    if (topWin.Microsoft?.CIFramework?.setPresence) {
+      await topWin.Microsoft.CIFramework.setPresence(presObj.text);
+      return;
+    }
+    throw new Error("Public presence SDK unavailable.");
+  }
+
+  // 2. Render compact diagnostic HUD in bottom-right of Copilot Service workspace
+  const hud = document.createElement("div");
+  hud.id = "Contoso-lock-hud";
+  hud.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:999999;width:320px;background:#1f1f1f;color:#f5f5f5;border:1px solid #444;border-radius:12px;padding:12px 14px;font:12.5px 'Segoe UI',sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35)";
+  hud.innerHTML = \`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <strong>Screen-Lock Presence PoC</strong>
+      <button id="Contoso-hud-close" style="background:none;border:none;color:#aaa;cursor:pointer;font-size:14px">✕</button>
+    </div>
+    <div id="Contoso-hud-status" style="color:#ccc;margin-bottom:8px">Target Away: <b>\${targetAway?.text}</b></div>
+    <button id="Contoso-hud-arm" style="width:100%;padding:7px 10px;border-radius:8px;border:none;background:#b11f4b;color:#fff;font-weight:600;cursor:pointer">Arm Win+L IdleDetector</button>
+    <div id="Contoso-hud-log" style="margin-top:8px;max-height:110px;overflow-y:auto;font:11px Consolas,monospace;color:#b8b8b8"></div>
+  \`;
+  document.body.appendChild(hud);
+  const logEl = hud.querySelector("#Contoso-hud-log");
+  const log = (m) => { const d = document.createElement("div"); d.textContent = \`[\${new Date().toLocaleTimeString()}] \${m}\`; logEl.prepend(d); };
+  hud.querySelector("#Contoso-hud-close").onclick = () => { window.__ContosoLockAbort?.abort(); hud.remove(); };
+
+  let graceTimer = null;
+  hud.querySelector("#Contoso-hud-arm").onclick = async (ev) => {
+    const perm = await IdleDetector.requestPermission();
+    if (perm !== "granted") { log("Permission denied: " + perm); return; }
+    window.__ContosoLockAbort?.abort();
+    const ctrl = (window.__ContosoLockAbort = new AbortController());
+    const det = new IdleDetector();
+    let lastScreen = null;
+
+    det.addEventListener("change", async () => {
+      const scr = det.screenState;
+      if (lastScreen === null || scr === lastScreen) { lastScreen = scr; return; }
+      lastScreen = scr;
+
+      if (scr === "locked") {
+        if (graceTimer) { clearTimeout(graceTimer); graceTimer = null; log("Re-locked during grace; staying Away."); return; }
+        const st = await getState();
+        if (st.activeVoice > 0) { log(\`Guardrail: \${st.activeVoice} active call(s) — skipping Away.\`); return; }
+        if (st.cur.base !== BASE.AVAILABLE) { log(\`Guardrail: status is "\${st.cur.text}" (not Available) — skipping.\`); return; }
+        sessionStorage.setItem(SNAP_KEY, JSON.stringify(st.cur));
+        await applyPresence(targetAway);
+        log(\`LOCKED -> "\${targetAway.text}" (saved "\${st.cur.text}")\`);
+      } else if (scr === "unlocked") {
+        const raw = sessionStorage.getItem(SNAP_KEY);
+        if (!raw) { log("UNLOCKED (no system snapshot to restore)."); return; }
+        const snap = JSON.parse(raw);
+        log(\`UNLOCKED -> restoring "\${snap.text}" in \${CONFIG.unlockGraceSeconds}s...\`);
+        graceTimer = setTimeout(async () => {
+          graceTimer = null;
+          const st = await getState();
+          if (st.cur.id.toLowerCase() !== targetAway.id.toLowerCase()) {
+            log(\`External change ("\${st.cur.text}") — skipping restore.\`);
+            sessionStorage.removeItem(SNAP_KEY);
+            return;
+          }
+          await applyPresence(snap);
+          sessionStorage.removeItem(SNAP_KEY);
+          log(\`RESTORED -> "\${snap.text}"\`);
+        }, CONFIG.unlockGraceSeconds * 1000);
+      }
+    });
+
+    await det.start({ threshold: CONFIG.idleThresholdMs, signal: ctrl.signal });
+    lastScreen = det.screenState;
+    ev.target.textContent = "Armed — Press Win+L!";
+    ev.target.disabled = true;
+    ev.target.style.opacity = "0.65";
+    log("Armed! Current screenState=" + lastScreen);
+  };
+})();`;
+
+  const webResourceSource = `/**
+ * Web Resource: ccg_screenlock_guard.js
+ * Purpose: Automatically sets D365 Contact Center presence to 'Away - Workstation Locked'
+ *          when Windows is locked (Win+L) and restores prior presence after a grace buffer on unlock.
+ * Prerequisites:
+ *   1. Edge Enterprise Policy: IdleDetectionAllowedForUrls + SleepingTabsBlockedForUrls for *.dynamics.com
+ *   2. Custom Presence 'Away - Workstation Locked' (Base Status = Away) in Copilot Service admin center
+ *   3. Registered on Copilot Service workspace App OnLoad (or hidden Productivity Pane tool)
+ */
+window.ContosoContactCenter ??= {};
+
+window.ContosoContactCenter.ScreenLockPresenceGuard = (() => {
+  "use strict";
+
+  const CONFIG = {
+    lockedPresenceText: "Away - Workstation Locked",
+    unlockGraceSeconds: 10,
+    idleThresholdMs: 60000,
+    storageKey: "Contoso_csw_screenlock_snapshot_v1"
+  };
+
+  const BASE_STATUS = {
+    AVAILABLE: 192360000,
+    BUSY: 192360001,
+    BUSY_DND: 192360002,
+    AWAY: 192360003,
+    OFFLINE: 192360004
+  };
+
+  let abortController = null;
+  let graceTimeout = null;
+  let presenceCatalog = [];
+  let targetAwayPresence = null;
+
+  async function loadPresenceCatalog(clientUrl) {
+    const url = \`\${clientUrl}/api/data/v9.2/msdyn_presences?$select=msdyn_presenceid,msdyn_name,msdyn_presencestatustext,msdyn_basepresencestatus&$filter=statecode eq 0\`;
+    const res = await fetch(url, { headers: { Accept: "application/json", "OData-Version": "4.0" } });
+    if (!res.ok) throw new Error(\`Failed to query msdyn_presences: \${res.status}\`);
+    const data = await res.json();
+    presenceCatalog = (data.value || []).map((r) => ({
+      id: r.msdyn_presenceid,
+      text: r.msdyn_presencestatustext || r.msdyn_name,
+      base: r.msdyn_basepresencestatus
+    }));
+
+    targetAwayPresence =
+      presenceCatalog.find((p) => p.text.toLowerCase() === CONFIG.lockedPresenceText.toLowerCase()) ||
+      presenceCatalog.find((p) => p.text.toLowerCase() === "appear away") ||
+      presenceCatalog.find((p) => p.base === BASE_STATUS.AWAY);
+  }
+
+  async function fetchAgentLiveContext(clientUrl, userId) {
+    const topWin = window.top || window;
+    const ccaas = topWin.Microsoft?.CCaaS?.StandaloneSDK?.presence;
+    const cif = topWin.Microsoft?.CIFramework;
+    const workRes = await fetch(\`\${clientUrl}/api/data/v9.2/msdyn_ocliveworkitems?$select=msdyn_ocliveworkitemid,msdyn_channel&$filter=_msdyn_activeagentid_value eq \${userId} and statecode eq 0\`, {
+      headers: { Accept: "application/json", "OData-Version": "4.0" }
+    });
+
+    let currentPresence = null;
+    if (ccaas?.getPresence) {
+      const p = await ccaas.getPresence();
+      currentPresence = presenceCatalog.find((x) => x.id.toLowerCase() === String(p?.presenceId || "").toLowerCase()) || null;
+    } else if (cif?.getPresence) {
+      const txt = await cif.getPresence();
+      currentPresence = presenceCatalog.find((x) => x.text.toLowerCase() === String(txt || "").toLowerCase()) || null;
+    } else {
+      const sRes = await fetch(\`\${clientUrl}/api/data/v9.2/msdyn_agentstatuses?$select=msdyn_agentstatusid&$expand=msdyn_currentpresenceid($select=msdyn_presenceid,msdyn_name,msdyn_presencestatustext,msdyn_basepresencestatus)&$filter=_msdyn_agentid_value eq \${userId}\`, {
+        headers: { Accept: "application/json", "OData-Version": "4.0" }
+      });
+      const row = (await sRes.json()).value?.[0]?.msdyn_currentpresenceid;
+      currentPresence = presenceCatalog.find((x) => x.id.toLowerCase() === String(row?.msdyn_presenceid || "").toLowerCase()) || null;
+    }
+    currentPresence = currentPresence || { id: "", text: "", base: -1 };
+
+    const activeItems = workRes.ok ? ((await workRes.json()).value || []) : [];
+    const activeVoiceCount = activeItems.filter((w) => w.msdyn_channel === 192370000).length;
+
+    return { currentPresence, activeVoiceCount, activeTotalCount: activeItems.length };
+  }
+
+  async function setAgentPresence(_clientUrl, presenceObj) {
+    const topWin = window.top || window;
+    const ccaas = topWin.Microsoft?.CCaaS?.StandaloneSDK?.presence;
+    if (ccaas?.setPresence) {
+      await ccaas.setPresence(presenceObj.id);
+      return;
+    }
+    const cif = topWin.Microsoft?.CIFramework || window.Microsoft?.CIFramework;
+    if (cif?.setPresence) {
+      await cif.setPresence(presenceObj.text);
+      return;
+    }
+    throw new Error("Public presence SDK unavailable.");
+  }
+
+  async function onAppLoad() {
+    if (!("IdleDetector" in window) || !window.isSecureContext) return;
+    if (window.__ContosoScreenLockGuardActive) return;
+
+    const permStatus = await navigator.permissions.query({ name: "idle-detection" });
+    if (permStatus.state !== "granted") {
+      // Edge policy IdleDetectionAllowedForUrls is not applied yet for this origin
+      return;
+    }
+
+    const globalCtx = Xrm.Utility.getGlobalContext();
+    const clientUrl = globalCtx.getClientUrl();
+    const userId = globalCtx.userSettings.userId.replace(/[{}]/g, "");
+
+    await loadPresenceCatalog(clientUrl);
+    if (!targetAwayPresence) return;
+
+    abortController = new AbortController();
+    const detector = new IdleDetector();
+    let priorScreenState = null;
+
+    detector.addEventListener("change", async () => {
+      const nextScreen = detector.screenState;
+      if (priorScreenState === null || nextScreen === priorScreenState) {
+        priorScreenState = nextScreen;
+        return;
+      }
+      priorScreenState = nextScreen;
+
+      if (nextScreen === "locked") {
+        if (graceTimeout) {
+          clearTimeout(graceTimeout);
+          graceTimeout = null;
+          return;
+        }
+        const { currentPresence, activeVoiceCount } = await fetchAgentLiveContext(clientUrl, userId);
+        // Guardrail 1 & 2: Skip if on active voice call or not in Available base status
+        if (activeVoiceCount > 0 || currentPresence.base !== BASE_STATUS.AVAILABLE) return;
+
+        sessionStorage.setItem(CONFIG.storageKey, JSON.stringify(currentPresence));
+        await setAgentPresence(clientUrl, targetAwayPresence);
+      } else if (nextScreen === "unlocked") {
+        const rawSnap = sessionStorage.getItem(CONFIG.storageKey);
+        if (!rawSnap) return;
+        const snapshot = JSON.parse(rawSnap);
+
+        graceTimeout = setTimeout(async () => {
+          graceTimeout = null;
+          const { currentPresence } = await fetchAgentLiveContext(clientUrl, userId);
+          // Guardrail 5: Respect supervisor or disconnect changes while locked
+          if (currentPresence.id.toLowerCase() !== targetAwayPresence.id.toLowerCase()) {
+            sessionStorage.removeItem(CONFIG.storageKey);
+            return;
+          }
+          await setAgentPresence(clientUrl, snapshot);
+          sessionStorage.removeItem(CONFIG.storageKey);
+        }, CONFIG.unlockGraceSeconds * 1000);
+      }
+    });
+
+    await detector.start({ threshold: CONFIG.idleThresholdMs, signal: abortController.signal });
+    priorScreenState = detector.screenState;
+    window.__ContosoScreenLockGuardActive = true;
+  }
+
+  return { onAppLoad };
+})();`;
+
+  document.getElementById("consoleSnippetCode").textContent = consoleInjectorSource;
+  document.getElementById("webResourceCode").textContent = webResourceSource;
+
+  document.getElementById("copyConsoleSnippetBtn").addEventListener("click", async (e) => {
+    await navigator.clipboard.writeText(consoleInjectorSource);
+    const orig = e.target.textContent;
+    e.target.textContent = "Copied!";
+    setTimeout(() => { e.target.textContent = orig; }, 1800);
+  });
+
+  document.getElementById("copyWebResourceBtn").addEventListener("click", async (e) => {
+    await navigator.clipboard.writeText(webResourceSource);
+    const orig = e.target.textContent;
+    e.target.textContent = "Copied!";
+    setTimeout(() => { e.target.textContent = orig; }, 1800);
+  });
+
+  document.getElementById("downloadWebResourceBtn").addEventListener("click", () => {
+    const blob = new Blob([webResourceSource], { type: "text/javascript;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ccg_screenlock_guard.js";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // ============================================================================
+  // 8. BOOTSTRAP
+  // ============================================================================
+  (async () => {
+    await Adapter.init();
+    await startIdleDetector(false);
+    await refreshUI();
+  })();
+})();
+</script>
+</body>
+</html>
+

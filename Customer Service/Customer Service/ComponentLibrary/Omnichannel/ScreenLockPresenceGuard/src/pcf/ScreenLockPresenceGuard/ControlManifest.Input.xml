@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<manifest>
+  <control namespace="ContactCenter" constructor="ScreenLockPresenceGuard" version="1.0.0" display-name-key="Screen-Lock Presence Guard" description-key="Automatically transitions Dynamics 365 Contact Center representative presence to Away on workstation screen lock and restores it after a configurable unlock grace buffer." control-type="standard">
+    <external-service-usage enabled="false" />
+    <property name="sampleProperty" display-name-key="Anchor Property" description-key="Placeholder property required by PCF manifest schema when hosted as a Global Productivity Tool." of-type="SingleLine.Text" usage="bound" required="false" />
+    <resources>
+      <code path="index.ts" order="1" />
+    </resources>
+    <feature-usage>
+      <uses-feature name="WebAPI" required="true" />
+    </feature-usage>
+  </control>
+</manifest>
