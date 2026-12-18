@@ -1,0 +1,3 @@
+Field Service Mobile M3 file-note attachment.
+
+This deterministic test artifact was attached through the visible Notes tab.

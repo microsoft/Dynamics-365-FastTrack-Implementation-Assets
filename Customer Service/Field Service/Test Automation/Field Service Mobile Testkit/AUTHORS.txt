@@ -1,0 +1,6 @@
+Field Service Mobile Automated Testkit contributors
+==================================================
+
+Project contributions are attributed in Git history.
+See LICENSE and THIRD_PARTY_NOTICES.txt for applicable copyright and
+third-party attribution. Required third-party notices must be retained.

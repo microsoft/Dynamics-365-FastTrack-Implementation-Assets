@@ -1,0 +1,43 @@
+name: Field Service Mobile Testkit
+
+on:
+  pull_request:
+    paths:
+      - 'Customer Service/Field Service/Test Automation/Field Service Mobile Testkit/**'
+      - '.github/workflows/field-service-mobile-testkit.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'Customer Service/Field Service/Test Automation/Field Service Mobile Testkit/**'
+      - '.github/workflows/field-service-mobile-testkit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  no-device:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Customer Service/Field Service/Test Automation/Field Service Mobile Testkit
+    steps:
+      - name: Enable Windows Git long paths
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: Customer Service/Field Service/Test Automation/Field Service Mobile Testkit
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.13.0'
+          cache: npm
+          cache-dependency-path: Customer Service/Field Service/Test Automation/Field Service Mobile Testkit/package-lock.json
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - name: Validate without a device or cloud connection
+        run: npm run release:check:no-device
