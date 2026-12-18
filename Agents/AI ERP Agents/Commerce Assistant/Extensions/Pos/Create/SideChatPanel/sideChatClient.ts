@@ -155,3 +155,15 @@ export const DEFAULT_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion> = 
 export const RETURN_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion> = [
     "Start a return"
 ];
+
+/**
+ * Starter prompts for the shift and cash tools, added behind "See more" when the host can run them.
+ * Each opens a card the associate can act on directly, and the conversation continues from there.
+ */
+export const SHIFT_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion> = [
+    "Show my store's shifts",
+    "Show my shift's X report",
+    "Show the Z report for my last closed shift",
+    "Reconcile cash for my shift",
+    "Help me close my shift"
+];

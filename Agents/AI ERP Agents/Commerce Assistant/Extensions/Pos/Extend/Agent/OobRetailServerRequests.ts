@@ -19,6 +19,24 @@
 import { ProxyEntities } from "PosApi/Entities";
 import { DataServiceRequest, DataServiceResponse } from "PosApi/Consume/DataService";
 
+/** The configured access rules for one native POS operation. */
+export class GetOperationPermissionByIdResponse extends DataServiceResponse {
+    public result: ProxyEntities.OperationPermission;
+}
+
+/** Reads the existing unbound GetOperationPermissionById action; it never runs the operation. */
+export class GetOperationPermissionByIdRequest<TResponse extends GetOperationPermissionByIdResponse> extends DataServiceRequest<TResponse> {
+    public constructor(correlationId: string, operationId: number) {
+        super(correlationId);
+        this._keys = null;
+        this._method = "GetOperationPermissionById";
+        this._parameters = { operationId: operationId };
+        this._isAction = true;
+        this._returnType = ProxyEntities.OperationPermissionClass;
+        this._isReturnTypeCollection = false;
+    }
+}
+
 /** The customers Customers/Search found. */
 export class SearchCustomersResponse extends DataServiceResponse {
     public result: ProxyEntities.GlobalCustomer[];

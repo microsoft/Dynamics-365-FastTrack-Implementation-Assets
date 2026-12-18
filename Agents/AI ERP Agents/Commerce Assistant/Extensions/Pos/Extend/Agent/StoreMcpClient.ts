@@ -10,7 +10,7 @@
 /**
  * Calls the Commerce store MCP tools (Retail Server `/mcp/store`) directly from POS.
  *
- * The side panel's shift and cash cards read their data here rather than from the agent's reply, so
+ * The side panel's shift, cash and return cards read their data here rather than from the agent's reply, so
  * every amount, count and status on a card is what Commerce returned, never something the model
  * wrote. The agent still reaches the same tools through its own MCP connection for conversational
  * requests; this client is what lets POS show the exact figures and run the operator's own clicks
@@ -56,6 +56,8 @@ export interface IStoreRegister {
     shiftId?: number;
     /** The terminal that owns the open shift. Differs from terminalId for a shared or resumed shift. */
     shiftTerminalId?: string;
+    /** Whether POS verified its shift attachment, including an explicit no-shift response. */
+    shiftAttachmentKnown?: boolean;
 }
 
 /**
@@ -113,21 +115,27 @@ export async function getCurrentRegisterAsync(context: IExtensionContext, correl
     const register: IStoreRegister = {
         terminalId: device.TerminalId,
         storeNumber: device.StoreNumber,
-        channelId: device.ChannelId
+        channelId: device.ChannelId,
+        shiftAttachmentKnown: false
     };
 
     try {
         const shiftResult: ClientEntities.ICancelableDataResult<GetCurrentShiftClientResponse> =
             await context.runtime.executeAsync(new GetCurrentShiftClientRequest<GetCurrentShiftClientResponse>(correlationId));
-        const shift: ProxyEntities.Shift | undefined = shiftResult.canceled ? undefined : shiftResult.data?.result;
-
-        if (shift && shift.ShiftId > 0) {
-            register.shiftId = shift.ShiftId;
-            register.shiftTerminalId = shift.TerminalId || device.TerminalId;
+        if (!shiftResult.canceled && shiftResult.data && "result" in shiftResult.data) {
+            const shift: ProxyEntities.Shift | undefined = shiftResult.data.result;
+            if (shift === undefined || shift === null || shift.ShiftId === 0) {
+                register.shiftAttachmentKnown = true;
+            } else if (typeof shift.ShiftId === "number" && isFinite(shift.ShiftId)
+                && shift.ShiftId > 0 && Math.floor(shift.ShiftId) === shift.ShiftId
+                && typeof shift.TerminalId === "string" && !StringExtensions.isNullOrWhitespace(shift.TerminalId)) {
+                register.shiftId = shift.ShiftId;
+                register.shiftTerminalId = shift.TerminalId;
+                register.shiftAttachmentKnown = true;
+            }
         }
     } catch (error) {
-        // No open shift is a normal state for a register; the caller decides what that means.
-        context.logger.logInformational(`StoreMcpClient: no current shift. ${describeError(error)}`, correlationId);
+        context.logger.logWarning(`StoreMcpClient: current shift attachment could not be verified. ${describeError(error)}`, correlationId);
     }
 
     return register;
@@ -139,8 +147,8 @@ export async function getCurrentRegisterAsync(context: IExtensionContext, correl
  * @param toolName The tool, for example "get_store_shifts".
  * @param args The tool's arguments. `channelId` is filled in from the register when absent.
  * @param correlationId The correlation identifier for logging.
- * @param options Set `includeChannelId` to false for tools that take the store from the signed-in
- * register and have no `channelId` argument, such as the returns tools.
+ * @param options Returns omit channelId. Shift actions can also guard the originating session
+ * and verify the current attachment immediately before dispatch.
  * @returns The tool's structured content.
  */
 export async function callStoreToolAsync(
@@ -148,22 +156,32 @@ export async function callStoreToolAsync(
     toolName: string,
     args?: Record<string, unknown>,
     correlationId?: string,
-    options?: { includeChannelId?: boolean }
+    options?: {
+        includeChannelId?: boolean;
+        assertCurrentSession?: () => void;
+        beforeDispatch?: () => Promise<void>;
+    }
 ): Promise<any> {
-    const assertCurrentSession: () => void = capturePosSession();
+    const assertCurrentSession: () => void = options?.assertCurrentSession ?? capturePosSession();
     const logCorrelationId: string = StringExtensions.isNullOrWhitespace(correlationId)
         ? context.logger.getNewCorrelationId()
         : correlationId;
     const toolArguments: Record<string, unknown> = { ...(args || {}) };
 
     try {
+        assertCurrentSession();
         if (options?.includeChannelId !== false && typeof toolArguments.channelId !== "number") {
             const register: IStoreRegister = await getCurrentRegisterAsync(context, logCorrelationId);
+            assertCurrentSession();
             toolArguments.channelId = register.channelId;
         }
 
         const headers: Record<string, string> = await getHeadersAsync(context);
         assertCurrentSession();
+        if (options?.beforeDispatch) {
+            await options.beforeDispatch();
+            assertCurrentSession();
+        }
         const response: Response = await fetch(getStoreMcpEndpoint(), {
             method: "POST",
             headers: headers,

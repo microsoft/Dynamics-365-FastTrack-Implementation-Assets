@@ -42,6 +42,7 @@ through conversation in **Cloud POS** or **Windows Store Commerce**.
 | Build a sale | Add products to the sale and review suggestions for the current cart. |
 | Prepare a customer order | Ask for help with customer-order and shipping tasks. |
 | Handle a return | Look up a receipt or invoice, choose items and reasons, then confirm a refund or finish the return in POS. |
+| Manage shifts and cash | [Review store shifts](docs/using-commerce-assistant.md#manage-shifts-and-cash), check reports and safes, reconcile cash, and work through the closing checklist. |
 | Enter a counter order | Paste item IDs and quantities, or add an item list from a photo. |
 | Ask about store information | Ask questions using the product guides and policies you provide. |
 | Use voice and attachments | Speak a request or attach a photo when supported by the browser and configured model. |
@@ -96,6 +97,10 @@ Returns additionally require the Commerce store MCP returns tools and the associ
 return permissions. Refunds are real financial operations: use test purchases when
 trying the sample.
 
+Shift and cash actions require the [store tools and permissions](Extensions/README.md#shifts-and-cash).
+Use a test store: report reads are logged as printing, and confirmed cash movements
+and shift closures update Commerce.
+
 Customer-order lookup starts in demonstration mode. See the
 [usage guide](docs/using-commerce-assistant.md#customer-order-lookup) before using it for real orders.
 
@@ -114,6 +119,8 @@ Customer-order lookup starts in demonstration mode. See the
 
 The CSU extension supplies the configured assistant endpoint and supports customer-order
 delivery operations. These POS-to-Commerce calls are separate from the Azure chat path.
+The Shifts view and the shift, cash and return cards call the store MCP endpoint
+directly from POS using the signed-in associate's session.
 Chat attachments are uploaded through the gateway to Microsoft Foundry; Blob Storage
 holds the assistant instructions.
 

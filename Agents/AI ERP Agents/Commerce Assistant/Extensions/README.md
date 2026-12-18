@@ -46,6 +46,32 @@ For Windows Store Commerce, keep the generated installer and companion files tog
 
 Configure authentication and allowed POS origins using the [Azure deployment guide](../AzureResources/README.md). For Windows Store Commerce, also allow `https://local.storecommerce.dynamics.com` in the gateway's CORS settings.
 
+## Shifts and cash
+
+The **Shifts** view and chat cards use the same `StoreMcpClient.ts` and POS
+session as returns. The client derives `/mcp/store` from the register's Retail
+Server URL, not from `-ApimEndpoint`. No second build parameter is required.
+Allow the POS origin and worker/device headers on Retail Server. The store must
+already expose the following tools; this extension does not install them:
+
+| Scenario | Commerce store MCP tools |
+| --- | --- |
+| Shift list and X/Z reports | `get_store_shifts`, `get_shift_report` |
+| Safes and cash forms | `get_safe_snapshot`, `get_cash_management_options`, `record_cash_movement` |
+| Review, reconcile and undo | `manage_cash_reconciliation` |
+| Full or blind close | `close_shift` |
+
+Use an activated device and test accounts with the appropriate store, shift,
+cash and report permissions. The sample relies on private POS host APIs for
+Retail Server discovery and device authentication. Check compatibility after upgrades.
+
+When upgrading, deploy the POS packages and [update the assistant instructions](../AzureResources/docs/update-assistant-instructions.md).
+Restrict the model's tool access in your service configuration: keep
+`record_cash_movement`, `close_shift` and `manage_cash_reconciliation` off
+the model's tool list. POS calls these directly; the reconciliation tool
+supports writes as well as reads. Instructions alone do not enforce this.
+See [Manage shifts and cash](../docs/using-commerce-assistant.md#manage-shifts-and-cash).
+
 ## Returns integration
 
 The `showReturnPurchase` POS action accepts `details.orderReference` (a receipt,
@@ -61,7 +87,7 @@ model-written amounts. Mirror the action's full schema from
 | `Pos\Create\SideChatPanel\ReturnCards.tsx` | Quantity/reason selection, confirmations, refund outcomes, and receipt preview/printing. |
 | `Pos\Extend\Agent\ReturnsHelper.ts` | Purchase/invoice lookup and confirmed return, refund, suspend and POS-handoff operations. |
 | `Pos\Extend\Agent\StoreMcpClient.ts` | Authenticated JSON-RPC calls to the current Retail Server's `/mcp/store` endpoint. |
-| `Pos\Extend\Agent\PosSession.ts` | Invalidates pending return callbacks on sign-out or terminal lock. |
+| `Pos\Extend\Agent\PosSession.ts` | Invalidates pending return and shift callbacks on sign-out or terminal lock. |
 
 Returns tools take their store and register from the authenticated session, so POS
 calls them without a `channelId`. Configure the current Retail Server to allow
@@ -84,11 +110,11 @@ See the [returns usage and limitations](../docs/using-commerce-assistant.md#retu
 
 ## Validate changes
 
-After building to restore dependencies, run the focused returns regression suite
+After building to restore dependencies, run the focused returns and shift regression suites
 from `Extensions`:
 
 ```powershell
-node --test Tests\returns.test.cjs
+node --test Tests\returns.test.cjs Tests\shifts.test.cjs
 ```
 
 For a React type check:
@@ -101,4 +127,4 @@ npx --no-install tsc -p app.tsconfig.json
 ## Next step
 
 Follow [Configure and use Commerce Assistant](../docs/using-commerce-assistant.md)
-to try product search, cart suggestions, returns, counter orders, and customer-order lookup.
+to try product search, cart suggestions, shifts and cash, returns, counter orders, and customer-order lookup.

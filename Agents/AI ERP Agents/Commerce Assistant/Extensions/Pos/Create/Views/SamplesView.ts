@@ -33,7 +33,8 @@ export default class SamplesView extends Views.CustomViewControllerBase {
                 label: "Copilot",
                 items: [
                     { label: "Customer order lookup", viewName: "CustomerOrderLookupView" },
-                    { label: "Counter order", viewName: "CounterOrderView" }
+                    { label: "Counter order", viewName: "CounterOrderView" },
+                    { label: "Shifts", viewName: "AgentShiftsView" }
                 ]
             }
         ];

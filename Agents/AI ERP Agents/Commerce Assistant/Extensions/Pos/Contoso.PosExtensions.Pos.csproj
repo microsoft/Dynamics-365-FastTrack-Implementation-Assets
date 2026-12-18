@@ -41,6 +41,9 @@
     <TypeScriptCompile Remove="Create\SideChatPanel\sideChatClient.ts" />
     <TypeScriptCompile Remove="Create\SideChatPanel\panelState.ts" />
     <TypeScriptCompile Remove="Create\SideChatPanel\cartSuggestionState.ts" />
+    <TypeScriptCompile Remove="Create\SideChatPanel\shiftAlertState.ts" />
+    <TypeScriptCompile Remove="Create\SideChatPanel\shiftFilters.ts" />
+    <TypeScriptCompile Remove="Create\SideChatPanel\shiftsViewState.ts" />
     <TypeScriptCompile Remove="Create\SideChatPanel\agentContracts.ts" />
     <Content Remove="Create\SideChatPanel\node_modules\**\*" />
     <!-- The panel's npm and TypeScript settings are build inputs, not POS content. -->
@@ -82,7 +85,7 @@
 
   <Target Name="BuildSideChatBundle"
           BeforeTargets="AssignTargetPaths"
-          Inputs="$(SideChatAppDir)\*.ts;$(SideChatAppDir)\*.tsx;$(SideChatAppDir)\productResults\*.ts;$(SideChatAppDir)\productResults\*.tsx;$(SideChatAppDir)\app.tsconfig.json;$(SideChatAppDir)\package.json;$(SideChatAppDir)\webpack.config.js"
+          Inputs="$(SideChatAppDir)\*.ts;$(SideChatAppDir)\*.tsx;$(SideChatAppDir)\productResults\*.ts;$(SideChatAppDir)\productResults\*.tsx;$(SideChatAppDir)\shiftsView\*.tsx;$(SideChatAppDir)\app.tsconfig.json;$(SideChatAppDir)\package.json;$(SideChatAppDir)\webpack.config.js"
           Outputs="$(SideChatBundleFile)">
     <Message Importance="high" Text="Building the docked chat side panel AMD bundle ($(SideChatBundleFile))..." />
     <Exec Command="npm run build" WorkingDirectory="$(SideChatAppDir)" />

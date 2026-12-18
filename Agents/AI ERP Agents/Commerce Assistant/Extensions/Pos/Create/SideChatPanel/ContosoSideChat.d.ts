@@ -176,6 +176,16 @@ declare module "ContosoSideChat" {
         longitude?: number;
     }
 
+    /** The register POS runs on and the shift open on it, so the agent can call the shift tools for "my shift". */
+    export interface IAgentRegisterContext {
+        /** This register's terminal, for example "HOUSTON-19". */
+        terminalId: string;
+        /** The open shift's numeric identifier, when the register has one. */
+        shiftId?: number;
+        /** The terminal the open shift belongs to, which the shift tools take with shiftId. */
+        shiftTerminalId?: string;
+    }
+
     /** The values the agent chose for an action. */
     export interface IAgentActionDetails {
         /** A product record identifier. Exceeds 32 bits but stays inside Number.MAX_SAFE_INTEGER. */
@@ -206,8 +216,151 @@ declare module "ContosoSideChat" {
         orderReference?: string;
         /** Proposed return lines; POS checks them against the purchase. */
         returnLines?: IAgentReturnLineRequest[];
-        /** Follow-up requests shown under the return card. */
+        /** Shift statuses to list. POS lists every non-closed shift when absent. */
+        statuses?: string[];
+        /** Whether a shift list also includes closed shifts. */
+        includeClosed?: boolean;
+        /** Whether a shift list also reads each listed shift's report for its figures. POS reads them unless this is false. */
+        includeTotals?: boolean;
+        /** Restricts a shift list or starting-amount selection to shifts opened by the signed-in employee. */
+        shiftScope?: "mine" | "store";
+        /** Requested opening criteria, applied by POS before fixing list or starting-amount membership. */
+        shiftFilters?: IAgentShiftFilters;
+        /** Explicit closing intent for multiple shifts or resolving a named terminal. Browsing never starts a workflow. */
+        closeWorkflow?: IAgentShiftCloseRequest;
+        /** Whether a report is for the store's most recently closed shift. */
+        lastClosed?: boolean;
+        /** How a close card proposes to close the shift. */
+        closePhase?: AgentClosePhase;
+        /** The original terminal of one shift. Pair with shiftId. */
+        terminalId?: string;
+        /** The numeric identifier of one shift. Pair with terminalId. */
+        shiftId?: number;
+        /** The shifts whose cash lines to reconcile. */
+        shifts?: IAgentShiftKey[];
+        /** Which reconciliation tab to show first. */
+        reconciliationStatus?: AgentReconciliationStatus;
+        /** A safe number or name. */
+        safeSelector?: string;
+        /** The cash movement to prefill a form for. */
+        cashMovement?: IAgentCashMovementRequest;
+        /** Closing steps the agent built from the store's closing guidelines. */
+        closingSteps?: IAgentClosingStepsRequest;
+        /** Up to four short follow-up requests the associate can send with one tap. */
         prompts?: string[];
+        /** The shift reminder and alert thresholds the agent read from the store's guidelines. */
+        shiftAlertRules?: IAgentShiftAlertRules;
+    }
+
+    /** One shift, by its original terminal and numeric identifier. */
+    export interface IAgentShiftKey {
+        terminalId: string;
+        shiftId: number;
+    }
+
+    /** Opening criteria for shift lists or starting amounts. Actions accept YYYY-MM-DD or today; POS resolves inclusive local dates. */
+    export interface IAgentShiftFilters {
+        /** The original opening terminal, not the terminal currently using the shift. */
+        terminalId?: string;
+        openedFrom?: string;
+        openedThrough?: string;
+    }
+
+    /** The requested closing goal and scope; POS resolves "mine" from the signed-in employee. */
+    export interface IAgentShiftCloseRequest {
+        phase: AgentClosePhase;
+        scope: "mine" | "store";
+        /** Only explicitly named shifts, when the request is narrower than the scope. */
+        shifts?: ReadonlyArray<IAgentShiftKey>;
+    }
+
+    /** The current POS-resolved eligible set of shifts in one closing workflow. */
+    export interface IAgentShiftCloseWorkflow {
+        phase: AgentClosePhase;
+        channelId: number;
+        storeNumber: string;
+        shifts: ReadonlyArray<IAgentShiftKey>;
+        shiftFilters?: IAgentShiftFilters;
+    }
+
+    /** POS-resolved scope and current membership used for in-place refreshes. */
+    export interface IAgentShiftListScope {
+        employeeScope: "mine" | "store";
+        channelId: number;
+        storeNumber: string;
+        shifts: ReadonlyArray<IAgentShiftKey>;
+        statuses: ReadonlyArray<string>;
+        includeClosed: boolean;
+        includeTotals: boolean;
+        /** Current prompt or refreshed opening criteria; store and employee scope remain fixed. */
+        shiftFilters?: IAgentShiftFilters;
+        openedFrom?: string;
+        openedTo?: string;
+    }
+
+    /** Which cash lines a reconciliation view lists. */
+    export type AgentReconciliationStatus = "pending" | "reconciled";
+
+    /** The cash movements a POS form can prefill. */
+    export type AgentCashMovementType =
+        | "startingAmount"
+        | "floatEntry"
+        | "tenderRemoval"
+        | "safeDrop"
+        | "bankDrop"
+        | "tenderDeclaration";
+
+    /** A cash movement the agent wants the associate to review in a form. */
+    export interface IAgentCashMovementRequest {
+        movementType: AgentCashMovementType;
+        amount?: number;
+        currency?: string;
+        tenderTypeId?: string;
+        safeId?: string;
+        bagNumber?: string;
+    }
+
+    /** Whether a closing step still needs doing; "blocked" when it cannot be done from the panel. */
+    export type AgentClosingStepStatus = "todo" | "done" | "attention" | "info" | "blocked";
+
+    /** What the associate can do on a closing step without leaving the card. */
+    export type AgentClosingStepAction = "confirm" | "declareTender" | "reconcile" | "close";
+
+    /** How a shift can be closed: a full close, or a blind close that leaves the count for later. */
+    export type AgentClosePhase = "close" | "blindClose";
+
+    /** One step of closing a shift. */
+    export interface IAgentClosingStep {
+        title: string;
+        detail?: string;
+        status?: AgentClosingStepStatus;
+        /** The card replaces {shift} with the reviewed shift's ID and terminal. */
+        prompt?: string;
+        action?: AgentClosingStepAction;
+        /** The step's button text, for example "Sales finished, nothing pending". */
+        actionLabel?: string;
+        /** The button text after starting the step, for example "Record again". */
+        repeatActionLabel?: string;
+        /** The guideline the step came from. */
+        source?: string;
+    }
+
+    /** Closing steps the agent built from the store's closing guidelines and the shift's current data. */
+    export interface IAgentClosingStepsRequest {
+        headline?: string;
+        steps: IAgentClosingStep[];
+        /** The guideline documents the steps came from. */
+        source?: string;
+    }
+
+    /** The shift reminder and alert thresholds a store sets in its guidelines. */
+    export interface IAgentShiftAlertRules {
+        /** Store-local time to remind associates to close their shift, as HH:mm. */
+        closeReminderTime?: string;
+        closeReminderMessage?: string;
+        voidCountThreshold?: number;
+        voidMessage?: string;
+        source?: string;
     }
 
     /** Whether a cart plan's budget limits each item or the whole cart. */
@@ -394,6 +547,8 @@ declare module "ContosoSideChat" {
         cart?: IAgentCartSnapshot;
         /** The associate's store. Sent with the requests the associate types, when POS can read it. */
         store?: IAgentStoreContext;
+        /** The register and its open shift. Sent with the requests the associate types, when POS can read it. */
+        register?: IAgentRegisterContext;
         /**
          * Present only when the associate attached files to the message: their names and types, in
          * the order attached. The files themselves travel beside the envelope.
@@ -487,7 +642,393 @@ declare module "ContosoSideChat" {
         cartPlan?: IAgentCartPlanReceipt;
         /** Present when POS read a purchase for a return. */
         returnPurchase?: IAgentReturnPurchaseReceipt;
+        /** Present when POS read the store's shifts. */
+        shiftSnapshot?: IAgentShiftSnapshotReceipt;
+        /** Present when POS read one shift's X or Z report. */
+        shiftReport?: IAgentShiftReportReceipt;
+        /** Present when POS read cash lines the associate can reconcile or undo. */
+        cashReconciliation?: IAgentCashReconciliationReceipt;
+        /** Present when POS read the store's safe balances. */
+        safeSnapshot?: IAgentSafeSnapshotReceipt;
+        /** Present when POS prepared a cash movement form for the associate to submit. */
+        cashMovementForm?: IAgentCashMovementFormReceipt;
+        /** Present when POS combined the agent's closing steps with the shift's current data. */
+        closingSteps?: IAgentClosingStepsReceipt;
+        /** Present when POS prepared a shift for the associate to confirm closing. */
+        closeShift?: IAgentCloseShiftReceipt;
+        /** Follow-up requests the associate can send with one tap. */
         promptSuggestions?: ReadonlyArray<string>;
+    }
+
+    /** A shift's figures for the shift list, read from its report and live cash reconciliation. */
+    export interface IAgentShiftMetrics {
+        salesTotal?: number;
+        returnsTotal?: number;
+        saleCount?: number;
+        voidCount?: number;
+        unreconciledLineCount?: number;
+        hasPendingOfflineTransactions?: boolean;
+        fromReportText?: boolean;
+    }
+
+    /** One shift, as the store tools report it. */
+    export interface IAgentShiftSummary {
+        /** Status- and permission-filtered close actions. Missing permissions never grant access. */
+        allowedClosePhases?: ReadonlyArray<AgentClosePhase>;
+        closePermissionNote?: string;
+        canReadReport?: boolean;
+        shiftId: number;
+        terminalId: string;
+        currentTerminalId?: string;
+        status: string;
+        staffId?: string;
+        currentStaffId?: string;
+        cashDrawer?: string;
+        openedAt?: string;
+        statusChangedAt?: string;
+        closedAt?: string;
+        isShared?: boolean;
+        metrics?: IAgentShiftMetrics;
+    }
+
+    /** The store's shifts, read by POS. */
+    export interface IAgentShiftSnapshotReceipt {
+        listScope?: IAgentShiftListScope;
+        /** Fixed closing scope, present only for an explicit multi-close request. */
+        closeWorkflow?: IAgentShiftCloseWorkflow;
+        storeNumber?: string;
+        terminalId?: string;
+        currentShiftId?: number;
+        currentShiftTerminalId?: string;
+        includeClosed: boolean;
+        shifts: ReadonlyArray<IAgentShiftSummary>;
+        totalsIncluded?: boolean;
+        readAt: string;
+    }
+
+    /** One tender's cash on a shift, in the store's currency. */
+    export interface IAgentShiftTenderTotal {
+        tenderTypeId: string;
+        name: string;
+        currency?: string;
+        startingAmount?: number;
+        floatEntryAmount?: number;
+        safeDropAmount?: number;
+        bankDropAmount?: number;
+        removeTenderAmount?: number;
+        declaredAmount?: number;
+        tenderedAmount?: number;
+        changeAmount?: number;
+        expectedAmount?: number;
+        overShortAmount?: number;
+    }
+
+    /** A shift's sales and transaction totals. */
+    export interface IAgentShiftReportTotals {
+        salesTotal?: number;
+        returnsTotal?: number;
+        taxTotal?: number;
+        discountTotal?: number;
+        transactionCount?: number;
+        saleTransactionCount?: number;
+        customerCount?: number;
+        voidTransactionCount?: number;
+        voidedSalesTotal?: number;
+        suspendedTransactionCount?: number;
+        noSaleTransactionCount?: number;
+    }
+
+    /** One shift's X or Z report, read by POS. */
+    export interface IAgentShiftReportReceipt {
+        terminalId: string;
+        shiftId: number;
+        status: string;
+        reportType: "X" | "Z";
+        staffId?: string;
+        cashDrawer?: string;
+        openedAt?: string;
+        closedAt?: string;
+        totalsPending: boolean;
+        totals: IAgentShiftReportTotals;
+        liveVoidCount?: number;
+        unreconciledLineCount?: number;
+        hasPendingOfflineTransactions?: boolean;
+        tenders: ReadonlyArray<IAgentShiftTenderTotal>;
+        reportTitle?: string;
+        reportText?: string;
+        sections?: ReadonlyArray<IAgentReportSection>;
+        reportLimitation?: string;
+    }
+
+    /** One headed section of a printed shift report. */
+    export interface IAgentReportSection {
+        title: string;
+        rows: ReadonlyArray<{ label: string; value: string }>;
+    }
+
+    /** One cash line that can be reconciled. */
+    export interface IAgentCashLine {
+        lineId: string;
+        transactionId?: string;
+        terminalId?: string;
+        shiftId?: string;
+        staffId?: string;
+        transactionType: string;
+        description?: string;
+        amount: number;
+        currencyCode?: string;
+        tenderType?: string;
+        createdDateTime?: string;
+        source?: string;
+        destination?: string;
+        groupId?: string;
+    }
+
+    /** Cash lines reconciled together, which are undone together. */
+    export interface IAgentCashReconciliationGroup {
+        groupId: string;
+        description?: string;
+        memberCount?: number;
+        closedMemberCount?: number;
+        isComplete?: boolean;
+        lines: ReadonlyArray<IAgentCashLine>;
+    }
+
+    /** The cash lines on some shifts, waiting to be reconciled or already reconciled. */
+    export interface IAgentCashReconciliationReceipt {
+        shifts: ReadonlyArray<IAgentShiftKey>;
+        initialTab: AgentReconciliationStatus;
+        pendingLines: ReadonlyArray<IAgentCashLine>;
+        reconciledGroups: ReadonlyArray<IAgentCashReconciliationGroup>;
+        maxDescriptionLength: number;
+        readAt: string;
+    }
+
+    /** One safe's balance. */
+    export interface IAgentSafeBalance {
+        safeNumber: string;
+        name?: string;
+        balance: number;
+        lastUpdatedTime?: string;
+    }
+
+    /** The store's safes, read by POS. */
+    export interface IAgentSafeSnapshotReceipt {
+        safes: ReadonlyArray<IAgentSafeBalance>;
+        currency?: string;
+        readAt: string;
+    }
+
+    /** A tender the store's cash management options allow for a movement. */
+    export interface IAgentCashTenderOption {
+        tenderTypeId: string;
+        name: string;
+        /** Commerce payment operation, used to distinguish foreign-currency tenders. */
+        paymentOperation: string;
+        /** Currencies this tender can count for the selected movement. */
+        currencies: ReadonlyArray<string>;
+    }
+
+    /** A cash movement form, prefilled from the agent's request and the store's cash management options. */
+    export interface IAgentCashMovementFormReceipt {
+        movementType: AgentCashMovementType;
+        terminalId: string;
+        shiftId: number;
+        channelCurrency: string;
+        currencies: ReadonlyArray<string>;
+        tenders: ReadonlyArray<IAgentCashTenderOption>;
+        perTender: boolean;
+        useAdvancedCashManagement: boolean;
+        safes: ReadonlyArray<IAgentSafeBalance>;
+        counterparty: AgentCashCounterpartyKind;
+        counterpartyShifts: ReadonlyArray<IAgentShiftKey>;
+        requiresBagNumber: boolean;
+        defaults: IAgentCashMovementRequest;
+        /** Explains why an incompatible suggested amount was not prefilled. */
+        prefillWarning?: string;
+        /** A fixed set of open shifts and the POS session that prepared this single-use review. */
+        startingAmountBatch?: IAgentStartingAmountBatch;
+    }
+
+    /** Session-bound starting amount targets; never a request to record cash automatically. */
+    export interface IAgentStartingAmountBatch {
+        id: string;
+        shifts: ReadonlyArray<IAgentShiftKey>;
+        channelId: number;
+        storeNumber: string;
+        terminalId: string;
+        staffId: string;
+        currentShiftId?: number;
+        currentShiftTerminalId?: string;
+    }
+
+    /** Result of one selected starting amount, including writes whose outcome is unknown. */
+    export interface IAgentStartingAmountResult extends IAgentShiftKey {
+        status: "recorded" | "unknown" | "notAttempted";
+        transactionId?: string;
+        message?: string;
+    }
+
+    /** What the associate chooses as the other side of a movement: a safe, another shift, or nothing. */
+    export type AgentCashCounterpartyKind = "none" | "safe" | "shift";
+
+    /** A fact about the shift, shown above its closing steps. */
+    export interface IAgentClosingFact {
+        label: string;
+        value: string;
+        tone?: "neutral" | "success" | "warning";
+    }
+
+    /** Closing steps for one shift, with the shift's current data. */
+    export interface IAgentClosingStepsReceipt {
+        headline?: string;
+        terminalId?: string;
+        shiftId?: number;
+        facts: ReadonlyArray<IAgentClosingFact>;
+        steps: ReadonlyArray<IAgentClosingStep>;
+        source?: string;
+        closeShift?: IAgentCloseShiftReceipt;
+    }
+
+    /** A shift the associate is about to close, with what to check first. */
+    export interface IAgentCloseShiftReceipt {
+        /** Optional report enrichment failed; this is not a closing prerequisite. */
+        reportWarning?: string;
+        terminalId: string;
+        shiftId: number;
+        status: string;
+        staffId?: string;
+        cashDrawer?: string;
+        openedAt?: string;
+        /** Offered close phases. Explicit blind-close previews offer only blindClose; Commerce authorizes submission. */
+        allowedPhases: ReadonlyArray<AgentClosePhase>;
+        defaultPhase?: AgentClosePhase;
+        voidCount?: number;
+        unreconciledLineCount?: number;
+        hasPendingOfflineTransactions?: boolean;
+        blockedReason?: string;
+        /** Closing the shift attached to this POS session also signs out the operator. */
+        signOutOnClose?: boolean;
+    }
+
+    /** What closing a shift did. */
+    export interface IAgentCloseShiftOutcome {
+        /** "closed", "blindClosed" or "alreadyClosed". */
+        result: string;
+        terminalId: string;
+        shiftId: number;
+        status: string;
+        transactionId?: string;
+        warnings: ReadonlyArray<string>;
+        /** The original attachment was closed; this does not confirm successful sign-out. */
+        closedCurrentShift?: boolean;
+        /** Sign-out did not complete and POS verified the surviving operator/register for refresh. */
+        canRefresh?: boolean;
+        /** POS confirmed completion of automatic sign-out. */
+        signedOut?: boolean;
+    }
+
+    /** What reconciling or undoing cash lines did. */
+    export interface IAgentCashReconciliationOutcome {
+        /** "reconciled" or "undone". */
+        result: string;
+        affectedGroupIds: ReadonlyArray<string>;
+        /** Set when Commerce saved the change but could not confirm it; review the lines again. */
+        failureReason?: string;
+    }
+
+    /** One amount on a cash movement. */
+    export interface IAgentCashMovementAmount {
+        tenderTypeId?: string;
+        currency: string;
+        amount: number;
+    }
+
+    /** A tender counted again after a counting difference. */
+    export interface IAgentCashRecount {
+        tenderTypeId: string;
+        count: number;
+    }
+
+    /** A cash movement the associate submitted in a POS form. */
+    export interface IAgentCashMovementSubmission {
+        movementType: AgentCashMovementType;
+        terminalId: string;
+        shiftId: number;
+        amounts: ReadonlyArray<IAgentCashMovementAmount>;
+        safeId?: string;
+        counterpartyShift?: IAgentShiftKey;
+        bagNumber?: string;
+        recounts?: ReadonlyArray<IAgentCashRecount>;
+    }
+
+    /** One amount Commerce recorded, with its value in the store's currency. */
+    export interface IAgentRecordedCashAmount {
+        tenderTypeId?: string;
+        currency: string;
+        amount: number;
+        channelAmount: number;
+    }
+
+    /** What submitting a cash movement did. */
+    export interface IAgentCashMovementOutcome {
+        result: "recorded" | "recountRequired";
+        transactionId?: string;
+        channelCurrency?: string;
+        amounts?: ReadonlyArray<IAgentRecordedCashAmount>;
+        recountTenderTypeId?: string;
+        message?: string;
+    }
+
+    /** Store operations the shift and cash cards run, supplied by POS. */
+    export interface IAgentShiftOperations {
+        prepareStartingAmountsAsync(snapshot: IAgentShiftSnapshotReceipt, shifts: ReadonlyArray<IAgentShiftKey>): Promise<IAgentCashMovementFormReceipt>;
+        recordStartingAmountsAsync(
+            receipt: IAgentCashMovementFormReceipt,
+            submissions: ReadonlyArray<IAgentCashMovementSubmission>,
+            isActive: () => boolean
+        ): Promise<ReadonlyArray<IAgentStartingAmountResult>>;
+        /** Refreshes membership. Explicit filters rerun the query; close candidates update only on Refresh and remain unsubmitted. */
+        reviewShiftSnapshotAsync(snapshot: IAgentShiftSnapshotReceipt, includeClosed?: boolean, filters?: IAgentShiftFilters): Promise<IAgentShiftSnapshotReceipt>;
+        /** Rereads remaining shifts from the original scope without generating reports. */
+        reviewShiftCloseWorkflowAsync(workflow: IAgentShiftCloseWorkflow): Promise<IAgentShiftSnapshotReceipt>;
+        /** Reads one shift's close preview; never submits the close. */
+        prepareCloseShiftAsync(shift: IAgentShiftKey, phase: AgentClosePhase): Promise<IAgentCloseShiftReceipt>;
+        reviewCashLinesAsync(shifts: ReadonlyArray<IAgentShiftKey>): Promise<IAgentCashReconciliationReceipt>;
+        reconcileCashLinesAsync(
+            shifts: ReadonlyArray<IAgentShiftKey>,
+            lineIds: ReadonlyArray<string>,
+            description: string
+        ): Promise<IAgentCashReconciliationOutcome>;
+        undoCashReconciliationAsync(
+            shifts: ReadonlyArray<IAgentShiftKey>,
+            lineIds: ReadonlyArray<string>
+        ): Promise<IAgentCashReconciliationOutcome>;
+        recordCashMovementAsync(submission: IAgentCashMovementSubmission): Promise<IAgentCashMovementOutcome>;
+        closeShiftAsync(shift: IAgentShiftKey, phase: AgentClosePhase): Promise<IAgentCloseShiftOutcome>;
+    }
+
+    /** A button on a shift alert. */
+    export interface IShiftAlertAction {
+        id: string;
+        label: string;
+        /** When present, the panel opens and sends this request to the agent. */
+        prompt?: string;
+    }
+
+    /** A proactive notice about the associate's shift, shown as a toast. */
+    export interface IShiftAlert {
+        /** Identifies the alert; publishing the same identifier again replaces it. */
+        id: string;
+        kind: string;
+        title: string;
+        message: string;
+        intent?: "info" | "warning";
+        /** The guideline the alert came from, for example "Closing checklist". */
+        source?: string;
+        actions?: IShiftAlertAction[];
+        /** Called with the action the associate chose, before the alert is dismissed. */
+        onAction?: (actionId: string) => void;
     }
 
     /** One product in a cart plan, read from the Commerce channel by POS. */
@@ -634,6 +1175,9 @@ declare module "ContosoSideChat" {
     export const DEFAULT_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion>;
     export const RETURN_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion>;
 
+    /** Starter prompts for the shift and cash tools, added behind "See more" when shiftOperations is given. */
+    export const SHIFT_SIDE_CHAT_SUGGESTIONS: ReadonlyArray<SideChatSuggestion>;
+
     /** Options accepted when mounting the side panel. */
     export interface SideChatMountOptions {
         client: ISideChatClient;
@@ -660,6 +1204,13 @@ declare module "ContosoSideChat" {
         formatCurrency?: (amount: number) => string;
         /** Without these POS operations, the return card is read-only. */
         returnOperations?: IAgentReturnOperations;
+        /** The store operations the shift and cash cards run. Without it, the cards are read-only. */
+        shiftOperations?: IAgentShiftOperations;
+        /**
+         * Opens the Shifts view, the POS page with the store's shifts, the closing assistant and the
+         * safes. Without it, the cards don't link to it.
+         */
+        onOpenShiftsView?: (options: IShiftsViewOpenOptions) => void;
     }
 
     /**
@@ -705,6 +1256,29 @@ declare module "ContosoSideChat" {
      * @returns True when there was a recent failure to ask about.
      */
     export function requestPosErrorHelp(): boolean;
+
+    /**
+     * Shows a proactive notice about the associate's shift as a toast, whether or not the panel is
+     * open. An alert with the same identifier replaces the earlier one.
+     * @param alert The alert.
+     */
+    export function publishShiftAlert(alert: IShiftAlert): void;
+
+    /**
+     * Hides one shift alert.
+     * @param id The alert's identifier.
+     */
+    export function dismissShiftAlert(id: string): void;
+
+    /** Hides every shift alert. */
+    export function clearShiftAlerts(): void;
+
+    /**
+     * Opens the panel and sends a request to the agent, as if the associate had typed it. The panel
+     * must already be mounted.
+     * @param prompt The request.
+     */
+    export function sendShiftPrompt(prompt: string): void;
 
     /**
      * Opens or closes the panel.
@@ -1041,4 +1615,75 @@ declare module "ContosoSideChat" {
          */
         printReturnReceiptAsync?(transactionId: string, receiptKey: string, isCopy: boolean): Promise<void>;
     }
+
+    /** How to open the Shifts view. */
+    export interface IShiftsViewOpenOptions {
+        /** Shows the closing assistant for the shift, under the shifts. */
+        showClosingAssistant?: boolean;
+        /** The terminal of the shift to show the closing assistant for. Leave it out for this register's shift. */
+        terminalId?: string;
+        /** The shift to show the closing assistant for. */
+        shiftId?: number;
+        /**
+         * The closing steps the agent built from the store's guidelines, so the page shows the same steps as
+         * the side chat. Without them the page shows the sample steps.
+         */
+        closingSteps?: IAgentClosingStepsRequest;
+    }
+
+    /** What the Shifts view needs to render. */
+    export interface IShiftsViewProps {
+        /** Set only after POS verifies the signed-in employee has manager privileges. */
+        canReviewShiftWarnings?: boolean;
+        /** The store's shifts, with their figures when POS read them. */
+        snapshot?: IAgentShiftSnapshotReceipt;
+        /** The store's safes. */
+        safes?: IAgentSafeSnapshotReceipt;
+        /** The cash lines on the store's non-closed shifts. */
+        reconciliation?: IAgentCashReconciliationReceipt;
+        /** The closing assistant's steps for one shift, when the associate asked for them. */
+        closingSteps?: IAgentClosingStepsReceipt;
+        isLoading?: boolean;
+        /** Set when POS could not read the shifts. */
+        errorMessage?: string;
+        /** What else POS could not read, such as the safes, one sentence each. */
+        notes?: ReadonlyArray<string>;
+        /** Runs the closing assistant's close step. Without it the step sends its request instead. */
+        operations?: IAgentShiftOperations;
+        /** The store's currency formatter. */
+        formatCurrency?: (amount: number) => string;
+        /** Sends a request to the side chat as if the associate had typed it. */
+        onPrompt: (prompt: string) => void;
+        /** Reads everything again. */
+        onRefresh?: () => void;
+        /** Shows or hides closed shifts opened in the last two days. */
+        onIncludeClosedChange?: (includeClosed: boolean) => void;
+        /** Shows the closing assistant for a shift, or for this register's shift when none is given. */
+        onShowClosingAssistant?: (shift?: IAgentShiftKey) => void;
+        /** Hides the closing assistant. */
+        onHideClosingAssistant?: () => void;
+    }
+
+    /**
+     * Renders the Shifts view into the given element. Calling it again for the same element
+     * re-renders in place.
+     * @param element The element the POS view controller renders into.
+     * @param props The shifts, safes and cash lines POS read, and what the page's buttons do.
+     */
+    export function mountShiftsView(element: HTMLElement, props: IShiftsViewProps): void;
+
+    /**
+     * Tears down the Shifts view previously rendered into the given element.
+     * @param element The element previously passed to mountShiftsView.
+     */
+    export function unmountShiftsView(element: HTMLElement): void;
+
+    /** Follows shift status and cash reconciliation changes made by the cards. */
+    export function subscribeToShiftDataChanges(listener: (outcome?: IAgentCloseShiftOutcome) => void): () => void;
+
+    /** Notifies views to reread shift data, independently of a financial operation's outcome. */
+    export function notifyShiftDataChanged(outcome?: IAgentCloseShiftOutcome): void;
+
+    export function matchesShiftCardFilters(shift: IAgentShiftSummary, filters: IAgentShiftFilters): boolean;
+    export function readShiftFilters(value: unknown): IAgentShiftFilters | undefined;
 }
