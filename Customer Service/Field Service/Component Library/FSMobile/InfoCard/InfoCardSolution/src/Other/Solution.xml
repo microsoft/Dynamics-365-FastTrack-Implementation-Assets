@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ImportExportXml version="9.2.26034.167" SolutionPackageVersion="9.2" languagecode="1033" generatedBy="CrmLive" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <SolutionManifest>
+    <UniqueName>InfoCardSample</UniqueName>
+    <LocalizedNames>
+      <LocalizedName description="InfoCard (Sample)" languagecode="1033" />
+    </LocalizedNames>
+    <Descriptions>
+      <Description description="InfoCard PCF control (Sample) — a compact read-only info card for Dynamics 365 / Power Apps model-driven forms. Sample artifact, not a supported product. Re-namespace before production use." languagecode="1033" />
+    </Descriptions>
+    <Version>4.4.23.0</Version>
+    <Managed>0</Managed>
+    <Publisher>
+      <UniqueName>Sample</UniqueName>
+      <LocalizedNames>
+        <LocalizedName description="Sample" languagecode="1033" />
+      </LocalizedNames>
+      <Descriptions>
+        <Description description="Sample publisher for the InfoCard PCF control." languagecode="1033" />
+      </Descriptions>
+      <EMailAddress xsi:nil="true"></EMailAddress>
+      <SupportingWebsiteUrl xsi:nil="true"></SupportingWebsiteUrl>
+      <CustomizationPrefix>smp</CustomizationPrefix>
+      <CustomizationOptionValuePrefix>73935</CustomizationOptionValuePrefix>
+      <Addresses>
+        <Address>
+          <AddressNumber>1</AddressNumber>
+          <AddressTypeCode>1</AddressTypeCode>
+        </Address>
+      </Addresses>
+    </Publisher>
+    <RootComponents>
+    </RootComponents>
+    <MissingDependencies />
+  </SolutionManifest>
+</ImportExportXml>

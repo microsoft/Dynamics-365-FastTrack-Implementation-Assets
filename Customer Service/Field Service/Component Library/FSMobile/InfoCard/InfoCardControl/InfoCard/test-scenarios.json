@@ -1,0 +1,422 @@
+{
+  "schemaVersion": 3,
+  "metadata": {
+    "account": {
+      "displayName": "Sample Account",
+      "primaryIdAttribute": "accountid",
+      "primaryNameAttribute": "name",
+      "columns": {
+        "accountid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "name": { "displayName": "Name", "type": "SingleLine.Text" },
+        "primarycontactid": { "displayName": "Primary Contact", "type": "Lookup.Simple", "targets": ["contact"] },
+        "telephone1": { "displayName": "Phone", "type": "SingleLine.Phone" },
+        "telephone2": { "displayName": "Other Phone", "type": "SingleLine.Phone" },
+        "emailaddress1": { "displayName": "Email", "type": "SingleLine.Email" },
+        "websiteurl": { "displayName": "Website", "type": "SingleLine.URL" },
+        "address1_composite": { "displayName": "Address", "type": "Multiple" },
+        "address1_line1": { "displayName": "Street", "type": "SingleLine.Text" },
+        "address1_city": { "displayName": "City", "type": "SingleLine.Text" },
+        "address1_postalcode": { "displayName": "Postal Code", "type": "SingleLine.Text" },
+        "address1_country": { "displayName": "Country", "type": "SingleLine.Text" },
+        "address1_latitude": { "displayName": "Latitude", "type": "FP" },
+        "address1_longitude": { "displayName": "Longitude", "type": "FP" },
+        "revenue": { "displayName": "Revenue", "type": "Currency" },
+        "numberofemployees": { "displayName": "Employees", "type": "Whole.None" },
+        "description": { "displayName": "Description", "type": "Multiple" },
+        "statuscode": { "displayName": "Status", "type": "Status", "options": [{ "value": 1, "text": "Active" }] },
+        "industrycode": { "displayName": "Industry", "type": "OptionSet", "options": [{ "value": 16, "text": "Sample Industry" }] }
+      }
+    },
+    "contact": {
+      "displayName": "Sample Contact",
+      "primaryIdAttribute": "contactid",
+      "primaryNameAttribute": "fullname",
+      "columns": {
+        "contactid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "fullname": { "displayName": "Name", "type": "SingleLine.Text" },
+        "jobtitle": { "displayName": "Job Title", "type": "SingleLine.Text" },
+        "parentcustomerid": { "displayName": "Company", "type": "Lookup.Customer", "targets": ["account"] },
+        "mobilephone": { "displayName": "Mobile", "type": "SingleLine.Phone" },
+        "telephone1": { "displayName": "Phone", "type": "SingleLine.Phone" },
+        "emailaddress1": { "displayName": "Email", "type": "SingleLine.Email" },
+        "websiteurl": { "displayName": "Website", "type": "SingleLine.URL" },
+        "address1_composite": { "displayName": "Address", "type": "Multiple" },
+        "address1_latitude": { "displayName": "Latitude", "type": "FP" },
+        "address1_longitude": { "displayName": "Longitude", "type": "FP" },
+        "description": { "displayName": "Notes", "type": "Multiple" },
+        "entityimage": { "displayName": "Sample Image", "type": "SingleLine.Text" }
+      }
+    },
+    "bookableresourcebooking": {
+      "displayName": "Sample Booking",
+      "primaryIdAttribute": "bookableresourcebookingid",
+      "primaryNameAttribute": "name",
+      "columns": {
+        "bookableresourcebookingid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "name": { "displayName": "Name", "type": "SingleLine.Text" },
+        "msdyn_workorder": { "displayName": "Work Order", "type": "Lookup.Simple", "targets": ["msdyn_workorder"] },
+        "resource": { "displayName": "Resource", "type": "Lookup.Simple", "targets": ["bookableresource"] },
+        "bookingstatus": { "displayName": "Booking Status", "type": "Lookup.Simple", "targets": ["bookingstatus"] },
+        "starttime": { "displayName": "Start", "type": "DateAndTime.DateAndTime" },
+        "endtime": { "displayName": "End", "type": "DateAndTime.DateAndTime" },
+        "duration": { "displayName": "Duration", "type": "Whole.None" },
+        "msdyn_latitude": { "displayName": "Latitude", "type": "FP" },
+        "msdyn_longitude": { "displayName": "Longitude", "type": "FP" }
+      }
+    },
+    "msdyn_workorder": {
+      "displayName": "Sample Work Order",
+      "primaryIdAttribute": "msdyn_workorderid",
+      "primaryNameAttribute": "msdyn_name",
+      "columns": {
+        "msdyn_workorderid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "msdyn_name": { "displayName": "Name", "type": "SingleLine.Text" },
+        "msdyn_serviceaccount": { "displayName": "Service Account", "type": "Lookup.Simple", "targets": ["account"] },
+        "msdyn_workordertype": { "displayName": "Type", "type": "Lookup.Simple", "targets": ["msdyn_workordertype"] },
+        "msdyn_primaryincidenttype": { "displayName": "Task", "type": "Lookup.Simple", "targets": ["msdyn_incidenttype"] },
+        "msdyn_priority": { "displayName": "Priority", "type": "Lookup.Simple", "targets": ["msdyn_priority"] },
+        "msdyn_phoneNumber": { "displayName": "Phone", "type": "SingleLine.Phone" },
+        "msdyn_address1": { "displayName": "Address", "type": "SingleLine.Text" },
+        "msdyn_latitude": { "displayName": "Latitude", "type": "FP" },
+        "msdyn_longitude": { "displayName": "Longitude", "type": "FP" },
+        "msdyn_instructions": { "displayName": "Instructions", "type": "Multiple" },
+        "msdyn_workordersummary": { "displayName": "Summary", "type": "Multiple" },
+        "msdyn_systemstatus": { "displayName": "Status", "type": "OptionSet", "options": [{ "value": 690970001, "text": "Scheduled" }] }
+      }
+    },
+    "bookableresource": {
+      "displayName": "Sample Resource", "primaryIdAttribute": "bookableresourceid", "primaryNameAttribute": "name",
+      "columns": {
+        "bookableresourceid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "name": { "displayName": "Name", "type": "SingleLine.Text" },
+        "resourcetype": { "displayName": "Type", "type": "OptionSet", "options": [{ "value": 3, "text": "Sample Resource" }] }
+      }
+    },
+    "bookingstatus": {
+      "displayName": "Sample Booking Status", "primaryIdAttribute": "bookingstatusid", "primaryNameAttribute": "name",
+      "columns": {
+        "bookingstatusid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "name": { "displayName": "Name", "type": "SingleLine.Text" },
+        "msdyn_statuscolor": { "displayName": "Color", "type": "SingleLine.Text" }
+      }
+    },
+    "msdyn_priority": {
+      "displayName": "Sample Priority", "primaryIdAttribute": "msdyn_priorityid", "primaryNameAttribute": "msdyn_name",
+      "columns": {
+        "msdyn_priorityid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "msdyn_name": { "displayName": "Name", "type": "SingleLine.Text" },
+        "msdyn_prioritycolor": { "displayName": "Color", "type": "SingleLine.Text" }
+      }
+    },
+    "msdyn_workordertype": {
+      "displayName": "Sample Work Order Type", "primaryIdAttribute": "msdyn_workordertypeid", "primaryNameAttribute": "msdyn_name",
+      "columns": {
+        "msdyn_workordertypeid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "msdyn_name": { "displayName": "Name", "type": "SingleLine.Text" }
+      }
+    },
+    "msdyn_incidenttype": {
+      "displayName": "Sample Task Type", "primaryIdAttribute": "msdyn_incidenttypeid", "primaryNameAttribute": "msdyn_name",
+      "columns": {
+        "msdyn_incidenttypeid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "msdyn_name": { "displayName": "Name", "type": "SingleLine.Text" }
+      }
+    },
+    "msdyn_customerasset": {
+      "displayName": "Sample Asset", "primaryIdAttribute": "msdyn_customerassetid", "primaryNameAttribute": "msdyn_name",
+      "columns": {
+        "msdyn_customerassetid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "msdyn_name": { "displayName": "Name", "type": "SingleLine.Text" },
+        "msdyn_product": { "displayName": "Product", "type": "Lookup.Simple", "targets": ["product"] },
+        "msdyn_account": { "displayName": "Account", "type": "Lookup.Simple", "targets": ["account"] },
+        "msdyn_deviceid": { "displayName": "Device", "type": "SingleLine.Text" },
+        "msdyn_assettag": { "displayName": "Asset Tag", "type": "SingleLine.Text" },
+        "msdyn_latitude": { "displayName": "Latitude", "type": "FP" },
+        "msdyn_longitude": { "displayName": "Longitude", "type": "FP" },
+        "statuscode": { "displayName": "Status", "type": "Status", "options": [{ "value": 1, "text": "Active" }] }
+      }
+    },
+    "product": {
+      "displayName": "Sample Product", "primaryIdAttribute": "productid", "primaryNameAttribute": "name",
+      "columns": {
+        "productid": { "displayName": "Id", "type": "Uniqueidentifier" },
+        "name": { "displayName": "Name", "type": "SingleLine.Text" }
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "schemaVersion": 2,
+      "name": "MOCK: Booking related fields",
+      "description": "Fictional mobile booking with title-related and two-hop account fields. Self-contained mock records only.",
+      "savedAt": "2026-11-03T15:15:00.000Z",
+      "dataSource": "mock",
+      "propertyValues": {
+        "layout": "smart", "hideEmptyFields": true, "showCardBorder": true, "showVersionInfo": false,
+        "startExpanded": true, "showTitle": true, "collapsibleSections": "body", "titlePrefix": "Sample: ",
+        "titleField": "$msdyn_workorder", "subtitleField1": "$resource", "subtitleField2": "@msdyn_serviceaccount",
+        "subtitleField3": "$bookingstatus",
+        "phoneField1": "@msdyn_phoneNumber", "phoneField2": "@msdyn_serviceaccount.telephone1",
+        "emailField": "@msdyn_serviceaccount.emailaddress1", "webField": "@msdyn_serviceaccount.websiteurl",
+        "addressField": "@msdyn_address1", "latitudeField": "$msdyn_latitude", "longitudeField": "$msdyn_longitude",
+        "detailField1": "@msdyn_instructions", "detailField2": "@msdyn_workordersummary",
+        "gridField1": "$starttime", "gridField2": "$endtime", "gridField3": "@.duration",
+        "gridField4": "@msdyn_workordertype", "gridField5": "@.resource.resourcetype",
+        "tagField1": "$bookingstatus", "tagField2": "@msdyn_primaryincidenttype", "tagField3": "@msdyn_priority"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000004", "typeName": "bookableresourcebooking", "recordName": "MOCK-BK-001" },
+      "network": { "mode": "online" },
+      "device": { "preset": "iphone-14", "host": "Mobile", "containerWidth": null, "containerHeight": null, "isFullBleed": false },
+      "userSettings": { "languageId": 1033, "isRTL": false, "timeZoneOffsetMinutes": 0, "userId": "00000000-0000-0000-0000-000000000099", "userName": "Fictional Harness User", "securityRoles": [] },
+      "isControlDisabled": false,
+      "dataRecords": {
+        "bookableresourcebooking": [{
+          "bookableresourcebookingid": "00000000-0000-0000-0000-000000000004", "name": "MOCK-BK-001",
+          "_msdyn_workorder_value": "00000000-0000-0000-0000-000000000003",
+          "_msdyn_workorder_value@OData.Community.Display.V1.FormattedValue": "MOCK-WO-001",
+          "_msdyn_workorder_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_workorder",
+          "_resource_value": "00000000-0000-0000-0000-000000000008",
+          "_resource_value@OData.Community.Display.V1.FormattedValue": "Fictional Resource One",
+          "_resource_value@Microsoft.Dynamics.CRM.lookuplogicalname": "bookableresource",
+          "_bookingstatus_value": "00000000-0000-0000-0000-000000000005",
+          "_bookingstatus_value@OData.Community.Display.V1.FormattedValue": "Scheduled",
+          "_bookingstatus_value@Microsoft.Dynamics.CRM.lookuplogicalname": "bookingstatus",
+          "starttime": "2026-01-01T09:00:00Z", "endtime": "2026-01-01T11:00:00Z", "duration": 120,
+          "msdyn_latitude": 0, "msdyn_longitude": 0
+        }],
+        "msdyn_workorder": [{
+          "msdyn_workorderid": "00000000-0000-0000-0000-000000000003", "msdyn_name": "MOCK-WO-001",
+          "msdyn_phoneNumber": "+1-202-555-0105", "msdyn_address1": "3 Fictional Workshop Road",
+          "msdyn_instructions": "Use the fictional demonstration entrance.",
+          "msdyn_workordersummary": "Fictional demonstration task. This paragraph exercises wrapping without customer history.",
+          "_msdyn_serviceaccount_value": "00000000-0000-0000-0000-000000000002",
+          "_msdyn_serviceaccount_value@OData.Community.Display.V1.FormattedValue": "Fictional Sample Company",
+          "_msdyn_serviceaccount_value@Microsoft.Dynamics.CRM.lookuplogicalname": "account",
+          "_msdyn_workordertype_value": "00000000-0000-0000-0000-000000000009",
+          "_msdyn_workordertype_value@OData.Community.Display.V1.FormattedValue": "Sample Inspection",
+          "_msdyn_workordertype_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_workordertype",
+          "_msdyn_primaryincidenttype_value": "00000000-0000-0000-0000-000000000010",
+          "_msdyn_primaryincidenttype_value@OData.Community.Display.V1.FormattedValue": "Sample Task",
+          "_msdyn_primaryincidenttype_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_incidenttype",
+          "_msdyn_priority_value": "00000000-0000-0000-0000-000000000006",
+          "_msdyn_priority_value@OData.Community.Display.V1.FormattedValue": "Standard",
+          "_msdyn_priority_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_priority"
+        }],
+        "account": [{
+          "accountid": "00000000-0000-0000-0000-000000000002", "name": "Fictional Sample Company",
+          "telephone1": "+1-202-555-0103", "emailaddress1": "sample.company@example.com", "websiteurl": "https://example.com/company"
+        }],
+        "bookableresource": [{ "bookableresourceid": "00000000-0000-0000-0000-000000000008", "name": "Fictional Resource One", "resourcetype": 3 }],
+        "bookingstatus": [{ "bookingstatusid": "00000000-0000-0000-0000-000000000005", "name": "Scheduled", "msdyn_statuscolor": "49F249" }],
+        "msdyn_priority": [{ "msdyn_priorityid": "00000000-0000-0000-0000-000000000006", "msdyn_name": "Standard", "msdyn_prioritycolor": "00FF00" }],
+        "msdyn_workordertype": [{ "msdyn_workordertypeid": "00000000-0000-0000-0000-000000000009", "msdyn_name": "Sample Inspection" }],
+        "msdyn_incidenttype": [{ "msdyn_incidenttypeid": "00000000-0000-0000-0000-000000000010", "msdyn_name": "Sample Task" }]
+      }
+    },
+    {
+      "schemaVersion": 2, "name": "MOCK: Account all slots",
+      "description": "Fictional account with every non-image slot populated, six grid cells, labels, and zero-coordinate map links.",
+      "savedAt": "2026-11-09T16:00:00.000Z", "dataSource": "mock",
+      "propertyValues": {
+        "layout": "smart", "hideEmptyFields": true, "showCardBorder": true, "startExpanded": true, "showTitle": true,
+        "subtitleSeparator": " | ", "collapsibleSections": "none", "showDetailIcons": false, "detailLabelStyle": "inline-bold",
+        "titleField": "$name", "subtitleField1": "$primarycontactid", "subtitleField2": "$address1_city", "subtitleField3": "$address1_country",
+        "phoneField1": "$telephone1", "phoneField2": "$telephone2", "emailField": "$emailaddress1", "webField": "$websiteurl",
+        "addressField": "$address1_composite", "latitudeField": "$address1_latitude", "longitudeField": "$address1_longitude",
+        "detailField1": "$description", "detailField2": "$address1_line1", "detailField3": "$address1_country",
+        "fieldLabelColumns": "{\"detailField1\":\"description\",\"detailField2\":\"address1_line1\",\"detailField3\":\"address1_country\",\"gridField1\":\"revenue\",\"gridField2\":\"numberofemployees\",\"gridField3\":\"address1_city\",\"gridField4\":\"address1_postalcode\",\"gridField5\":\"address1_country\",\"gridField6\":\"industrycode\"}",
+        "gridField1": "$revenue", "gridField2": "$numberofemployees", "gridField3": "$address1_city",
+        "gridField4": "$address1_postalcode", "gridField5": "$address1_country", "gridField6": "$industrycode",
+        "tagField1": "@.statuscode", "tagField2": "$industrycode", "tagField3": "Fictional sample"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000002", "typeName": "account", "recordName": "Fictional Sample Company" },
+      "network": { "mode": "online" }, "device": { "preset": "desktop", "host": "Web" },
+      "dataRecords": {
+        "account": [{
+          "accountid": "00000000-0000-0000-0000-000000000002", "name": "Fictional Sample Company",
+          "_primarycontactid_value": "00000000-0000-0000-0000-000000000001",
+          "_primarycontactid_value@OData.Community.Display.V1.FormattedValue": "Fictional Technician One",
+          "_primarycontactid_value@Microsoft.Dynamics.CRM.lookuplogicalname": "contact",
+          "telephone1": "+1-202-555-0103", "telephone2": "+1-202-555-0104",
+          "emailaddress1": "sample.company@example.com", "websiteurl": "https://example.com/company",
+          "address1_composite": "2 Fictional Avenue\nMocktown\n00000\nExampleland",
+          "address1_line1": "2 Fictional Avenue", "address1_city": "Mocktown", "address1_postalcode": "00000",
+          "address1_country": "Exampleland", "address1_latitude": 0, "address1_longitude": 0,
+          "description": "Entirely fictional account notes for a read-only card demonstration.",
+          "revenue": 125000, "numberofemployees": 250, "statuscode": 1,
+          "statuscode@OData.Community.Display.V1.FormattedValue": "Active",
+          "industrycode": 16, "industrycode@OData.Community.Display.V1.FormattedValue": "Sample Industry"
+        }],
+        "contact": [{ "contactid": "00000000-0000-0000-0000-000000000001", "fullname": "Fictional Technician One" }]
+      }
+    },
+    {
+      "schemaVersion": 2, "name": "MOCK: Contact image and collapse",
+      "description": "Fictional contact with inline PNG (no image-service dependency), circle avatar, and all-section collapse.",
+      "savedAt": "2026-11-03T15:15:00.000Z", "dataSource": "mock",
+      "propertyValues": {
+        "layout": "contact", "hideEmptyFields": true, "showCardBorder": true, "startExpanded": true, "showTitle": true,
+        "imageShape": "circle", "collapsibleSections": "all", "detailLabelStyle": "above",
+        "titleField": "$fullname", "imageField": "@.entityimage", "subtitleField1": "$jobtitle",
+        "subtitleField2": "@.parentcustomerid.name", "phoneField1": "$mobilephone", "phoneField2": "$telephone1",
+        "emailField": "$emailaddress1", "webField": "$websiteurl", "addressField": "$address1_composite",
+        "latitudeField": "$address1_latitude", "longitudeField": "$address1_longitude",
+        "detailField1": "$description", "tagField1": "Fictional sample"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000001", "typeName": "contact", "recordName": "Fictional Technician One" },
+      "network": { "mode": "online" }, "device": { "preset": "iphone-14", "host": "Mobile" },
+      "dataRecords": {
+        "contact": [{
+          "contactid": "00000000-0000-0000-0000-000000000001", "fullname": "Fictional Technician One", "jobtitle": "Sample Technician",
+          "mobilephone": "+1-202-555-0101", "telephone1": "+1-202-555-0102",
+          "emailaddress1": "technician.one@example.com", "websiteurl": "https://example.com/technician",
+          "address1_composite": "1 Fictional Lane\nMocktown\n00000\nExampleland", "address1_latitude": 0, "address1_longitude": 0,
+          "description": "Fictional contact notes. No identity or personal history is represented.",
+          "entityimage": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6wAAAABJRU5ErkJggg==",
+          "_parentcustomerid_value": "00000000-0000-0000-0000-000000000002",
+          "_parentcustomerid_value@OData.Community.Display.V1.FormattedValue": "Fictional Sample Company",
+          "_parentcustomerid_value@Microsoft.Dynamics.CRM.lookuplogicalname": "account"
+        }],
+        "account": [{ "accountid": "00000000-0000-0000-0000-000000000002", "name": "Fictional Sample Company" }]
+      }
+    },
+    {
+      "schemaVersion": 2, "name": "MOCK: Form Card mobile wrapping",
+      "description": "Form Card at 320 px with a multiline fictional address and long email, URL, and field values.",
+      "savedAt": "2026-11-09T16:00:00.000Z", "dataSource": "mock",
+      "propertyValues": {
+        "layout": "compact", "hideEmptyFields": true, "showTitle": true, "showCardBorder": true,
+        "collapsibleSections": "none", "titleField": "$name",
+        "phoneField1": "$telephone1", "emailField": "$emailaddress1", "webField": "$websiteurl",
+        "addressField": "$address1_composite", "detailField1": "$description",
+        "fieldLabelColumns": "{\"detailField1\":\"description\",\"gridField1\":\"numberofemployees\",\"gridField2\":\"address1_city\"}",
+        "gridField1": "$numberofemployees", "gridField2": "$address1_city"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000002", "typeName": "account", "recordName": "Fictional Sample Company" },
+      "network": { "mode": "online" },
+      "device": { "preset": "iphone-14", "host": "Mobile", "containerWidth": 320, "containerHeight": null, "isFullBleed": false },
+      "dataRecords": {
+        "account": [{
+          "accountid": "00000000-0000-0000-0000-000000000002", "name": "Fictional Sample Company",
+          "telephone1": "+1-202-555-0103",
+          "emailaddress1": "fictional.demonstration.contact.with.a.long.name@example.com",
+          "websiteurl": "https://example.com/fictional-demonstration-path-with-a-long-identifier",
+          "address1_composite": "3 Fictional Workshop Road\nMocktown\n00000\nExampleland",
+          "description": "Entirely fictional demonstration notes. Labels should remain readable while the values wrap naturally.",
+          "numberofemployees": 250, "address1_city": "FictionalDemonstrationTownWithALongUnbrokenName"
+        }]
+      }
+    },
+    {
+      "schemaVersion": 2, "name": "MOCK: Work order Form Card",
+      "description": "Direct work-order bindings with duration-free grid, status labels, and fictional long details.",
+      "savedAt": "2026-11-03T15:15:00.000Z", "dataSource": "mock",
+      "propertyValues": {
+        "layout": "compact", "hideEmptyFields": true, "showTitle": true, "collapsibleSections": "body-tags", "startExpanded": true,
+        "titleField": "$msdyn_name", "subtitleField1": "$msdyn_serviceaccount",
+        "phoneField1": "$msdyn_phoneNumber", "addressField": "$msdyn_address1",
+        "latitudeField": "$msdyn_latitude", "longitudeField": "$msdyn_longitude",
+        "detailField1": "$msdyn_workordersummary", "detailField2": "$msdyn_instructions",
+        "gridField1": "$msdyn_systemstatus", "tagField1": "$msdyn_systemstatus"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000003", "typeName": "msdyn_workorder", "recordName": "MOCK-WO-001" },
+      "network": { "mode": "online" }, "device": { "preset": "desktop", "host": "Web" },
+      "dataRecords": {
+        "msdyn_workorder": [{
+          "msdyn_workorderid": "00000000-0000-0000-0000-000000000003", "msdyn_name": "MOCK-WO-001",
+          "msdyn_phoneNumber": "+1-202-555-0105", "msdyn_address1": "3 Fictional Workshop Road",
+          "msdyn_latitude": 0, "msdyn_longitude": 0, "msdyn_systemstatus": 690970001,
+          "msdyn_systemstatus@OData.Community.Display.V1.FormattedValue": "Scheduled",
+          "msdyn_workordersummary": "A fictional widget needs a demonstration inspection. This text is deliberately long enough to wrap across multiple lines on a narrow card. No actual customer, asset, or service event is represented.",
+          "msdyn_instructions": "Use the fictional demonstration entrance.",
+          "_msdyn_serviceaccount_value": "00000000-0000-0000-0000-000000000002",
+          "_msdyn_serviceaccount_value@OData.Community.Display.V1.FormattedValue": "Fictional Sample Company",
+          "_msdyn_serviceaccount_value@Microsoft.Dynamics.CRM.lookuplogicalname": "account"
+        }],
+        "account": [{ "accountid": "00000000-0000-0000-0000-000000000002", "name": "Fictional Sample Company" }]
+      }
+    },
+    {
+      "schemaVersion": 2, "name": "MOCK: Asset Form Card",
+      "description": "Fictional asset with product and account lookup targets, device identifiers, and Form Card layout.",
+      "savedAt": "2026-11-03T15:15:00.000Z", "dataSource": "mock",
+      "propertyValues": {
+        "layout": "compact", "hideEmptyFields": true, "showTitle": true, "collapsibleSections": "none",
+        "titleField": "$msdyn_name", "subtitleField1": "$msdyn_product", "subtitleField2": "$msdyn_account",
+        "detailField1": "$msdyn_deviceid", "detailField2": "$msdyn_assettag",
+        "latitudeField": "$msdyn_latitude", "longitudeField": "$msdyn_longitude",
+        "gridField1": "@.statuscode", "tagField1": "@.statuscode"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000007", "typeName": "msdyn_customerasset", "recordName": "Fictional Demonstration Widget" },
+      "network": { "mode": "online" }, "device": { "preset": "desktop", "host": "Web" },
+      "dataRecords": {
+        "msdyn_customerasset": [{
+          "msdyn_customerassetid": "00000000-0000-0000-0000-000000000007", "msdyn_name": "Fictional Demonstration Widget",
+          "msdyn_deviceid": "MOCK-DEVICE-001", "msdyn_assettag": "MOCK-ASSET-001", "msdyn_latitude": 0, "msdyn_longitude": 0,
+          "statuscode": 1, "statuscode@OData.Community.Display.V1.FormattedValue": "Active",
+          "_msdyn_product_value": "00000000-0000-0000-0000-000000000011",
+          "_msdyn_product_value@OData.Community.Display.V1.FormattedValue": "Fictional Widget",
+          "_msdyn_product_value@Microsoft.Dynamics.CRM.lookuplogicalname": "product",
+          "_msdyn_account_value": "00000000-0000-0000-0000-000000000002",
+          "_msdyn_account_value@OData.Community.Display.V1.FormattedValue": "Fictional Sample Company",
+          "_msdyn_account_value@Microsoft.Dynamics.CRM.lookuplogicalname": "account"
+        }],
+        "product": [{ "productid": "00000000-0000-0000-0000-000000000011", "name": "Fictional Widget" }],
+        "account": [{ "accountid": "00000000-0000-0000-0000-000000000002", "name": "Fictional Sample Company" }]
+      }
+    },
+    {
+      "schemaVersion": 2, "name": "MOCK: Sparse contact",
+      "description": "Name-only fictional contact exercises empty-zone hiding without local mock files.",
+      "savedAt": "2026-11-03T15:15:00.000Z", "dataSource": "mock",
+      "propertyValues": {
+        "layout": "smart", "hideEmptyFields": true, "showTitle": true, "titleField": "$fullname",
+        "phoneField1": "$mobilephone", "emailField": "$emailaddress1", "detailField1": "$description"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000001", "typeName": "contact", "recordName": "Fictional Sparse Contact" },
+      "network": { "mode": "online" }, "device": { "preset": "iphone-14", "host": "Mobile" },
+      "dataRecords": {
+        "contact": [{ "contactid": "00000000-0000-0000-0000-000000000001", "fullname": "Fictional Sparse Contact", "mobilephone": null, "emailaddress1": null, "description": null }]
+      }
+    },
+    {
+      "schemaVersion": 2, "name": "MOCK: Empty bound title",
+      "description": "Null bound title and empty fields remain visible as placeholders when hiding is disabled.",
+      "savedAt": "2026-11-03T15:15:00.000Z", "dataSource": "mock",
+      "propertyValues": {
+        "layout": "compact", "hideEmptyFields": false, "showTitle": true,
+        "titleField": "$fullname", "phoneField1": "$mobilephone", "emailField": "$emailaddress1", "detailField1": "$description"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000001", "typeName": "contact", "recordName": "Fictional Empty Record" },
+      "network": { "mode": "online" }, "device": { "preset": "desktop", "host": "Web" },
+      "dataRecords": {
+        "contact": [{ "contactid": "00000000-0000-0000-0000-000000000001", "fullname": null, "mobilephone": null, "emailaddress1": null, "description": null }]
+      }
+    },
+    {
+      "schemaVersion": 2, "name": "MOCK: Collapsed offline booking",
+      "description": "Mock offline booking starts collapsed with a long duration and no live data source.",
+      "savedAt": "2026-11-03T15:15:00.000Z", "dataSource": "mock",
+      "propertyValues": {
+        "layout": "smart", "hideEmptyFields": true, "showTitle": true, "startExpanded": false, "collapsibleSections": "body",
+        "titleField": "$msdyn_workorder", "detailField1": "@msdyn_workordersummary", "gridField1": "@.duration",
+        "gridField2": "$starttime", "gridField3": "$endtime"
+      },
+      "pageContext": { "entityId": "00000000-0000-0000-0000-000000000004", "typeName": "bookableresourcebooking", "recordName": "MOCK-BK-001" },
+      "network": { "mode": "offline" }, "device": { "preset": "iphone-14", "host": "Mobile" },
+      "dataRecords": {
+        "bookableresourcebooking": [{
+          "bookableresourcebookingid": "00000000-0000-0000-0000-000000000004", "name": "MOCK-BK-001", "duration": 150,
+          "starttime": "2026-01-01T09:00:00Z", "endtime": "2026-01-01T11:30:00Z",
+          "_msdyn_workorder_value": "00000000-0000-0000-0000-000000000003",
+          "_msdyn_workorder_value@OData.Community.Display.V1.FormattedValue": "MOCK-WO-001",
+          "_msdyn_workorder_value@Microsoft.Dynamics.CRM.lookuplogicalname": "msdyn_workorder"
+        }],
+        "msdyn_workorder": [{
+          "msdyn_workorderid": "00000000-0000-0000-0000-000000000003", "msdyn_name": "MOCK-WO-001",
+          "msdyn_workordersummary": "Fictional offline demonstration summary."
+        }]
+      }
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+name: PCF Build Loop
+
+# ---------------------------------------------------------------------------
+# PCF Workbench AI Build Loop — copy this file into your PCF project at
+# .github/workflows/pcf-loop.yml and adjust the three variables under `env:`.
+#
+# What it does on every PR (and push to main):
+#   1. Builds your PCF control with `npm run build`.
+#   2. Runs a pinned published PCF Workbench against the production bundle.
+#   3. Uploads report.json + screenshot.png as a workflow artifact.
+#   4. Posts a sticky comment on the PR with pass/fail + perf-budget summary.
+#   5. Fails the workflow (red ❌) if the loop reports `warn` or `fail`.
+#
+# Full reference: https://github.com/jaduplesms/PCF-Workbench/blob/main/harness/docs/ai-build-loop.md
+# ---------------------------------------------------------------------------
+
+on:
+  pull_request:
+    paths:
+      - '**/ControlManifest.Input.xml'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.css'
+      - '**/data.json'
+      - '**/test-scenarios.json'
+      - '**/package.json'
+      - '**/package-lock.json'
+      - '.github/workflows/pcf-loop.yml'
+      - '.github/workflows/release.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: pcf-loop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # ── EDIT THESE THREE ───────────────────────────────────────────────────
+  # Project root that contains package.json with `npm run build`.
+  PCF_PROJECT_DIR: './InfoCardControl'
+  # Control dir (the one containing ControlManifest.Input.xml).
+  PCF_CONTROL_DIR: './InfoCardControl/InfoCard'
+  # Pin the published Workbench version; bump deliberately.
+  PCF_WORKBENCH_VERSION: '1.2.0'
+  # ───────────────────────────────────────────────────────────────────────
+
+jobs:
+  loop:
+    name: Build loop (${{ matrix.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: smart
+            scenario: 'MOCK: Booking related fields'
+          - id: contact
+            scenario: 'MOCK: Contact image and collapse'
+          - id: compact
+            scenario: 'MOCK: Work order Form Card'
+          - id: offline
+            scenario: 'MOCK: Collapsed offline booking'
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout PCF project
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Install Linux system deps (libsecret for keytar)
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
+
+      - name: Install project deps
+        working-directory: ${{ env.PCF_PROJECT_DIR }}
+        run: npm ci
+
+      - name: Build PCF control
+        working-directory: ${{ env.PCF_PROJECT_DIR }}
+        run: npm run build -- --buildMode production
+
+      - name: Install Playwright Chromium
+        run: |
+          npx --yes --package "@pcfworkbench/cli@${PCF_WORKBENCH_VERSION}" \
+            --package @fluentui/react-icons@2.0.327 playwright install --with-deps chromium
+
+      - name: Run AI build loop
+        id: loop
+        working-directory: ${{ runner.temp }}
+        run: |
+          npx --yes --package "@pcfworkbench/cli@${PCF_WORKBENCH_VERSION}" \
+            --package @fluentui/react-icons@2.0.327 pcfworkbench loop \
+            --path "${GITHUB_WORKSPACE}/${PCF_CONTROL_DIR}" \
+            --skip-build \
+            --timeout 300000 \
+            --scenario "${{ matrix.scenario }}" \
+            --out "${GITHUB_WORKSPACE}/pcf-loop-reports/${{ matrix.id }}"
+        continue-on-error: true
+
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pcf-loop-reports-${{ matrix.id }}
+          path: pcf-loop-reports/
+          retention-days: 30
+
+      - name: Post PR comment
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && always()
+        uses: actions/github-script@v7
+        env:
+          SCENARIO_ID: ${{ matrix.id }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const scenarioId = process.env.SCENARIO_ID;
+            const marker = `<!-- pcf-build-loop-${scenarioId} -->`;
+            const reportPath = path.join('pcf-loop-reports', scenarioId, 'report.json');
+            if (!fs.existsSync(reportPath)) {
+              core.warning('report.json not found, skipping PR comment');
+              return;
+            }
+
+            const r = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+            const icon = { pass: '✅', warn: '⚠️', fail: '❌' };
+            const status = r.summary?.status ?? 'fail';
+            const headline = r.summary?.headline ?? '(no headline)';
+
+            const buildLine = r.build?.ok
+              ? '✅ ok'
+              : `❌ ${(r.build?.errors ?? []).length} error(s)`;
+            const renderLine = r.harness?.ok
+              ? '✅ rendered'
+              : `❌ ${r.harness?.error ?? 'did not render'}`;
+            const leaks = r.harness?.report?.leaks?.length ?? 0;
+            const leaksLine = leaks === 0 ? '✅ none' : `⚠️ ${leaks} leak(s)`;
+
+            let budgetLine = '— (no budget configured)';
+            if (r.budget) {
+              if (r.budget.status === 'pass') {
+                budgetLine = '✅ all metrics within budget';
+              } else {
+                const vs = (r.budget.violations ?? [])
+                  .map(v => `${v.severity === 'fail' ? '❌' : '⚠️'} ` +
+                    `\`${v.metric}\` ${v.actual} (${v.severity} >${v.budget})`)
+                  .join('<br>');
+                budgetLine = `${icon[r.budget.status]} ${r.budget.status}<br>${vs}`;
+              }
+            }
+
+            const perf = r.harness?.report?.performance ?? {};
+            const lifecycle = r.harness?.report?.lifecycle ?? {};
+            const perfLine =
+              `firstUpdateView: ${lifecycle.firstUpdateViewMs ?? '—'}ms · ` +
+              `avgRender: ${perf.avgRenderTimeMs ?? '—'}ms · ` +
+              `renders: ${perf.renderCount ?? 0}`;
+
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/` +
+              `${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const body = [
+              marker,
+              `### 🤖 PCF Build Loop (${scenarioId}) — ${icon[status]} ${status.toUpperCase()}`,
+              ``,
+              `**${headline}**`,
+              ``,
+              `| Check | Result |`,
+              `| --- | --- |`,
+              `| Build | ${buildLine} |`,
+              `| Render | ${renderLine} |`,
+              `| Leaks | ${leaksLine} |`,
+              `| Budget | ${budgetLine} |`,
+              `| Perf | ${perfLine} |`,
+              ``,
+              `📦 Full report + screenshot: [download artifact](${runUrl}#artifacts)`,
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find(c =>
+              c.user.type === 'Bot' && c.body?.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Fail job if loop did not pass
+        if: steps.loop.outcome != 'success'
+        run: |
+          echo "::error::PCF build loop returned non-zero exit code. See artifact for details."
+          exit 1

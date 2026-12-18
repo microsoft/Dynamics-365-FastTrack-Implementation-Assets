@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<manifest>
+  <control namespace="Sample" constructor="InfoCard"           version="4.4.23"
+           display-name-key="InfoCard (Sample)"
+           description-key="Compact read-only info card with slot-based layout. Bind to table columns or use related field syntax for entity data."
+           control-type="virtual">
+
+    <external-service-usage enabled="false">
+    </external-service-usage>
+
+    <feature-usage>
+      <uses-feature name="WebAPI" required="false" />
+      <uses-feature name="Utility" required="false" />
+    </feature-usage>
+
+    <type-group name="fieldTypes">
+      <type>SingleLine.Text</type>
+      <type>SingleLine.Email</type>
+      <type>SingleLine.Phone</type>
+      <type>SingleLine.URL</type>
+      <type>SingleLine.TextArea</type>
+      <type>Multiple</type>
+      <type>Whole.None</type>
+      <type>Currency</type>
+      <type>FP</type>
+      <type>Decimal</type>
+      <type>DateAndTime.DateOnly</type>
+      <type>DateAndTime.DateAndTime</type>
+      <type>OptionSet</type>
+      <type>MultiSelectOptionSet</type>
+      <type>TwoOptions</type>
+      <type>Lookup.Simple</type>
+    </type-group>
+
+    <!-- CONFIG (12 properties) -->
+    <property name="layout" display-name-key="Layout Mode"
+              description-key="Card layout. Smart Card = collapsible header summary with body on tap (best for mobile lists). Contact Card = full vCard-style block with action buttons. Form Card = labelled read-only rows grouped into form-style sections."
+              of-type="Enum" usage="input" required="false">
+      <value name="smart"   display-name-key="Smart Card">smart</value>
+      <value name="contact" display-name-key="Contact Card">contact</value>
+      <value name="compact" display-name-key="Form Card">compact</value>
+    </property>
+    <property name="hideEmptyFields" display-name-key="Hide Empty Fields"
+              description-key="Hide rows whose value is blank or ---. Recommended ON for mobile to keep cards tight. Default true."
+              of-type="TwoOptions" usage="input" required="false" />
+    <property name="showCardBorder" display-name-key="Show Card Border"
+              description-key="Wrap the card in a border + shadow. Turn off when embedding inside another container that already provides chrome. Default true."
+              of-type="TwoOptions" usage="input" required="false" />
+    <property name="showVersionInfo" display-name-key="Show Version Info"
+              description-key="Show a small version badge in the bottom-right. Useful while validating mobile cache refresh; turn off in production."
+              of-type="TwoOptions" usage="input" required="false" />
+    <property name="startExpanded" display-name-key="Start Expanded"
+              description-key="Smart layout only. True = body visible on load; false = collapsed to header until tapped. Default true."
+              of-type="TwoOptions" usage="input" required="false" />
+    <property name="showTitle" display-name-key="Show Title"
+              description-key="Show the title field in the card header. Set to false when the form section header already provides the title. Default true."
+              of-type="TwoOptions" usage="input" required="false" />
+    <property name="subtitleSeparator" display-name-key="Subtitle Separator"
+              description-key="Separator rendered between subtitle parts in the card header. Defaults to a middle dot (·). Set to e.g.  |  or  —  to taste."
+              of-type="SingleLine.Text" usage="input" required="false" />
+    <property name="titlePrefix" display-name-key="Title Prefix"
+              description-key="Optional muted-colour prefix rendered before the title (e.g. Case: , Work Order: ). Useful when the form section header doesnt already announce the record type. Plain literal — no template syntax."
+              of-type="SingleLine.Text" usage="input" required="false" />
+    <property name="imageShape" display-name-key="Image Shape"
+              description-key="Shape of the avatar or entity image in the header. Rounded rectangle (default) preserves logos and people photos equally well; circle is more avatar-like for contact or user records; square has no rounding. No effect when Image or Avatar is empty."
+              of-type="Enum" usage="input" required="false">
+      <value name="rounded" display-name-key="Rounded Rectangle">rounded</value>
+      <value name="circle"  display-name-key="Circle">circle</value>
+      <value name="square"  display-name-key="Square">square</value>
+    </property>
+    <property name="collapsibleSections" display-name-key="Collapsible Sections"
+              description-key="Which card sections collapse when the maker / user taps the header. None disables collapse entirely (always fully visible). Body (default) collapses Detail rows + Grid fields — current Smart-layout behaviour. Body + Tags also hides tag chips. All hides everything below the header — contact rows, body, tags. Applies to Smart Card, Contact Card, and Form Card."
+              of-type="Enum" usage="input" required="false">
+      <value name="none"      display-name-key="None">none</value>
+      <value name="body"      display-name-key="Body (Details + Grid)">body</value>
+      <value name="body-tags" display-name-key="Body + Tags">body-tags</value>
+      <value name="all"       display-name-key="All (Below Header)">all</value>
+    </property>
+    <property name="showDetailIcons" display-name-key="Show Detail Icons"
+              description-key="Show the auto-detected leading icon (✏️ instructions, 📋 summary, 📝 notes, etc.) on Smart and Contact detail rows. Set to false when the maker prefers plain text rows or has chosen to show field labels via Detail Label Style. Default true. No effect on Form Card (which uses label:value format)."
+              of-type="TwoOptions" usage="input" required="false" />
+    <property name="detailLabelStyle" display-name-key="Detail Label Style"
+              description-key="How to render the fields display name on Smart and Contact detail rows. None (default) shows only the value — current behaviour. Inline Bold prefixes the value with the bolded display name (e.g. **Instructions:** Access via back garden) — reads like prose. Above renders the display name as a small caps heading on its own line above the value. No effect on Form Card (which already shows labels)."
+              of-type="Enum" usage="input" required="false">
+      <value name="none"        display-name-key="None (Value Only)">none</value>
+      <value name="inline-bold" display-name-key="Inline Bold">inline-bold</value>
+      <value name="above"       display-name-key="Above (Heading)">above</value>
+    </property>
+
+    <!-- HEADER (1 bound + 3 subtitles + 1 image) -->
+    <property name="titleField" display-name-key="Title"
+              description-key="Main heading. Bind to the records primary name column (e.g. account.name, msdyn_workorder.msdyn_name). When bound to a lookup column, related-field syntax (@column) on other slots fetches from the lookup target."
+              of-type-group="fieldTypes" usage="bound" required="true" />
+    <property name="imageField" display-name-key="Image / Avatar"
+              description-key="Optional Dataverse image column shown with the title in Smart and Contact layouts. Use @.entityimage for an image on the current record, or related-field syntax such as @jdp_workorderimage to read an image from the title lookup record. Raw Dataverse base64 image values are supported; image URLs remain supported for backwards compatibility."
+              of-type="SingleLine.Text" usage="input" required="false" />
+    <property name="subtitleField1" display-name-key="Subtitle 1"
+              description-key="Shown under title, dot-separated. Bind a column (e.g. jobtitle) or use @column to pull from the titles lookup target (e.g. @msdyn_serviceaccount)."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="subtitleField2" display-name-key="Subtitle 2"
+              description-key="Secondary subtitle. Same syntax as Subtitle 1. Tip: use status or category columns here for at-a-glance context."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="subtitleField3" display-name-key="Subtitle 3"
+              description-key="Tertiary subtitle, dot-separated after the others. Use sparingly to avoid header crowding."
+              of-type-group="fieldTypes" usage="input" required="false" />
+
+    <!-- CONTACT (4 properties) -->
+    <property name="phoneField1" display-name-key="Phone 1"
+              description-key="Tap-to-call button. Bind a phone column (e.g. telephone1, mobilephone) or @msdyn_phonenumber from a related work order."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="phoneField2" display-name-key="Phone 2"
+              description-key="Secondary tap-to-call button. Common pattern: phoneField1=mobile, phoneField2=@account.telephone1 (office)."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="emailField" display-name-key="Email"
+              description-key="Tap-to-email button. Bind an email column (e.g. emailaddress1) or @relatedlookup.emailaddress1."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="webField" display-name-key="Website"
+              description-key="Tap-to-open URL button. Bind a URL column (e.g. websiteurl)."
+              of-type-group="fieldTypes" usage="input" required="false" />
+
+    <!-- ADDRESS (3 properties) -->
+    <property name="addressField" display-name-key="Address"
+              description-key="Single-line address row. Bind a composite address column (e.g. address1_composite) or @msdyn_address1 from a related record. Becomes a tappable map link when Latitude/Longitude are also set."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="latitudeField" display-name-key="Latitude"
+              description-key="Latitude for the map link (e.g. address1_latitude, msdyn_latitude). Required alongside Longitude to make Address tappable."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="longitudeField" display-name-key="Longitude"
+              description-key="Longitude for the map link (e.g. address1_longitude, msdyn_longitude). Required alongside Latitude to make Address tappable."
+              of-type-group="fieldTypes" usage="input" required="false" />
+
+    <!-- DETAILS (3 properties) -->
+    <property name="detailField1" display-name-key="Detail 1"
+              description-key="Icon + text info row, ideal for longer narrative columns like instructions or summary (e.g. msdyn_instructions, description)."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="detailField2" display-name-key="Detail 2"
+              description-key="Icon + text info row. Example: @msdyn_workordersummary on a booking form."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="detailField3" display-name-key="Detail 3"
+              description-key="Icon + text info row. Use for any read-only narrative the technician needs at a glance."
+              of-type-group="fieldTypes" usage="input" required="false" />
+
+    <!-- GRID (6 properties) -->
+    <property name="gridField1" display-name-key="Grid 1"
+              description-key="Key-value cell in 2-column grid. Best for short scalar values (e.g. starttime, duration, revenue). Label is the column display name."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="gridField2" display-name-key="Grid 2"
+              description-key="Key-value cell in 2-column grid (e.g. endtime, numberofemployees)."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="gridField3" display-name-key="Grid 3"
+              description-key="Key-value cell in 2-column grid (e.g. duration, msdyn_estimatedarrivaltime)."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="gridField4" display-name-key="Grid 4"
+              description-key="Key-value cell in 2-column grid. Supports @column related-field syntax for cross-entity values."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="gridField5" display-name-key="Grid 5"
+              description-key="Key-value cell in 2-column grid."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="gridField6" display-name-key="Grid 6"
+              description-key="Key-value cell in 2-column grid."
+              of-type-group="fieldTypes" usage="input" required="false" />
+
+    <!-- TAGS (3 properties) -->
+    <property name="tagField1" display-name-key="Tag 1"
+              description-key="Compact chip/pill badge. Best for status/category lookups or option sets (e.g. bookingstatus, statuscode, msdyn_priority). Picks up status colour when available."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="tagField2" display-name-key="Tag 2"
+              description-key="Compact chip/pill badge (e.g. @msdyn_primaryincidenttype, industrycode)."
+              of-type-group="fieldTypes" usage="input" required="false" />
+    <property name="tagField3" display-name-key="Tag 3"
+              description-key="Compact chip/pill badge (e.g. @msdyn_priority)."
+              of-type-group="fieldTypes" usage="input" required="false" />
+
+    <property name="fieldLabelColumns" display-name-key="Field Label Columns"
+              description-key="Optional JSON mapping of Detail/Grid slot names to current-table column logical names when the host omits binding metadata. Example: {&quot;gridField1&quot;:&quot;revenue&quot;,&quot;detailField1&quot;:&quot;description&quot;}. Resolves localized labels only; existing values and bindings remain unchanged. Related-field expressions already resolve their own labels."
+              of-type="SingleLine.Text" usage="input" required="false" />
+
+    <resources>
+      <code path="index.ts" order="1"/>
+      <resx path="strings/SampleInfoCard.1033.resx" version="1.0.0" />
+      <resx path="strings/SampleInfoCard.1031.resx" version="1.0.0" />
+      <resx path="strings/SampleInfoCard.1034.resx" version="1.0.0" />
+      <resx path="strings/SampleInfoCard.1036.resx" version="1.0.0" />
+      <resx path="strings/SampleInfoCard.1040.resx" version="1.0.0" />
+      <resx path="strings/SampleInfoCard.1041.resx" version="1.0.0" />
+      <resx path="strings/SampleInfoCard.1043.resx" version="1.0.0" />
+      <platform-library name="React" version="16.8.6" />
+      <platform-library name="Fluent" version="9.46.2" />
+    </resources>
+
+  </control>
+</manifest>
