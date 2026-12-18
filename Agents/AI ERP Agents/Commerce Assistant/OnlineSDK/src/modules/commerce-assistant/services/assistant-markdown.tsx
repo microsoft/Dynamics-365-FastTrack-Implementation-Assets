@@ -1,0 +1,140 @@
+/*!
+ * Copyright (c) Microsoft Corporation.
+ * All rights reserved. See LICENSE in the project root for license information.
+ */
+
+import { ICommerceApiSettings } from '@msdyn365-commerce/core';
+import { generateImageUrl } from '@msdyn365-commerce-modules/retail-actions';
+import * as React from 'react';
+
+import { assistantStyles } from '../commerce-assistant.styles';
+
+const INLINE_MARKDOWN_PATTERN = /!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|\*\*(.+?)\*\*|https:\/\/[^\s<>]+/g;
+const PRODUCT_IMAGE_PATH_PATTERN = /^\/?Products\/[A-Za-z0-9 ._/-]+\.(?:png|jpe?g|webp|gif)$/i;
+
+const getProductImageUrl = (imagePath: string, apiSettings: ICommerceApiSettings): string | undefined => {
+    let path = imagePath;
+    try {
+        if (/^https:\/\//i.test(path)) {
+            if (!apiSettings.baseImageUrl) {
+                return undefined;
+            }
+            const imageUrl = new URL(path);
+            const mediaUrl = new URL(apiSettings.baseImageUrl);
+            if (
+                imageUrl.origin !== mediaUrl.origin ||
+                imageUrl.pathname !== mediaUrl.pathname ||
+                imageUrl.username ||
+                imageUrl.password ||
+                !imageUrl.searchParams.has('fileName')
+            ) {
+                return undefined;
+            }
+
+            path = imageUrl.searchParams.get('fileName') ?? '';
+        } else {
+            path = decodeURIComponent(path);
+        }
+    } catch {
+        return undefined;
+    }
+
+    const normalizedPath = path.replace(/^\//, '');
+    if (!PRODUCT_IMAGE_PATH_PATTERN.test(path) || normalizedPath.split('/').some(segment => segment === '.' || segment === '..')) {
+        return undefined;
+    }
+
+    return generateImageUrl(normalizedPath, apiSettings);
+};
+
+const getLinkUrl = (value: string): string | undefined => {
+    try {
+        const decoded = decodeURIComponent(value);
+        if (
+            /[\\\s]/.test(decoded) ||
+            Array.from(decoded).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+        ) {
+            return undefined;
+        }
+
+        if (value.startsWith('/') && !decoded.startsWith('//')) {
+            return value;
+        }
+
+        const url = new URL(value);
+        return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+/**
+ * Renders safe links, Commerce product images and bold text without interpreting HTML.
+ * @param text - Raw assistant reply.
+ * @param apiSettings - Current storefront API settings used to resolve Commerce image paths.
+ * @returns The reply as React elements.
+ */
+export const renderAssistantText = (text: string, apiSettings: ICommerceApiSettings): React.ReactNode => {
+    return text.split('\n').map((line, lineIndex) => {
+        const content: React.ReactNode[] = [];
+        let lastIndex = 0;
+        let match: RegExpExecArray | null;
+        let segmentIndex = 0;
+
+        INLINE_MARKDOWN_PATTERN.lastIndex = 0;
+        while ((match = INLINE_MARKDOWN_PATTERN.exec(line)) !== null) {
+            if (match.index > lastIndex) {
+                content.push(line.slice(lastIndex, match.index));
+            }
+
+            if (match[1] !== undefined) {
+                const imageUrl = getProductImageUrl(match[2], apiSettings);
+                content.push(
+                    imageUrl ? (
+                        <img key={`${lineIndex}-${segmentIndex}`} src={imageUrl} alt={match[1]} style={assistantStyles.productImage} />
+                    ) : (
+                        match[1]
+                    )
+                );
+            } else if (match[5] !== undefined) {
+                content.push(<strong key={`${lineIndex}-${segmentIndex}`}>{match[5]}</strong>);
+            } else {
+                const isMarkdownLink = match[3] !== undefined;
+                const rawUrl = isMarkdownLink ? match[4] : match[0].replace(/[.,;:!?)\]]+$/, '');
+                const label = isMarkdownLink ? match[3] : rawUrl;
+                const href = getLinkUrl(rawUrl);
+                content.push(
+                    href ? (
+                        <a
+                            key={`${lineIndex}-${segmentIndex}`}
+                            href={href}
+                            target='_blank'
+                            rel='noopener noreferrer'
+                            style={{ color: 'inherit', textDecoration: 'underline', overflowWrap: 'anywhere' }}
+                        >
+                            {label}
+                        </a>
+                    ) : (
+                        label
+                    )
+                );
+                if (!isMarkdownLink) {
+                    content.push(match[0].slice(rawUrl.length));
+                }
+            }
+
+            segmentIndex += 1;
+            lastIndex = INLINE_MARKDOWN_PATTERN.lastIndex;
+        }
+
+        if (lastIndex < line.length) {
+            content.push(line.slice(lastIndex));
+        }
+
+        return (
+            <div key={lineIndex} className='ms-commerce-assistant__line'>
+                {line.length > 0 ? content : '\u00a0'}
+            </div>
+        );
+    });
+};

@@ -1,0 +1,142 @@
+{
+	"$type": "contentModule",
+	"friendlyName": "Commerce assistant",
+	"name": "commerce-assistant",
+	"description": "Storefront chat assistant that sends shopper prompts to the Commerce assistant API Management gateway.",
+	"categories": [
+		"container",
+		"Promotions",
+		"Marketing",
+		"header",
+		"sub-header",
+		"footer",
+		"sub-footer",
+		"header_menuBar",
+		"header_search",
+		"header_cartIcon",
+		"header_siteOptions",
+		"header_storeSelector",
+		"header_distributorSelector",
+		"footerCategory_content",
+		"carousel_content",
+		"accordian_accordianItems",
+		"tab-item",
+		"tileList_tileListItems",
+		"interactiveFeatureCollection_interactiveFeatureCollectionItems",
+		"socialShare_socialShareItems",
+		"quickview",
+		"product-comparison-button",
+		"product-comparison-preview",
+		"buybox_mediaGallery",
+		"buybox_storeSelector",
+		"buybox_textBlock",
+		"buybox_socialShare",
+		"buybox_map",
+		"cart_storeSelector",
+		"cart_paymentExpress",
+		"checkout_checkoutInformation",
+		"checkout-order-confirmation",
+		"checkout-terms-and-conditions",
+		"checkoutExpressPaymentContainer_primary",
+		"checkoutSectionContainer_primary",
+		"loyaltyTerms_serviceTerms",
+		"businessSignUp_address",
+		"distributor_map",
+		"azure-maps",
+		"Bulk purchase"
+	],
+	"config": {
+		"heading": {
+			"friendlyName": "Heading",
+			"description": "Heading rendered above the assistant launcher",
+			"$ref": "@msdyn365-commerce-modules/definitions/dist/src/Heading.json#/definitions/heading"
+		},
+		"apimChatEndpoint": {
+			"friendlyName": "APIM chat endpoint",
+			"description": "Full HTTPS URL of the API Management chat operation, for example https://apim.example.com/commerce-assistant-ecommerce/chat",
+			"type": "string",
+			"scope": "module",
+			"required": true
+		},
+		"openByDefault": {
+			"friendlyName": "Open by default",
+			"description": "Render the assistant panel expanded when the page loads",
+			"type": "boolean",
+			"default": false
+		},
+		"className": {
+			"friendlyName": "Custom CSS class name",
+			"description": "Provide a custom css class name defined in the theme pack to target the CSS for this module",
+			"type": "string",
+			"default": ""
+		},
+		"clientRender": {
+			"friendlyName": "Render module client side",
+			"description": "Enabling this property will cause the module to load its Javascript chunk and render on the client based on the user view port.",
+			"type": "boolean",
+			"default": true
+		}
+	},
+	"resources": {
+		"launcherText": {
+			"comment": "Text shown on the button that opens the assistant",
+			"value": "Ask Adventure Works"
+		},
+		"launcherAriaLabel": {
+			"comment": "Aria label for the button that opens the assistant",
+			"value": "Open Ask Adventure Works"
+		},
+		"panelTitle": {
+			"comment": "Title of the assistant panel",
+			"value": "Ask Adventure Works"
+		},
+		"closeButtonAriaLabel": {
+			"comment": "Aria label for the button that closes the assistant panel",
+			"value": "Close the commerce assistant"
+		},
+		"greetingText": {
+			"comment": "First assistant message shown in the transcript",
+			"value": "Hi! Ask me about products."
+		},
+		"inputPlaceholder": {
+			"comment": "Placeholder text of the message input",
+			"value": "Type your question"
+		},
+		"inputAriaLabel": {
+			"comment": "Aria label of the message input",
+			"value": "Message for the commerce assistant"
+		},
+		"inputLimitText": {
+			"comment": "Message length limit shown below the composer",
+			"value": "Maximum 4,000 characters per message."
+		},
+		"sendButtonText": {
+			"comment": "Text on the send button",
+			"value": "Send"
+		},
+		"sendButtonAriaLabel": {
+			"comment": "Aria label for the send button",
+			"value": "Send the message to the commerce assistant"
+		},
+		"thinkingText": {
+			"comment": "Text shown while waiting for the gateway response",
+			"value": "Thinking..."
+		},
+		"transcriptAriaLabel": {
+			"comment": "Aria label of the conversation transcript region",
+			"value": "Commerce assistant conversation"
+		},
+		"genericErrorText": {
+			"comment": "Message shown when the gateway call fails without a specific reason",
+			"value": "The assistant is unavailable right now. Please try again."
+		},
+		"conversationUnavailableText": {
+			"comment": "Message shown when the existing conversation is unavailable and has been reset",
+			"value": "Your conversation is no longer available. It has been reset. Send your message again to start a new conversation."
+		},
+		"notConfiguredText": {
+			"comment": "Message shown to authors when the APIM endpoint is missing or invalid",
+			"value": "Set a valid HTTPS API Management chat endpoint in the module configuration."
+		}
+	}
+}
