@@ -16,6 +16,7 @@
   "maxOutputTokens": 4096,
   "rateLimitCalls": 15,
   "allowedTools": [ "search_products", "get_product_by_id" ],
+  "authenticatedTools": [ "search_products", "get_product_by_id", "get_cart", "add_product_to_cart", "update_cart_line", "search_orders", "get_order_details" ],
   "identityProfiles": [
     {
       "discoveryUrl": "https://<customer-identity-host>/<tenant>/<policy>/v2.0/.well-known/openid-configuration",

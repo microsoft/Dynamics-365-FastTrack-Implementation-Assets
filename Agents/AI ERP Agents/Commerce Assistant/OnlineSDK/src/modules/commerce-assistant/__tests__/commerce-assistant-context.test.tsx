@@ -54,7 +54,10 @@ describe('Commerce Assistant conversation context', () => {
         const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
         expect(headers.Authorization).toBe(token ? `Bearer ${token}` : undefined);
         expect(!!headers['X-Commerce-Assistant-Session']).toBe(!token);
-        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ message: 'Hello' });
+        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
+            message: 'Hello',
+            context: { storefront: { channelCustomerType: 'B2B' } }
+        });
     });
 
     it('keeps focus and permits drafting while preventing a second request', async () => {
@@ -149,7 +152,7 @@ describe('Commerce Assistant conversation context', () => {
         expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('Conversation reset.');
     });
 
-    it('sends only APIM-consumed context and starts a new conversation when the store changes', async () => {
+    it('restores allowlisted storefront context and starts a new conversation when the store changes', async () => {
         const props = ({
             config: { apimChatEndpoint: 'https://assistant.example.test/chat' },
             resources: { greetingText: 'Hello', genericErrorText: 'Error' },
@@ -188,7 +191,15 @@ describe('Commerce Assistant conversation context', () => {
         };
         await send();
         await send();
-        const context = { apiSettings: { channelId: '5637144607' } };
+        const context = expect.objectContaining({
+            apiSettings: { channelId: '5637144607' },
+            storefront: expect.objectContaining({
+                FirstName: 'Alex',
+                locale: 'en-US',
+                routes: { cart: '/cart' },
+                currentProduct: { productId: '123', name: 'Coat' }
+            })
+        });
         expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ message: 'Hello', context });
         const secondBody = JSON.parse(fetchMock.mock.calls[1][1]?.body as string);
         expect(secondBody).toEqual({ message: 'Hello', previous_response_id: 'reply-1', context });
@@ -227,7 +238,10 @@ describe('Commerce Assistant conversation context', () => {
         });
         await send();
         const newChannelBody = JSON.parse(fetchMock.mock.calls[3][1]?.body as string);
-        expect(newChannelBody).toEqual({ message: 'Hello', context: { apiSettings: { channelId: '5637144608' } } });
+        expect(newChannelBody).toEqual({
+            message: 'Hello',
+            context: expect.objectContaining({ apiSettings: { channelId: '5637144608' } })
+        });
 
         await act(async () => {
             renderer.update(
@@ -249,9 +263,33 @@ describe('Commerce Assistant conversation context', () => {
         expect(changedCartBody).toEqual({
             message: 'Hello',
             previous_response_id: 'reply-1',
-            context: { apiSettings: { channelId: '5637144608' } }
+            context: expect.objectContaining({ apiSettings: { channelId: '5637144608' } })
         });
-        expect(getCartState).not.toHaveBeenCalled();
+        expect(getCartState).toHaveBeenCalledTimes(5);
+        expect(fetchMock.mock.calls[4][1]?.body).not.toMatch(/activeCart|ShippingAddress|TotalItems|getCartCookie/);
+    });
+
+    it.each([true, false])('uses and refreshes the SDK cart without replaying a request (gateway success: %s)', async ok => {
+        const refreshCart = jest.fn().mockResolvedValue({ status: 'SUCCESS' });
+        (getCartState as jest.Mock).mockResolvedValue({ cart: { Id: 'actual-storefront-cart' }, refreshCart });
+        fetchMock.mockResolvedValue({
+            ok,
+            status: ok ? 200 : 502,
+            text: async () => (ok ? '{"id":"reply-1","output":[]}' : '{}')
+        });
+        const props = ({
+            config: { apimChatEndpoint: 'https://assistant.example.test/chat' },
+            resources: { greetingText: 'Hello', genericErrorText: 'Error', cartRefreshErrorText: 'Check your cart before retrying.' },
+            context: { request: { apiSettings: {}, user: { token: 'shopper-token' } }, actionContext: {} },
+            telemetry: { error: jest.fn() },
+            renderView: (viewProps: ICommerceAssistantViewProps) => <div>{viewProps.composer}</div>
+        } as unknown) as ICommerceAssistantProps<ICommerceAssistantData>;
+        const renderer = TestRenderer.create(<CommerceAssistant {...props} />);
+        await act(async () => renderer.root.findByType('input').props.onChange({ target: { value: 'Add that shirt' } }));
+        await act(async () => renderer.root.findByType('button').props.onClick());
+        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string).context.cartId).toBe('actual-storefront-cart');
+        expect(refreshCart).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('ignores Enter while composing and the legacy IME key-code fallback', async () => {
@@ -380,7 +418,7 @@ describe('Commerce Assistant conversation context', () => {
         expect(restartedRequest.previous_response_id).toBeUndefined();
     });
 
-    it.each([undefined, 'shopper-token'])('sends without reading cart state for token %s', async token => {
+    it.each([undefined, 'shopper-token'])('reads SDK cart only when authenticated, never raw cookies, for token %s', async token => {
         const props = ({
             config: { apimChatEndpoint: 'https://assistant.example.test/chat' },
             resources: { greetingText: 'Hello', genericErrorText: 'Error' },
@@ -405,9 +443,11 @@ describe('Commerce Assistant conversation context', () => {
             renderer.root.findByType('button').props.onClick();
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(getCartState).not.toHaveBeenCalled();
+        expect(getCartState).toHaveBeenCalledTimes(token ? 1 : 0);
         expect(props.context.request.cookies.getCartCookie).not.toHaveBeenCalled();
-        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ message: 'Hello' });
+        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual(
+            token ? { message: 'Hello', context: { storefront: { IsAuthenticated: true } } } : { message: 'Hello' }
+        );
     });
 
     it('discards a pending response after the shopper changes', async () => {
@@ -455,7 +495,7 @@ describe('Commerce Assistant conversation context', () => {
         expect(JSON.stringify(renderer.toJSON())).not.toContain('Previous shopper reply');
     });
 
-    it('sends the updated token without reading cart state after a shopper change', async () => {
+    it('sends the updated token and SDK context after a shopper change', async () => {
         const props = ({
             config: { apimChatEndpoint: 'https://assistant.example.test/chat' },
             resources: { greetingText: 'Hello', genericErrorText: 'Error' },
@@ -490,8 +530,11 @@ describe('Commerce Assistant conversation context', () => {
             renderer.root.findByType('button').props.onClick();
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(getCartState).not.toHaveBeenCalled();
+        expect(getCartState).toHaveBeenCalledTimes(1);
         expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>).Authorization).toBe('Bearer second-token');
-        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ message: 'Hello' });
+        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
+            message: 'Hello',
+            context: { storefront: { AccountNumber: 'account-1', IsAuthenticated: true } }
+        });
     });
 });

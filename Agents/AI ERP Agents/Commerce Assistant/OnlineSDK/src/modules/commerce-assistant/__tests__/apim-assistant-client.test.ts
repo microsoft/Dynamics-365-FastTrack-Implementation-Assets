@@ -6,6 +6,7 @@
 import {
     ASSISTANT_REQUEST_TIMEOUT_MS,
     AssistantGatewayError,
+    IApimAssistantClientOptions,
     MAX_MESSAGE_LENGTH,
     sendAssistantMessageAsync
 } from '../services/apim-assistant-client';
@@ -138,7 +139,13 @@ describe('Commerce Assistant gateway authentication', () => {
         const context = {
             channelId: '5637144607',
             apiSettings: { channelId: '5637144607', baseImageUrl: IMAGE_BASE_URL },
-            channel: { RecordId: '5637144607' }
+            channel: { RecordId: '5637144607' },
+            storefront: {
+                channelId: '5637144607',
+                channelRecordId: '5637144607',
+                eCommerceOperatingUnitNumber: '067',
+                currency: 'USD'
+            }
         };
         expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ message: 'Hello', context });
         const request = fetchMock.mock.calls[1][1];
@@ -158,7 +165,12 @@ describe('Commerce Assistant gateway authentication', () => {
 
         expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
             message: 'Hello',
-            context: { channelId: '111', apiSettings: { channelId: '222' }, channel: { RecordId: '333' } }
+            context: {
+                channelId: '111',
+                apiSettings: { channelId: '222' },
+                channel: { RecordId: '333' },
+                storefront: { channelId: '222', channelRecordId: '333' }
+            }
         });
     });
 
@@ -184,5 +196,32 @@ describe('Commerce Assistant gateway authentication', () => {
         await sendAssistantMessageAsync({ endpointUrl: ENDPOINT, context: { apiSettings: { baseImageUrl } } }, 'Hello');
 
         expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ message: 'Hello' });
+    });
+
+    it.each([undefined, 'shopper-token'])('projects SDK profile/page/routes and the active cart only with a token: %s', async token => {
+        await sendAssistantMessageAsync(
+            {
+                endpointUrl: ENDPOINT,
+                authorizationToken: token,
+                cartId: 'active-cart_1',
+                context: ({
+                    user: { firstName: 'Alex', emailAddress: 'alex@example.test', token: 'secret-marker' },
+                    locale: 'en-US',
+                    app: { routes: { cart: { destinationUrl: '/cart?token=secret-marker' } } },
+                    urlTokens: { pageType: 'Product', recordId: 123 },
+                    cookies: { value: 'secret-marker' },
+                    telemetryData: { activeCart: { ShippingAddress: 'secret-marker' } }
+                } as unknown) as IApimAssistantClientOptions['context']
+            },
+            'hello'
+        );
+        const request = fetchMock.mock.calls[0][1];
+        const context = JSON.parse(request?.body as string).context;
+        expect(context.storefront.locale).toBe('en-US');
+        expect(context.storefront.routes).toEqual({ cart: '/cart' });
+        expect(context.storefront.currentProduct).toEqual({ productId: '123' });
+        expect(context.storefront.FirstName).toBe(token ? 'Alex' : undefined);
+        expect(context.cartId).toBe(token ? 'active-cart_1' : undefined);
+        expect(request?.body).not.toContain('secret-marker');
     });
 });

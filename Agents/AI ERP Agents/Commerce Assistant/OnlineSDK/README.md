@@ -4,8 +4,10 @@ This source-installed `commerce-assistant` module adds a floating launcher,
 chat panel, guest or shopper-access-token requests, conversation continuation,
 and filtered Markdown/product images to a Dynamics 365 Commerce storefront.
 It calls the sibling [APIM backend](../AzureResources/README.md), never Foundry
-or Commerce MCP directly. The backend permits only `search_products` and
-`get_product_by_id`; orders, carts, checkout and payments are not enabled.
+or Commerce MCP directly. Guests get product discovery only. With explicitly
+configured `authenticatedTools`, signed-in shoppers can read their own orders and
+read/add/update/remove lines in their active storefront cart. Checkout, payments,
+order submission and unrestricted tool discovery remain disabled.
 
 This is a custom-module sample, not the `chat-v2` package. Install exactly one
 source copy of `commerce-assistant`. Existing PVA/Omnichannel modules are unchanged.
@@ -45,13 +47,29 @@ CORS-only patch. `-PlanOnly` makes no Azure calls.
 ### Where is the prompt?
 
 [`AzureResources/ecommerce-assistant-instructions.txt`](../AzureResources/ecommerce-assistant-instructions.txt)
-is the included, generic product-discovery prompt, separate from the POS prompt.
+is the included shopper prompt, separate from the POS prompt.
 The backend publishes it privately as
 `ecommerce/<SHA256>/assistant-instructions.txt` and reads it using managed identity.
 It is not bundled into the browser.
 To select another reviewed local UTF-8 prompt (at most 64 KiB), set `promptPath`
 relative to the private configuration file and review a new plan before deployment.
-A prompt change cannot widen the product-only tool allowlist.
+A prompt change cannot widen either server-enforced tool allowlist.
+
+### Storefront context and cart synchronization
+
+The module sends allowlisted store/catalog/locale, page/product and internal-route
+hints, plus profile hints only when a shopper token is present. APIM independently
+projects these fields and derives authentication from validated JWTs, never UI flags.
+Tokens remain in the Authorization header; raw SDK objects, cookies, addresses,
+payment data and telemetry cart snapshots are not model context.
+
+For authenticated turns, `getCartState` retrieves or creates the SDK's real active
+cart. Only its ID is included; APIM omits cart tools if that ID is unavailable.
+The module refreshes the same SDK cart after each authenticated turn, including
+uncertain gateway failures, without automatically replaying a mutation. If refresh
+fails, check the normal cart before repeating a change. Older module packages do
+not send this context/cart ID and must be replaced for integrated cart actions.
+Start a new chat after backend/prompt/tool changes; previous handles return 409.
 
 ## 2. Configure genuine delegated shopper access tokens
 

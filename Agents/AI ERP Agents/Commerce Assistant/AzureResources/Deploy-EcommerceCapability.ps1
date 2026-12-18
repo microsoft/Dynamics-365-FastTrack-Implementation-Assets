@@ -25,7 +25,7 @@ function Assert-EcommerceConfiguration {
         if (-not $Config.Contains($key) -or $null -eq $Config[$key]) { throw "Required configuration: $key." }
     }
     foreach ($key in $Config.Keys) {
-        if ($key -notin ($required + @('storefrontOrigins', 'tenantId', 'promptPath', 'maxRequestBytes', 'maxOutputTokens', 'rateLimitCalls', 'allowedTools'))) {
+        if ($key -notin ($required + @('storefrontOrigins', 'tenantId', 'promptPath', 'maxRequestBytes', 'maxOutputTokens', 'rateLimitCalls', 'allowedTools', 'authenticatedTools'))) {
             throw "Unknown e-commerce setting: $key."
         }
     }
@@ -77,6 +77,21 @@ function Assert-EcommerceConfiguration {
         }
         if (@($Config.allowedTools | Select-Object -Unique).Count -ne $Config.allowedTools.Count) {
             throw 'allowedTools must not contain duplicates.'
+        }
+    }
+    if ($Config.Contains('authenticatedTools')) {
+        $reviewed = @('search_products', 'get_product_by_id', 'get_cart', 'add_product_to_cart', 'update_cart_line', 'search_orders', 'get_order_details')
+        if ($Config.authenticatedTools -isnot [Array] -or $Config.authenticatedTools.Count -lt 1 -or
+            $Config.authenticatedTools.Count -gt $reviewed.Count) {
+            throw 'authenticatedTools must be a nonempty subset of the reviewed shopper tools.'
+        }
+        foreach ($tool in $Config.authenticatedTools) {
+            if ($tool -isnot [string] -or $tool -cnotin $reviewed) {
+                throw 'authenticatedTools only supports product discovery, active-cart lines and read-only own orders; checkout/payment/submission require separate review.'
+            }
+        }
+        if (@($Config.authenticatedTools | Select-Object -Unique).Count -ne $Config.authenticatedTools.Count) {
+            throw 'authenticatedTools must not contain duplicates.'
         }
     }
     if ($Config.Contains('storefrontOrigins')) {
@@ -149,7 +164,10 @@ function New-EcommerceCapabilityPlan {
     $blobName = "ecommerce/$promptHash/assistant-instructions.txt"
     $blobUrl = "https://$($Config.storageAccountName).blob.core.windows.net/$($Config.assistantContainerName)/$blobName"
     $foundryUrl = "https://$($Config.foundryAccountName).services.ai.azure.com/api/projects/$($Config.foundryProjectName)"
-    $scopeSeed = "$($Config.subscriptionId.ToLowerInvariant())|$($Config.resourceGroup.ToLowerInvariant())|$($Config.apimServiceName.ToLowerInvariant())|commerce-assistant-ecommerce|$foundryUrl|$($Config.mcpServerUrl)"
+    $guestTools = if ($Config.Contains('allowedTools')) { @($Config.allowedTools) } else { @('search_products', 'get_product_by_id') }
+    $authenticatedTools = if ($Config.Contains('authenticatedTools')) { @($Config.authenticatedTools) } else { $guestTools }
+    $capabilities = (@($guestTools) -join ',') + '|' + (@($authenticatedTools) -join ',')
+    $scopeSeed = "$($Config.subscriptionId.ToLowerInvariant())|$($Config.resourceGroup.ToLowerInvariant())|$($Config.apimServiceName.ToLowerInvariant())|commerce-assistant-ecommerce|$foundryUrl|$($Config.mcpServerUrl)|shopper-context-v2|$capabilities|$promptHash"
     $scope = (Get-EcommerceHash ([Text.Encoding]::UTF8.GetBytes($scopeSeed))).Substring(0, 32)
     $xmlText = { param($value) [Security.SecurityElement]::Escape([string]$value) }
     $validators = foreach ($profile in $Config.identityProfiles) {
@@ -184,7 +202,8 @@ function New-EcommerceCapabilityPlan {
         '__MAX_REQUEST_BYTES__' = $(if ($Config.Contains('maxRequestBytes')) { [string]$Config.maxRequestBytes } else { '65536' })
         '__MAX_TOKENS__' = $(if ($Config.Contains('maxOutputTokens')) { [string]$Config.maxOutputTokens } else { '4096' })
         '__RATE__' = $(if ($Config.Contains('rateLimitCalls')) { [string]$Config.rateLimitCalls } else { '15' })
-        '__TOOLS__' = $(if ($Config.Contains('allowedTools')) { ($Config.allowedTools | ForEach-Object { '"' + $_ + '"' }) -join ', ' } else { '"search_products", "get_product_by_id"' })
+        '__TOOLS__' = ($guestTools | ForEach-Object { '"' + $_ + '"' }) -join ', '
+        '__AUTHENTICATED_TOOLS__' = ($authenticatedTools | ForEach-Object { '"' + $_ + '"' }) -join ', '
     }
     $policy = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ecommerce-assistant-policy.xml') -Raw
     foreach ($key in $values.Keys) { $policy = $policy.Replace($key, $values[$key]) }

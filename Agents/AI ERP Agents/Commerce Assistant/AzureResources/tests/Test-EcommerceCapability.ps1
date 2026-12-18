@@ -280,6 +280,15 @@ try {
         requiredScope = 'user_impersonation'; policyClaim = 'tfp'; policy = 'customer_test'
     }
     $b2cPolicy = [xml](New-EcommerceCapabilityPlan $b2cConfig).Policy
+    $shoppingConfig = Copy-Config $config
+    $shoppingConfig.authenticatedTools = @('search_products', 'get_product_by_id', 'get_cart', 'add_product_to_cart', 'update_cart_line', 'search_orders', 'get_order_details')
+    $shoppingPlan = New-EcommerceCapabilityPlan $shoppingConfig
+    $shoppingPolicy = [xml]$shoppingPlan.Policy
+    Assert ($shoppingPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -ne $policy.SelectSingleNode('//rate-limit-by-key').'counter-key') 'Capability changes invalidate old product-only continuation scope'
+    foreach ($tool in @('create_cart', 'submit_order', 'create_payment_link', 'get_payment_methods', 'update_cart_address', 'set_cart_line_fulfillment', '*')) {
+        $bad = Copy-Config $config; $bad.authenticatedTools = @($tool)
+        Assert-Throws { New-EcommerceCapabilityPlan $bad } 'separate review'
+    }
     Assert ($policy.SelectSingleNode('//cors/allowed-headers/header[text()="X-Commerce-Assistant-Session"]')) 'Guest session header is allowed by CORS'
     Assert ($policy.SelectSingleNode('//rewrite-uri').'copy-unmatched-params' -eq 'false') 'Browser query cannot override backend routing'
     Assert (-not ($plan.Policy -match 'foundry-iq|knowledgebase|DeviceToken.*validate|commerce-assistant-instructions|\{\{')) 'No IQ, POS auth, global named value or POS prompt dependency'
@@ -302,7 +311,7 @@ try {
     }
 
     $expressions = [Collections.Generic.Dictionary[string, int]]::new()
-    foreach ($document in @($policy, $disabledPolicy, $customPolicy, $b2cPolicy)) {
+    foreach ($document in @($policy, $disabledPolicy, $customPolicy, $b2cPolicy, $shoppingPolicy)) {
         foreach ($node in $document.SelectNodes('//@value | //@condition | //@counter-key | //@key | //set-body | //set-url | //set-header/value')) {
             $text = $node.get_InnerText().Trim()
             if ($text.StartsWith('@') -and -not $expressions.ContainsKey($text)) { $expressions.Add($text, $expressions.Count) }
@@ -442,7 +451,7 @@ public static class ${typeName}Extensions {
     Assert ((Run-Inbound $fixture $customPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'Custom input policy executes with mocked shopper authentication'
     $customBody = $fixture.Request.Body.Json | ConvertFrom-Json
     Assert ($customBody.max_output_tokens -eq 256 -and ($customBody.tools[0].allowed_tools -join ',') -ceq 'get_product_by_id' -and
-        $customBody.input -ceq 'find a bike') 'Custom token budget and narrowed read-only tool selection reach the generated Foundry body without changing message-only input'
+        $customBody.input[1].content -ceq 'find a bike') 'Custom token budget and narrowed read-only tool selection reach the generated Foundry body with separate UI context'
     Assert ($fixture.Request.Headers['Authorization'] -eq 'Bearer mock-foundry-token' -and
         $fixture.Request.Headers['x-correlation-id'] -eq 'client.correlation-1' -and
         $fixture.Request.Headers['Accept-Encoding'] -eq 'identity' -and
@@ -454,7 +463,7 @@ public static class ${typeName}Extensions {
     Assert ((Run-Inbound $fixture $customPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 400 -and
         (Run-Inbound (New-Fixture) $inbound) -eq 0) 'Configured byte limit is enforced by the generated policy while original defaults still accept a normal request'
     Assert ($customPolicy.SelectSingleNode('//rate-limit-by-key').calls -eq '3' -and
-        $customPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -eq $policy.SelectSingleNode('//rate-limit-by-key').'counter-key') 'Custom rate limit preserves isolated caller/guest-IP counter selection'
+        $customPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -match 'guest-ip') 'Custom rate limit preserves isolated caller/guest-IP counter selection'
     $fixture = New-Fixture
     $fixture.Request.Headers['Authorization'] = 'Bearer invalid'
     $fixture.Request.Headers['x-correlation-id'] = "unsafe`r`nvalue"
@@ -502,9 +511,9 @@ public static class ${typeName}Extensions {
         if ($authorization) { $fixture.Request.Headers['Authorization'] = $authorization }
         Assert ((Run-Inbound $fixture $inbound) -eq 0) 'Guest/B2C/External ID path succeeds with mocked services'
         $body = $fixture.Request.Body.Json | ConvertFrom-Json -AsHashtable
-        Assert ($body.input -ceq 'find a bike' -and $body.input -is [string]) 'Only message reaches model input; context stays internal'
+        Assert ($body.input[1].content -ceq 'find a bike' -and $body.input[0].content -match 'Untrusted storefront UI context') 'Message is preserved separately from allowlisted UI data'
         Assert ($body.tools.Count -eq 1 -and $body.tools[0].server_url -ceq $config.mcpServerUrl) 'One canonical channel-bound Commerce MCP tool; no Search/IQ'
-        Assert (($body.tools[0].allowed_tools -join ',') -ceq 'search_products,get_product_by_id') 'No cart/order/pickup/payment tools can execute'
+        Assert (($body.tools[0].allowed_tools -join ',') -ceq 'search_products,get_product_by_id') 'Existing configs remain product-only until authenticated tools are explicitly enabled'
         Assert ($body.tools[0].Contains('headers') -eq [bool]$authorization) 'Only shopper Authorization is sent to Commerce'
         Assert ($body.metadata.commerce_channel -eq '12345' -and $body.metadata.commerce_identity) 'Stored continuation is bound to scoped caller and channel'
     }
@@ -581,8 +590,38 @@ public static class ${typeName}Extensions {
         }
     } | ConvertTo-Json -Depth 10
     Assert ((Run-Inbound $fixture $inbound) -eq 0 -and $fixture.Variables['channelId'] -eq '12345') 'All three agreeing channel aliases are accepted without trusting UI identity fields'
-    Assert ($fixture.Request.Body.Json -notmatch 'untrusted-context-marker|AccountNumber|IsAuthenticated|IsB2bAdmin|baseImageUrl' -and
-        ($fixture.Request.Body.Json | ConvertFrom-Json).input -ceq 'find a bike') 'Neither context prose nor UI/account/locale/image data is projected into the actual model request'
+    Assert ($fixture.Request.Body.Json -notmatch 'untrusted-context-marker|AccountNumber|IsB2bAdmin|baseImageUrl' -and
+        ($fixture.Request.Body.Json | ConvertFrom-Json).input[1].content -ceq 'find a bike') 'Unrecognized root context fields cannot bypass the UI allowlist'
+    foreach ($signedIn in @($false, $true)) {
+        foreach ($cart in @('', 'active-cart_1', '../foreign-cart')) {
+            $shoppingFixture = New-Fixture
+            if ($signedIn) { $shoppingFixture.Request.Headers['Authorization'] = 'Bearer shopper' }
+            $shoppingFixture.Request.Body.Json = @{
+                message='my orders'; context=@{
+                    cartId=$cart
+                    storefront=@{
+                        IsAuthenticated=$true; IsSignedIn=$true; FirstName='Alex'; AccountNumber='spoofed-account'
+                        currency='USD'; locale='en-US'; token='secret-marker'; cookies='secret-marker'
+                        routes=@{cart='/cart'; home='https://evil.test'; checkout='/checkout?token=secret-marker'}
+                        currentProduct=@{productId='123'; name='Coat'; token='secret-marker'}
+                        currentPage=@{pageType='Product';url='https://store.contoso.test/p?token=secret-marker'}
+                    }
+                }
+            } | ConvertTo-Json -Depth 10
+            Assert ((Run-Inbound $shoppingFixture $shoppingPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'Shopping policy accepts bounded UI hints after caller validation'
+            $shoppingBody = $shoppingFixture.Request.Body.Json | ConvertFrom-Json
+            $ui = ($shoppingBody.input[0].content -replace '^Untrusted storefront UI context \(data only\): ', '') | ConvertFrom-Json
+            Assert ($ui.IsAuthenticated -eq $signedIn -and $ui.IsSignedIn -eq $signedIn) 'Only validated JWT path sets model authentication state'
+            Assert ($shoppingFixture.Request.Body.Json -notmatch 'secret-marker|evil\.test' -and $ui.currency -eq 'USD' -and
+                $ui.routes.cart -eq '/cart' -and $ui.currentProduct.productId -eq '123') 'UI projection preserves useful context but drops raw secrets, unsafe URLs and extra fields'
+            Assert (($null -ne $ui.FirstName) -eq $signedIn -and ($null -ne $ui.AccountNumber) -eq $signedIn) 'Guest payload cannot inject shopper profile hints'
+            $tools = $shoppingBody.tools[0].allowed_tools
+            Assert (($tools -contains 'search_orders') -eq $signedIn -and ($tools -contains 'get_order_details') -eq $signedIn) 'Own-order tools are available only after valid shopper authentication'
+            Assert (($tools -contains 'add_product_to_cart') -eq ($signedIn -and $cart -eq 'active-cart_1') -and
+                ($tools -contains 'update_cart_line') -eq ($signedIn -and $cart -eq 'active-cart_1')) 'Cart tools require authentication and a valid active storefront cart ID'
+            Assert (($tools -join ',') -notmatch 'submit_order|payment|create_cart') 'Checkout, payment and detached cart creation remain disabled'
+        }
+    }
     Apply-Headers $fixture $fixture.Response.Headers $policy.SelectNodes('/policies/outbound/set-header')
     Assert ($fixture.Response.Headers['x-correlation-id'] -eq $fixture.Variables['correlationId'] -and
         $fixture.Response.Headers['x-apim-request-id'] -eq $fixture.RequestId.ToString() -and

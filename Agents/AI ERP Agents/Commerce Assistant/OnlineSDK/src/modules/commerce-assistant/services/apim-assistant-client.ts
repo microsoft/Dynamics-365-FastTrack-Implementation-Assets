@@ -52,6 +52,8 @@ export interface IApimAssistantClientOptions {
     guestSessionId?: string;
 
     context?: IAssistantRequestContext;
+
+    cartId?: string;
 }
 
 export const MAX_MESSAGE_LENGTH: number = 4000;
@@ -147,7 +149,7 @@ export const sendAssistantMessageAsync = async (
         body.previous_response_id = previousResponseId;
     }
 
-    const context = getAssistantRequestContext(options.context);
+    const context = getAssistantRequestContext(options.context, !!options.authorizationToken, options.cartId);
     if (context) {
         body.context = context;
     }

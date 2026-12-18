@@ -4,6 +4,7 @@
  */
 
 import { Heading, IModuleProps } from '@msdyn365-commerce-modules/utilities';
+import { getCartState, ICartState } from '@msdyn365-commerce/global-state';
 import classnames from 'classnames';
 import * as React from 'react';
 
@@ -350,10 +351,22 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
     private async _sendToApimAsync(message: string): Promise<void> {
         const { config, resources } = this.props;
         const conversationVersion = this._conversationVersion;
+        let cartState: ICartState | undefined;
 
         try {
             if (!this._shopperToken && this._guestSessionId === undefined) {
                 this._guestSessionId = createGuestSessionId();
+            }
+            if (this._shopperToken) {
+                try {
+                    cartState = await getCartState(this.props.context.actionContext);
+                } catch {
+                    // Product and order queries remain usable when the SDK cart is unavailable.
+                    this.props.telemetry?.error('Commerce assistant active cart is unavailable.');
+                }
+            }
+            if (conversationVersion !== this._conversationVersion) {
+                return;
             }
 
             const reply = await sendAssistantMessageAsync(
@@ -361,7 +374,8 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                     endpointUrl: config.apimChatEndpoint,
                     authorizationToken: this._shopperToken,
                     guestSessionId: this._guestSessionId,
-                    context: this.props.context.request
+                    context: this.props.context.request,
+                    cartId: cartState?.cart.Id
                 },
                 message,
                 this._previousResponseId
@@ -372,13 +386,25 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             }
 
             this._previousResponseId = reply.responseId ?? this._previousResponseId;
+            let cartRefreshFailed = false;
+            if (cartState?.cart.Id) {
+                try {
+                    cartRefreshFailed = (await cartState.refreshCart({})).status !== 'SUCCESS';
+                } catch {
+                    cartRefreshFailed = true;
+                }
+            }
+            if (conversationVersion !== this._conversationVersion) {
+                return;
+            }
 
             this.setState(previous => ({
                 entries: [
                     ...previous.entries,
                     { id: this._nextEntryId++, role: 'assistant' as AssistantRole, text: reply.text || resources.genericErrorText }
                 ],
-                isSending: false
+                isSending: false,
+                errorMessage: cartRefreshFailed ? resources.cartRefreshErrorText : undefined
             }));
         } catch (error) {
             if (conversationVersion !== this._conversationVersion) {
@@ -401,7 +427,17 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 return;
             }
 
-            this.setState({ isSending: false, errorMessage: resources.genericErrorText });
+            if (cartState?.cart.Id) {
+                try {
+                    await cartState.refreshCart({});
+                } catch {
+                    // A timed-out mutation must not be replayed automatically.
+                }
+            }
+            if (conversationVersion !== this._conversationVersion) {
+                return;
+            }
+            this.setState({ isSending: false, errorMessage: cartState ? resources.cartRefreshErrorText : resources.genericErrorText });
         }
     }
 }

@@ -25,6 +25,8 @@ export interface IAssistantRequestContext {
     channelId?: string | number;
     apiSettings?: { channelId?: string | number; baseImageUrl?: string };
     channel?: { RecordId?: string | number };
+    storefront?: IAssistantContext;
+    cartId?: string;
 }
 
 export interface IAssistantContext {
@@ -79,7 +81,11 @@ const asIdentifier = (value: unknown): string | undefined => {
     return typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : undefined;
 };
 
-export const getAssistantRequestContext = (context?: IAssistantRequestContext): IAssistantRequestContext | undefined => {
+export const getAssistantRequestContext = (
+    context?: IAssistantRequestContext,
+    hasShopperToken: boolean = false,
+    cartId?: string
+): IAssistantRequestContext | undefined => {
     const result: IAssistantRequestContext = {};
     const channelId = asIdentifier(context?.channelId);
     if (channelId !== undefined) {
@@ -102,6 +108,17 @@ export const getAssistantRequestContext = (context?: IAssistantRequestContext): 
     const recordId = asIdentifier(context?.channel?.RecordId);
     if (recordId !== undefined) {
         result.channel = { RecordId: recordId };
+    }
+
+    if (context) {
+        const storefront = getAssistantContext(context as IRequestContext, hasShopperToken);
+        delete storefront.baseImageUrl;
+        if (Object.values(storefront).some(value => value !== undefined)) {
+            result.storefront = storefront;
+        }
+    }
+    if (hasShopperToken && cartId && /^[A-Za-z0-9_-]{1,128}$/.test(cartId)) {
+        result.cartId = cartId;
     }
 
     return Object.keys(result).length ? result : undefined;

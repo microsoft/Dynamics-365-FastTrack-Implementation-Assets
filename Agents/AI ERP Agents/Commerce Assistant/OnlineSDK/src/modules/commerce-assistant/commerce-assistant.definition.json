@@ -134,6 +134,10 @@
 			"comment": "Message shown when the existing conversation is unavailable and has been reset",
 			"value": "Your conversation is no longer available. It has been reset. Send your message again to start a new conversation."
 		},
+		"cartRefreshErrorText": {
+			"comment": "Warns against repeating a cart mutation when its outcome or cart refresh is uncertain",
+			"value": "The assistant or cart refresh could not be completed. Check your cart before repeating a cart change."
+		},
 		"notConfiguredText": {
 			"comment": "Message shown to authors when the APIM endpoint is missing or invalid",
 			"value": "Set a valid HTTPS API Management chat endpoint in the module configuration."

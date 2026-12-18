@@ -5,9 +5,11 @@ through conversation in **Cloud POS** or **Windows Store Commerce**.
 
 For an online storefront, the optional [OnlineSDK module](OnlineSDK/README.md)
 and [e-commerce API setup](AzureResources/docs/optional-ecommerce-capability.md)
-provide product search and product details using a separate API on the same
+provide product discovery using a separate API on the same
 backend. The [shopper prompt](AzureResources/ecommerce-assistant-instructions.txt)
-is included. This path does not enable orders, carts, checkout or payments.
+is included. Explicit `authenticatedTools` configuration also enables signed-in
+shoppers to read their own orders and manage active-cart lines. Guests remain
+product-only; checkout, payments and order submission remain disabled.
 Authenticated storefront end-to-end behavior must be validated in your environment;
 a signed-in header alone is not evidence of a usable shopper access token.
 

@@ -17,6 +17,7 @@
     "dependencies": {
         "@msdyn365-commerce/bootloader": "1.61.0",
         "@msdyn365-commerce/core": "1.61.0",
+        "@msdyn365-commerce/global-state": "9.61.1",
         "@msdyn365-commerce/retail-proxy": "9.61.1",
         "@msdyn365-commerce-modules/definitions": "9.61.1",
         "@msdyn365-commerce-modules/retail-actions": "9.61.1",
@@ -43,7 +44,6 @@
     },
     "devDependencies": {
         "@msdyn365-commerce/eslint-config": "1.61.0",
-        "@msdyn365-commerce/global-state": "9.61.1",
         "@types/enzyme": "^3.1.14",
         "@types/jest": "26.0.15",
         "@types/node": "18.11.9",
