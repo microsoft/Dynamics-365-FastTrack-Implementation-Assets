@@ -1,0 +1,39 @@
+name: Field Service PCF Workbench
+
+on:
+  pull_request:
+    paths:
+      - 'Customer Service/Field Service/Component Library/Tools/PCF-Workbench/**'
+      - '.github/workflows/field-service-pcf-workbench.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'Customer Service/Field Service/Component Library/Tools/PCF-Workbench/**'
+      - '.github/workflows/field-service-pcf-workbench.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Customer Service/Field Service/Component Library/Tools/PCF-Workbench/harness
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: Customer Service/Field Service/Component Library/Tools/PCF-Workbench
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Customer Service/Field Service/Component Library/Tools/PCF-Workbench/harness/package-lock.json
+      - name: Install native dependency prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:run
+      - run: npm run build
