@@ -29,16 +29,37 @@ import { IExtensionContext } from "PosApi/Framework/ExtensionContext";
 import { ClientEntities } from "PosApi/Entities";
 import {
     IAgentCartPlanReceipt,
+    IAgentCashMovementFormReceipt,
+    IAgentCashReconciliationReceipt,
+    IAgentClosingStepsReceipt,
+    IAgentCloseShiftReceipt,
     IAgentCustomerOrderReceipt,
     IAgentCustomerOrderRequest,
     IAgentPosAction,
     IAgentReturnPurchaseReceipt,
+    IAgentSafeSnapshotReceipt,
+    IAgentShiftReportReceipt,
+    IAgentShiftSnapshotReceipt,
     IAgentShippingReceipt
 } from "ContosoSideChat";
 import { createCustomerOrderAsync, ICustomerOrderExecutionResult } from "./CustomerOrderHelper";
 import { IShipCartExecutionResult, shipCartAsync } from "./ShipCartHelper";
 import { buildCartPlanAsync, ICartPlanExecutionResult } from "./CartPlanHelper";
 import { retryCustomerOrderLookupAsync } from "./CustomerOrderLookup";
+import {
+    IShiftCardResult,
+    MAX_CLOSING_STEPS,
+    MAX_PROMPT_SUGGESTIONS,
+    MAX_RECONCILIATION_SHIFTS,
+    sanitizePrompts,
+    showCashMovementFormAsync,
+    showCashReconciliationAsync,
+    showClosingStepsAsync,
+    showCloseShiftAsync,
+    showSafeBalancesAsync,
+    showShiftReportAsync,
+    showShiftSnapshotAsync
+} from "./ShiftCashHelper";
 import { createProductDetailsNavigationParameters } from "./ProductDetailsNavigation";
 import {
     IReturnCardResult,
@@ -49,24 +70,6 @@ import {
 } from "./ReturnsHelper";
 
 export const SHOW_RETURN_PURCHASE_ACTION: string = "showReturnPurchase";
-
-const PROMPTS_SCHEMA: Record<string, unknown> = {
-    type: "array",
-    maxItems: 4,
-    description: "Optional. Up to four short follow-up requests shown under the return card.",
-    items: { type: "string", minLength: 1, maxLength: 80 }
-};
-
-function choosePrompts(action: IAgentPosAction, defaults: ReadonlyArray<string>): string[] {
-    const sanitize = (prompts: ReadonlyArray<string> | undefined): string[] => Array.isArray(prompts)
-        ? prompts.filter((prompt: unknown): prompt is string => typeof prompt === "string")
-            .map((prompt: string) => prompt.trim().substring(0, 80))
-            .filter((prompt: string, index: number, all: string[]) => prompt.length > 0 && all.indexOf(prompt) === index)
-            .slice(0, 4)
-        : [];
-    const fromAgent: string[] = sanitize(action.details?.prompts);
-    return fromAgent.length > 0 ? fromAgent : sanitize(defaults);
-}
 
 /** Opens the POS product details page for one product. */
 export const PRODUCT_DETAILS_ACTION: string = "navigateToProductDetails";
@@ -97,6 +100,36 @@ export const RETRY_ORDER_LOOKUP_ACTION: string = "retryOrderLookup";
  * READ_ITEM_LIST_CONTRACT.
  */
 export const READ_ITEM_LIST_ACTION: string = "readItemList";
+
+/** Shows the store's shifts as a card in the side panel. */
+export const SHOW_SHIFT_SNAPSHOT_ACTION: string = "showShiftSnapshot";
+
+/** Shows one shift's X report, or its Z report once it is closed, in the side panel. */
+export const SHOW_SHIFT_REPORT_ACTION: string = "showShiftReport";
+
+/** Shows the cash lines to reconcile, and the reconciled groups, for the associate to select from. */
+export const SHOW_CASH_RECONCILIATION_ACTION: string = "showCashReconciliation";
+
+/** Shows the store's safe balances in the side panel. */
+export const SHOW_SAFE_BALANCES_ACTION: string = "showSafeBalances";
+
+/** Shows a prefilled cash movement form for the associate to review and submit. */
+export const SHOW_CASH_MOVEMENT_FORM_ACTION: string = "showCashMovementForm";
+
+/** Shows closing steps built from the store's guidelines, with the shift's current data. */
+export const SHOW_CLOSING_STEPS_ACTION: string = "showClosingSteps";
+
+/** Shows a shift's close confirmation; the shift is closed only when the associate confirms on the card. */
+export const SHOW_CLOSE_SHIFT_ACTION: string = "showCloseShift";
+
+/** Shows follow-up requests the associate can send with one tap. */
+export const SUGGEST_PROMPTS_ACTION: string = "suggestPrompts";
+
+/**
+ * Returns the store's shift reminder and alert rules, read from its guidelines. Not in the catalogue:
+ * see READ_SHIFT_ALERT_RULES_CONTRACT.
+ */
+export const READ_SHIFT_ALERT_RULES_ACTION: string = "readShiftAlertRules";
 
 /**
  * The out-of-box views these actions reach. Declared as literals rather than `string` because
@@ -150,6 +183,13 @@ export interface IPosActionRunResult {
     shippingReceipt?: IAgentShippingReceipt;
     cartPlan?: IAgentCartPlanReceipt;
     returnPurchase?: IAgentReturnPurchaseReceipt;
+    shiftSnapshot?: IAgentShiftSnapshotReceipt;
+    shiftReport?: IAgentShiftReportReceipt;
+    cashReconciliation?: IAgentCashReconciliationReceipt;
+    safeSnapshot?: IAgentSafeSnapshotReceipt;
+    cashMovementForm?: IAgentCashMovementFormReceipt;
+    closingSteps?: IAgentClosingStepsReceipt;
+    closeShift?: IAgentCloseShiftReceipt;
     promptSuggestions?: ReadonlyArray<string>;
 }
 
@@ -967,6 +1007,574 @@ const retryOrderLookup: IPosActionDefinition = {
     }
 };
 
+/** A shift's terminal, as the store's shift tools name it. */
+const TERMINAL_ID_SCHEMA: Record<string, unknown> = {
+    type: "string",
+    minLength: 1,
+    maxLength: 50,
+    description: "The terminal the shift belongs to, as get_store_shifts returned it, for example \"HOUSTON-19\". "
+        + "Give it with shiftId. Leave both out for the shift open on this register (the envelope's register)."
+};
+
+/** A shift's numeric identifier. */
+const SHIFT_ID_SCHEMA: Record<string, unknown> = {
+    type: "integer",
+    exclusiveMinimum: 0,
+    description: "The shift's numeric identifier, as get_store_shifts returned it. Leave it out for the shift open "
+        + "on this register."
+};
+
+/** Opening criteria resolved in POS before fixing snapshot or starting-amount membership. */
+const SHIFT_FILTERS_SCHEMA: Record<string, unknown> = {
+    type: "object",
+    minProperties: 1,
+    description: "Requested opening criteria, applied by POS before fixing membership. These never extend closed-history retrieval.",
+    properties: {
+        terminalId: {
+            type: "string", minLength: 1, maxLength: 50,
+            description: "Exact original opening terminal, matched case-insensitively; not the terminal currently using the shift."
+        },
+        openedFrom: {
+            type: "string", pattern: "^(\\d{4}-\\d{2}-\\d{2}|today)$",
+            description: "Inclusive first opening day in POS-local time, YYYY-MM-DD or today. POS resolves today using the device's local date."
+        },
+        openedThrough: {
+            type: "string", pattern: "^(\\d{4}-\\d{2}-\\d{2}|today)$",
+            description: "Inclusive last opening day in POS-local time, YYYY-MM-DD or today. Use today for both dates to select shifts opened today."
+        }
+    },
+    additionalProperties: false
+};
+
+/** The follow-up requests every shift and cash action accepts. */
+const PROMPTS_SCHEMA: Record<string, unknown> = {
+    type: "array",
+    maxItems: MAX_PROMPT_SUGGESTIONS,
+    description: "Optional. Up to four short follow-up requests POS shows as chips under the card, phrased as the "
+        + "associate would type them, for example \"Show cash lines to reconcile\". Tapping one sends it as typed, so "
+        + "it runs nothing by itself. Leave it out for POS's own suggestions.",
+    items: { type: "string", minLength: 1, maxLength: 80 }
+};
+
+/**
+ * Picks the follow-up requests shown under a shift or cash card: the agent's, when it sent valid ones,
+ * otherwise the card's own.
+ * @param action The action the agent returned.
+ * @param defaults The card's suggestions.
+ * @returns The prompts to show.
+ */
+function choosePrompts(action: IAgentPosAction, defaults: ReadonlyArray<string>): string[] {
+    const fromAgent: string[] = sanitizePrompts(action.details?.prompts);
+    return fromAgent.length > 0 ? fromAgent : sanitizePrompts(defaults);
+}
+
+/**
+ * Shows the store's shifts as a card. POS reads them itself with get_store_shifts, so the card always
+ * shows the store's real shifts whatever the agent wrote.
+ */
+const showShiftSnapshot: IPosActionDefinition = {
+    name: SHOW_SHIFT_SNAPSHOT_ACTION,
+    description: "Show the store's shifts as a card in the side panel: each shift's terminal, status, worker, cash "
+        + "drawer and when it opened, this register's shift first, with each shift's sales, voids and cash lines still "
+        + "to reconcile. Use when the associate asks about shifts, who is on which register, how a shift is doing, or "
+        + "which shifts are still open, blind-closed or suspended. POS reads the shifts itself, so don't list them in "
+        + "displayMessage as well. Closed shifts are included only when includeClosed is true or statuses lists Closed. "
+        + "Closed history covers shifts opened in the last 2 days (48 hours), regardless of closing date. "
+        + "The figures of an open shift come from its X report, and each such read is recorded as a print X operation; "
+        + "set includeTotals to false to list the shifts only. Use shiftScope mine for a browsing request for MY shifts; "
+        + "never widen mine to the store. Ordinary lists also support individually confirmed, in-card closing and refresh, "
+        + "but retain their original status filters rather than becoming a close-all workflow. POS chooses available "
+        + "buttons from employee permissions; keep displayMessage neutral instead of promising full or blind close access. "
+        + "For an explicit request to close multiple shifts (including \"Close all my open shifts\"), use ONE "
+        + "showShiftSnapshot action with closeWorkflow, NOT separate showCloseShift actions. Set its phase to close "
+        + "for full closing or blindClose for blind closing; scope mine means shifts opened by the signed-in employee, "
+        + "store means the store's shifts. Use statuses to narrow the initial list and closeWorkflow.shifts only for "
+        + "explicitly named terminal/shift pairs. Preserve requested opening terminals and dates in shiftFilters, not "
+        + "only displayMessage. For shifts opened in 2025, set openedFrom to 2025-01-01 and openedThrough to 2025-12-31. "
+        + "POS applies these criteria to loaded data before opening the card and prefills its controls. "
+        + "No matches must never become an unfiltered list. In a closing card, changed filters take effect only after "
+        + "the associate explicitly selects Refresh shifts; POS re-queries eligible candidates within the original "
+        + "employee/store scope, phase and statuses and updates the candidate set. Refresh never closes a shift. "
+        + "Clearing filters broadens candidates only after refresh. Each shift still requires individual POS confirmation, "
+        + "and post-close status refreshes retain the current candidate set. Workflow lists never generate X reports. "
+        + "For a close request naming a terminal but no shift ID, use shiftFilters.terminalId, the requested statuses "
+        + "and closeWorkflow. POS opens confirmation directly when exactly one permitted target matches; multiple matches "
+        + "require selection and zero matches stay empty. Never invent a shift ID or use the current register instead. "
+        + "Use showCloseShift for a known terminal/shift pair or the current shift. Never set closeWorkflow for a read-only "
+        + "shift list. Never claim the shifts were closed.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            statuses: {
+                type: "array",
+                maxItems: 4,
+                uniqueItems: true,
+                description: "Optional. The statuses to show. Leave it out for every shift that isn't closed.",
+                items: { type: "string", enum: ["Open", "BlindClosed", "Suspended", "Closed"] }
+            },
+            includeClosed: {
+                type: "boolean",
+                description: "Optional. True to include closed shifts opened in the last 2 days (48 hours)."
+            },
+            includeTotals: {
+                type: "boolean",
+                description: "Optional. False to list the shifts without reading their sales and voids. Defaults to true."
+            },
+            shiftScope: {
+                type: "string",
+                enum: ["mine", "store"],
+                description: "For browsing: mine means shifts opened by the signed-in employee, not all store shifts. Must agree with closeWorkflow.scope if both are specified."
+            },
+            shiftFilters: SHIFT_FILTERS_SCHEMA,
+            closeWorkflow: {
+                type: "object",
+                description: "For explicit multi-shift closing or resolving a named terminal without a shift ID. POS retains the original set; one permitted terminal-filtered match opens confirmation.",
+                properties: {
+                    phase: { type: "string", enum: ["close", "blindClose"] },
+                    scope: {
+                        type: "string",
+                        enum: ["mine", "store"],
+                        description: "mine: shifts opened by the signed-in employee; store: store-wide. Never widen mine to store."
+                    },
+                    shifts: {
+                        type: "array",
+                        minItems: 1,
+                        maxItems: MAX_RECONCILIATION_SHIFTS,
+                        uniqueItems: true,
+                        items: {
+                            type: "object",
+                            properties: { terminalId: TERMINAL_ID_SCHEMA, shiftId: SHIFT_ID_SCHEMA },
+                            required: ["terminalId", "shiftId"],
+                            additionalProperties: false
+                        }
+                    }
+                },
+                required: ["phase", "scope"],
+                additionalProperties: false
+            },
+            prompts: PROMPTS_SCHEMA
+        },
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SHOW_SHIFT_SNAPSHOT_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        const result: IShiftCardResult<IAgentShiftSnapshotReceipt> = await showShiftSnapshotAsync(context, action.details);
+        return { summary: result.summary, shiftSnapshot: result.receipt, promptSuggestions: choosePrompts(action, result.prompts) };
+    }
+};
+
+/**
+ * Shows one shift's report: the X report of a shift that isn't closed, or the Z report of a closed
+ * one. POS reads the report itself with get_shift_report.
+ */
+const showShiftReport: IPosActionDefinition = {
+    name: SHOW_SHIFT_REPORT_ACTION,
+    description: "Show one shift's report in the side panel: the X report of an open, blind-closed or suspended shift, "
+        + "or the Z report of a closed one, with its totals by tender and the report itself. Use for \"X report\", "
+        + "\"Z report\" and \"Y report\" (Commerce has no Y report: show the Z report of the closed shift the associate "
+        + "means, or the X report while it is still open). Leave terminalId and shiftId out for this register's shift, "
+        + "or set lastClosed with neither target field for the store's most recently closed shift. "
+        + "A supplied terminalId requires its shiftId; an incomplete explicit target is rejected. "
+        + "Each read is recorded as a print X or print Z operation and needs that permission; a closed shift's Z report "
+        + "may not be available, and POS says so on the card.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            terminalId: TERMINAL_ID_SCHEMA,
+            shiftId: SHIFT_ID_SCHEMA,
+            lastClosed: {
+                type: "boolean",
+                description: "Optional. True for the Z report of the store's most recently closed shift, when the associate "
+                    + "doesn't name one. Ignored when an explicit target is supplied; that target must be valid."
+            },
+            prompts: PROMPTS_SCHEMA
+        },
+        anyOf: [{ required: ["shiftId"] }, { not: { required: ["terminalId"] } }],
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SHOW_SHIFT_REPORT_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        const result: IShiftCardResult<IAgentShiftReportReceipt> = await showShiftReportAsync(context, action.details);
+        return { summary: result.summary, shiftReport: result.receipt, promptSuggestions: choosePrompts(action, result.prompts) };
+    }
+};
+
+/**
+ * Shows the cash lines to reconcile, and the reconciled groups, for the associate to select from.
+ * Reconciling and undoing happen only when the associate submits the card.
+ */
+const showCashReconciliation: IPosActionDefinition = {
+    name: SHOW_CASH_RECONCILIATION_ACTION,
+    description: "Show the cash lines to reconcile and the reconciled groups in the side panel, on Unreconciled and "
+        + "Reconciled tabs, so the associate can select lines with check boxes or Select all, review the total, enter "
+        + "the required reason and reconcile them, or undo a reconciled group. Use whenever the associate wants to "
+        + "reconcile, review or undo cash lines: POS reconciles only what the associate selects and submits on the "
+        + "card, so never reconcile from chat. Leave shifts, terminalId and shiftId out for every shift in the store "
+        + "that isn't closed; give terminalId and shiftId, or shifts, to narrow it.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            shifts: {
+                type: "array",
+                minItems: 1,
+                maxItems: MAX_RECONCILIATION_SHIFTS,
+                description: "Optional. The shifts whose cash lines to show. None may be closed.",
+                items: {
+                    type: "object",
+                    properties: {
+                        terminalId: TERMINAL_ID_SCHEMA,
+                        shiftId: SHIFT_ID_SCHEMA
+                    },
+                    required: ["terminalId", "shiftId"],
+                    additionalProperties: false
+                }
+            },
+            terminalId: TERMINAL_ID_SCHEMA,
+            shiftId: SHIFT_ID_SCHEMA,
+            reconciliationStatus: {
+                type: "string",
+                enum: ["pending", "reconciled"],
+                description: "Optional. The tab to open first: \"pending\" (the default) or \"reconciled\"."
+            },
+            prompts: PROMPTS_SCHEMA
+        },
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SHOW_CASH_RECONCILIATION_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        const result: IShiftCardResult<IAgentCashReconciliationReceipt> = await showCashReconciliationAsync(context, action.details);
+        return { summary: result.summary, cashReconciliation: result.receipt, promptSuggestions: choosePrompts(action, result.prompts) };
+    }
+};
+
+/** Shows the store's safe balances as a card. */
+const showSafeBalances: IPosActionDefinition = {
+    name: SHOW_SAFE_BALANCES_ACTION,
+    description: "Show the store's safes and their current balances in the side panel. Use when the associate asks how "
+        + "much is in a safe or which safes the store has. safeSelector narrows it to one safe by number or name.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            safeSelector: {
+                type: "string",
+                minLength: 1,
+                maxLength: 60,
+                description: "Optional. The safe's number or name, as the associate said it."
+            },
+            prompts: PROMPTS_SCHEMA
+        },
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SHOW_SAFE_BALANCES_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        const result: IShiftCardResult<IAgentSafeSnapshotReceipt> = await showSafeBalancesAsync(context, action.details);
+        return { summary: result.summary, safeSnapshot: result.receipt, promptSuggestions: choosePrompts(action, result.prompts) };
+    }
+};
+
+/**
+ * Shows a prefilled cash movement form. POS reads the store's currencies, tenders, safes and shifts
+ * itself, and records nothing until the associate submits the form.
+ */
+const showCashMovementForm: IPosActionDefinition = {
+    name: SHOW_CASH_MOVEMENT_FORM_ACTION,
+    description: "Show a cash movement form in the side panel for the associate to review and submit: a starting "
+        + "amount, float entry, tender removal, safe drop, bank drop or tender declaration on this register's shift, or "
+        + "the shift terminalId and shiftId name. Put terminalId and shiftId directly in details, beside cashMovement, "
+        + "never inside it or only in displayMessage. Omit both only for the current shift. Prefill what the associate said in cashMovement. POS offers only the "
+        + "store's currencies and the tenders the store allows for the movement, and with advanced cash management the "
+        + "associate picks the safe or other shift on the form. Nothing is recorded until the associate submits it, so "
+        + "never say the cash was recorded. When a declared tender is outside the allowed counting difference, the form "
+        + "asks the associate to count it again; never retry it yourself. For starting amounts across multiple shifts, "
+        + "provide shifts with original terminal IDs and shift IDs, or shiftScope=\"mine\" or \"store\" for the matching "
+        + "open shifts. Do not also provide terminalId/shiftId. POS shows a multi-shift selection and per-shift amounts "
+        + "for explicit review and confirmation, then records individual transactions without automatic retries. "
+        + "Put shifts, shiftScope and optional shiftFilters directly in details, not inside cashMovement. "
+        + "Preserve requested opening criteria; for opened today use shiftFilters openedFrom and openedThrough = today. "
+        + "Starting-amount batches are already Open-only; never add statuses to this action or its shiftFilters. "
+        + "Never substitute a current-shift form or tell the user to repeat it for a multi-shift request.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            shifts: {
+                type: "array",
+                minItems: 1,
+                description: "For startingAmount only: exact open shifts to review, identified by original terminal and shift ID.",
+                items: {
+                    type: "object",
+                    properties: { terminalId: TERMINAL_ID_SCHEMA, shiftId: SHIFT_ID_SCHEMA },
+                    required: ["terminalId", "shiftId"],
+                    additionalProperties: false
+                }
+            },
+            shiftScope: {
+                type: "string",
+                enum: ["mine", "store"],
+                description: "For startingAmount only: prepare matching open shifts for user selection. May narrow an explicit shifts list."
+            },
+            shiftFilters: SHIFT_FILTERS_SCHEMA,
+            cashMovement: {
+                type: "object",
+                properties: {
+                    movementType: {
+                        type: "string",
+                        enum: ["startingAmount", "floatEntry", "tenderRemoval", "safeDrop", "bankDrop", "tenderDeclaration"],
+                        description: "The movement to record."
+                    },
+                    amount: {
+                        type: "number",
+                        minimum: 0,
+                        description: "Optional. The amount the associate said, in currency. For starting-amount batches, prefills each shift. Never guess one."
+                    },
+                    currency: {
+                        type: "string",
+                        minLength: 3,
+                        maxLength: 3,
+                        description: "Optional. The ISO currency code the associate said. Leave it out for the store's."
+                    },
+                    tenderTypeId: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 10,
+                        description: "Optional. The tender type identifier from get_cash_management_options, for a "
+                            + "safe drop, bank drop or tender declaration."
+                    },
+                    safeId: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 60,
+                        description: "Optional. The safe's number from get_safe_snapshot, when the associate named one."
+                    },
+                    bagNumber: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 30,
+                        description: "Optional. The bank bag number the associate said, for a bank drop."
+                    }
+                },
+                required: ["movementType"],
+                additionalProperties: false
+            },
+            terminalId: TERMINAL_ID_SCHEMA,
+            shiftId: SHIFT_ID_SCHEMA,
+            prompts: PROMPTS_SCHEMA
+        },
+        required: ["cashMovement"],
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SHOW_CASH_MOVEMENT_FORM_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        const result: IShiftCardResult<IAgentCashMovementFormReceipt> = await showCashMovementFormAsync(context, action.details);
+        return { summary: result.summary, cashMovementForm: result.receipt, promptSuggestions: choosePrompts(action, result.prompts) };
+    }
+};
+
+/**
+ * Shows the steps to close a shift: the ones the agent built from the store's closing guidelines and
+ * the shift's data, above the facts POS reads itself.
+ */
+const showClosingSteps: IPosActionDefinition = {
+    name: SHOW_CLOSING_STEPS_ACTION,
+    description: "Show the steps to close a shift as a checklist in the side panel, above the shift's current data POS "
+        + "reads itself: status, voids so far, cash lines waiting to be reconciled and offline transactions. Build the "
+        + "steps from the store's closing guidelines in the knowledge base and what the shift tools return for the shift, "
+        + "in the order the guidelines give: \"attention\" for a step the data says needs action, \"done\" for one "
+        + "already done, \"info\" for a reminder, \"blocked\" for one that can't be done yet. Give each step that POS can "
+        + "help with a prompt the associate can tap, such as \"Declare tender for {shift}\"; the card replaces {shift} "
+        + "with the selected shift's ID and terminal. Give an action when the card "
+        + "can do it in place: declareTender, reconcile, close (the card's own close confirmation) or confirm (a check the "
+        + "associate ticks off). Set source to the guideline document. Leave terminalId and shiftId out for this "
+        + "register's shift. Without closingSteps POS shows sample steps.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            closingSteps: {
+                type: "object",
+                properties: {
+                    headline: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 120,
+                        description: "Optional. One line above the steps, for example \"2 steps need attention before you close\"."
+                    },
+                    source: {
+                        type: "string",
+                        maxLength: 120,
+                        description: "Optional. The guideline document the steps came from, for example \"Store closing checklist\"."
+                    },
+                    steps: {
+                        type: "array",
+                        minItems: 1,
+                        maxItems: MAX_CLOSING_STEPS,
+                        items: {
+                            type: "object",
+                            properties: {
+                                title: { type: "string", minLength: 1, maxLength: 80 },
+                                detail: {
+                                    type: "string",
+                                    maxLength: 240,
+                                    description: "Optional. Why, from the guidelines and the shift's data, for example "
+                                        + "\"3 cash lines are not reconciled\"."
+                                },
+                                status: { type: "string", enum: ["todo", "done", "attention", "info", "blocked"] },
+                                prompt: {
+                                    type: "string",
+                                    maxLength: 120,
+                                    description: "Optional. The request the associate can tap to do the step. "
+                                        + "Use {shift} for the selected shift's ID and terminal, not \"my shift\"."
+                                },
+                                action: {
+                                    type: "string",
+                                    enum: ["confirm", "declareTender", "reconcile", "close"],
+                                    description: "Optional. What the card does for the step in place. POS works it out from "
+                                        + "the title when it is left out."
+                                },
+                                actionLabel: {
+                                    type: "string",
+                                    maxLength: 40,
+                                    description: "Optional. The step's button text when the action's own name doesn't fit, for "
+                                        + "example \"Sales finished, nothing pending\" for a confirm step."
+                                },
+                                repeatActionLabel: {
+                                    type: "string",
+                                    maxLength: 40,
+                                    description: "Optional. Button text after starting the step, for example \"Record again\" "
+                                        + "for a cash movement."
+                                },
+                                source: {
+                                    type: "string",
+                                    maxLength: 120,
+                                    description: "Optional. The guideline the step came from, for example \"Closing checklist, step 4\"."
+                                }
+                            },
+                            required: ["title"],
+                            additionalProperties: false
+                        }
+                    }
+                },
+                required: ["steps"],
+                additionalProperties: false
+            },
+            terminalId: TERMINAL_ID_SCHEMA,
+            shiftId: SHIFT_ID_SCHEMA,
+            prompts: PROMPTS_SCHEMA
+        },
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SHOW_CLOSING_STEPS_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        const result: IShiftCardResult<IAgentClosingStepsReceipt> = await showClosingStepsAsync(context, action.details);
+        return { summary: result.summary, closingSteps: result.receipt, promptSuggestions: choosePrompts(action, result.prompts) };
+    }
+};
+
+/**
+ * Shows a shift's close confirmation. POS reads the shift itself and closes it with close_shift only
+ * when the associate confirms on the card.
+ */
+const showCloseShift: IPosActionDefinition = {
+    name: SHOW_CLOSE_SHIFT_ACTION,
+    description: "Show a metadata-based close confirmation for a shift in the side panel, with optional void, reconciliation "
+        + "and offline checks. POS offers only permitted full-close or blind-close actions (blind close leaves full closing "
+        + "for later). Use when the associate asks to close or blind close a shift. POS closes the shift only when the "
+        + "associate confirms on the card, so never say it is closed. A suspended shift has to be resumed on a register "
+        + "first, and an invalid one recovered on the POS terminal; the card says so. For blind close, set closePhase "
+        + "to blindClose: POS reads shift metadata without "
+        + "generating an X report and offers only blind close. Neither full close nor blind close requires an X report; "
+        + "report enrichment depends on report access and never blocks closing. Do not request a report as a prerequisite. "
+        + "Never substitute blind close when full close was requested but denied. Keep displayMessage neutral about permissions. "
+        + "Leave terminalId and shiftId out for this register's shift. A supplied terminalId requires its shiftId; "
+        + "an incomplete explicit target is rejected.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            terminalId: TERMINAL_ID_SCHEMA,
+            shiftId: SHIFT_ID_SCHEMA,
+            closePhase: {
+                type: "string",
+                enum: ["close", "blindClose"],
+                description: "Optional. Use blindClose for a blind-close-only preview without X-report permission; otherwise close."
+            },
+            prompts: PROMPTS_SCHEMA
+        },
+        anyOf: [{ required: ["shiftId"] }, { not: { required: ["terminalId"] } }],
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SHOW_CLOSE_SHIFT_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        const result: IShiftCardResult<IAgentCloseShiftReceipt> = await showCloseShiftAsync(context, action.details);
+        return { summary: result.summary, closeShift: result.receipt, promptSuggestions: choosePrompts(action, result.prompts) };
+    }
+};
+
+/** Shows follow-up requests the associate can send with one tap. */
+const suggestPrompts: IPosActionDefinition = {
+    name: SUGGEST_PROMPTS_ACTION,
+    description: "Only when the reply has no card, show up to four follow-up requests as chips, phrased as the associate would type "
+        + "them, for example after answering a question about cash: \"Show safe balances\", \"Help me close my shift\". "
+        + "Tapping one sends it as typed, so it runs nothing by itself. The other shift and cash actions take prompts "
+        + "themselves; use this one when no card is shown.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            prompts: { ...PROMPTS_SCHEMA, minItems: 1 }
+        },
+        required: ["prompts"],
+        additionalProperties: false
+    },
+
+    matches(action: IAgentPosAction): boolean {
+        return isSameName(action.action, SUGGEST_PROMPTS_ACTION);
+    },
+
+    async run(action: IAgentPosAction, context: IExtensionContext): Promise<IPosActionRunResult> {
+        void context;
+
+        const prompts: string[] = sanitizePrompts(action.details?.prompts);
+        if (prompts.length === 0) {
+            throw new Error("The agent suggested no prompts POS can show.");
+        }
+
+        return { summary: `Suggested ${prompts.length} follow-up request(s).`, promptSuggestions: prompts };
+    }
+};
+
 /**
  * What the agent is told about `readItemList`: the item list it reads from a photo for the Counter order
  * view's Bulk add items dialog.
@@ -1121,6 +1729,69 @@ const showReturnPurchase: IPosActionDefinition = {
     }
 };
 
+/**
+ * What the agent is told about `readShiftAlertRules`: the shift reminder and alert rules it reads from
+ * the store's guidelines.
+ *
+ * Not in POS_ACTION_CATALOGUE, so the side panel neither advertises nor runs it. The shift alert
+ * scheduler advertises it on its own requests, once a day per store, and reads the rules from the
+ * reply itself (see ShiftAlertScheduler.ts). POS validates every value and falls back to its sample
+ * defaults for anything missing or invalid.
+ */
+export const READ_SHIFT_ALERT_RULES_CONTRACT: Readonly<Pick<IPosActionDefinition, "name" | "description" | "parametersSchema">> = {
+    name: READ_SHIFT_ALERT_RULES_ACTION,
+    description: "Return the store's shift reminder and alert rules, read from its guidelines in the knowledge base: "
+        + "the time and message of the close-shift reminder from the store's closing checklist, and the void count and "
+        + "message for unusually high void activity from the high-void alert guidelines. Use only when supportedActions "
+        + "lists readShiftAlertRules: POS asks on its own, without an associate message. Leave out any value the "
+        + "guidelines don't state, and never invent one; POS uses its defaults for it.",
+
+    parametersSchema: {
+        type: "object",
+        properties: {
+            shiftAlertRules: {
+                type: "object",
+                properties: {
+                    closeReminderTime: {
+                        type: "string",
+                        pattern: "^([01]?\\d|2[0-3]):[0-5]\\d$",
+                        description: "Store-local time to remind the associate to close their shift, 24-hour HH:mm, "
+                            + "for example \"21:00\"."
+                    },
+                    closeReminderMessage: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 240,
+                        description: "The reminder, in the checklist's words."
+                    },
+                    voidCountThreshold: {
+                        type: "integer",
+                        minimum: 1,
+                        maximum: 1000,
+                        description: "How many voided sales on one shift count as unusually high void activity."
+                    },
+                    voidMessage: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 240,
+                        description: "What the alert tells the associate to do, in the guidelines' words."
+                    },
+                    source: {
+                        type: "string",
+                        minLength: 1,
+                        maxLength: 120,
+                        description: "The guideline documents the rules came from, for example \"Closing checklist; "
+                            + "High-void alert guidelines\"."
+                    }
+                },
+                additionalProperties: false
+            }
+        },
+        required: ["shiftAlertRules"],
+        additionalProperties: false
+    }
+};
+
 /** Every action POS can perform. Add an entry here to teach the agent a new capability. */
 export const POS_ACTION_CATALOGUE: ReadonlyArray<IPosActionDefinition> = [
     createCustomerOrder,
@@ -1131,7 +1802,15 @@ export const POS_ACTION_CATALOGUE: ReadonlyArray<IPosActionDefinition> = [
     navigateToProductDetails,
     showCart,
     retryOrderLookup,
-    showReturnPurchase
+    showReturnPurchase,
+    showShiftSnapshot,
+    showShiftReport,
+    showCashReconciliation,
+    showSafeBalances,
+    showCashMovementForm,
+    showClosingSteps,
+    showCloseShift,
+    suggestPrompts
 ];
 
 /**

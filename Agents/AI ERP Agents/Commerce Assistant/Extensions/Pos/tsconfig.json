@@ -23,6 +23,9 @@
         "Create/SideChatPanel/cartSuggestionState.ts",
         "Create/SideChatPanel/agentContracts.ts",
         "Create/SideChatPanel/posErrorState.ts",
+        "Create/SideChatPanel/shiftAlertState.ts",
+        "Create/SideChatPanel/shiftFilters.ts",
+        "Create/SideChatPanel/shiftsViewState.ts",
         "Create/SideChatPanel/tabsterCompatibility.ts"
     ]
 }

@@ -77,6 +77,33 @@ Receipt previews show formatted text, not logos or barcodes. Receipt retrieval
 requires a receipt printer in the hardware profile; printing from Cloud POS also
 requires a paired hardware station and reachable printer.
 
+## Manage shifts and cash
+
+Open the samples menu in the POS header and select **Copilot > Shifts**, or ask
+**Show my store's shifts** in chat. The [store MCP tools](../Extensions/README.md#shifts-and-cash)
+must be available. Use a test store and verify the opening terminal and shift
+number before confirming any action.
+
+| Try asking | What to expect |
+| --- | --- |
+| Show my open shifts from today | Filter shifts by opening terminal or date. **Include closed shifts** covers shifts opened in the last 48 hours, not all shifts closed during that time. |
+| Show my shift's X report | Review shift figures. Commerce logs X/Z report reads as printing, including reports used to populate snapshot totals. |
+| Show safe balances | Review the store's safes and balances. |
+| Record a safe drop | Check the shift, tender, currency, amount and safe on the form before submitting. Starting amounts, float entries, tender removals, bank drops and tender declarations also use forms. |
+| Reconcile cash for my shift | Review the lines, select the correct ones, enter a reason and confirm. Use **Reconciled** to review groups before undoing a reconciliation. |
+| Help me close my shift | Open **Closing assistant**. Use **Mark done** for manual steps even while cash lines are pending. Reconciliation is verified separately; manual checks cannot override it. |
+
+The closing reminder uses the register's clock and defaults to 9 PM if the
+store's guidance does not specify a time. **Close my shift** opens a confirmation,
+not a completed close. Blind close leaves final closing for later. When reviewing
+several shifts, confirm each one separately. Closing your attached shift can sign
+you out of POS.
+
+If a cash or close result is uncertain, check the shift, cash lines and recorded
+transactions in Commerce before trying again. Do not repeat a submission just
+because the response was interrupted. For an uncertain cash movement, verify
+the outcome before opening a new form.
+
 ## Enter a counter order
 
 Open the samples menu in the POS header, then select **Copilot > Counter order**.
@@ -119,6 +146,7 @@ then [rebuild and redeploy](../Extensions/README.md#build) the extension.
 4. If using documents or photos, verify a policy answer and a photo request.
 5. Start a new chat, sign out, and lock the terminal. Confirm another associate does not inherit the conversation.
 6. With test purchases, exercise the return card's refund, suspend and **Finish in POS** paths, including failure handling and receipt printing.
+7. In a test store, compare the Shifts view with POS, check permissions with cashier and manager accounts, and verify that opening a cash form or close preview alone makes no financial change.
 
 Voice input requires browser support and microphone permission.
 
@@ -134,5 +162,6 @@ Voice input requires browser support and microphone permission.
 | A return cannot be found or started | Check the actual receipt/invoice, the open shift, the associate's permissions, store MCP availability, and that the purchase was paid entirely by card. |
 | A refund's outcome is unknown | Check the payment and return in POS before retrying. Do not start a second return or refund. |
 | A return receipt cannot be shown or printed | Check the register's receipt-printer configuration, and the paired hardware station when using Cloud POS. |
+| Shifts cannot be read, or a store tool returns 403 | Verify the register's Retail Server exposes `/mcp/store` for employee callers, not the consumer `/mcp` endpoint. Check the device session, permissions and allowed POS origin. Chat connectivity alone does not verify the store tools. |
 
 [Back to Commerce Assistant](../README.md)

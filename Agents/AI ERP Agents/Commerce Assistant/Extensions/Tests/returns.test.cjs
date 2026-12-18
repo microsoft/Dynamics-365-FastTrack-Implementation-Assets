@@ -428,6 +428,7 @@ test("the store MCP client leaves channelId out when asked, without reading the 
 
 test("the catalogue offers showReturnPurchase with a required, bounded order reference", () => {
     const catalogue = loadModule("posActionCatalogue.ts", {
+        "./ShiftCashHelper": {},
         "PosApi/Entities": {},
         "./CustomerOrderHelper": {},
         "./ShipCartHelper": {},
@@ -504,7 +505,9 @@ test("hiding the POS panel invalidates the signed-out operator's return callback
     const { helpers, context, calls } = createReturnTools({});
     const operations = helpers.createReturnOperations(context);
     const host = loadModule("SideChatPanelHost.ts", {
-        "ContosoSideChat": { clearPosError() {} },
+        "ContosoSideChat": { clearPosError() {}, clearShiftAlerts() {} },
+        "../Agent/ShiftCashHelper": {},
+        "../Agent/ShiftAlertScheduler": { stopShiftAlerts() {} },
         "PosApi/Consume/Formatters": {},
         "../Agent/CsuAgentSideChatClient": {},
         "../Agent/CartSuggestionScheduler": { resetCartSuggestions() {} },

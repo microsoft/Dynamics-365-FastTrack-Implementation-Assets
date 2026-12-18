@@ -34,6 +34,7 @@ import {
     IAgentAttachmentInfo,
     IAgentPosAction,
     IAgentPosErrorContext,
+    IAgentRegisterContext,
     IAgentRequestEnvelope,
     IAgentResponseEnvelope,
     IAgentToolActivity,
@@ -49,6 +50,7 @@ import {
 } from "./posActionCatalogue";
 import { buildCartSuggestionEnvelope } from "./cartSuggestionEnvelope";
 import { getCurrentStoreAsync } from "./CurrentStoreHelper";
+import { getCurrentRegisterAsync, IStoreRegister } from "./StoreMcpClient";
 import { addSale, describeSale } from "./saleContext";
 import { StoreOperations } from "../../DataService/DataServiceRequests.g";
 
@@ -207,7 +209,10 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
                 supportedActions: getSupportedActionNames(),
                 // Lets the agent check stock at this store and find the closest other stores. Left
                 // out, and so not serialized, when POS cannot read it.
-                store: await getCurrentStoreAsync(this._context, correlationId)
+                store: await getCurrentStoreAsync(this._context, correlationId),
+                // Lets the agent call the store's shift and cash tools for "my shift" without asking
+                // which terminal and shift the associate means.
+                register: await this._getRegisterContextAsync(correlationId)
             };
 
             // Tells the agent which files came with the turn; the files themselves travel beside the
@@ -387,6 +392,26 @@ export default class CsuAgentSideChatClient implements ISideChatClient {
             const detail: string = CsuAgentSideChatClient.describeError(error);
             context.logger.logError(`CsuAgentSideChatClient.askOnceAsync failed: ${detail}`, logCorrelationId);
             throw new Error(detail);
+        }
+    }
+
+    /**
+     * Reads the register POS runs on and the shift open on it, for the request envelope.
+     * @param {string} correlationId The correlation identifier for logging.
+     * @returns {Promise<IAgentRegisterContext | undefined>} The register, or undefined when POS cannot read it.
+     */
+    private async _getRegisterContextAsync(correlationId: string): Promise<IAgentRegisterContext | undefined> {
+        try {
+            const register: IStoreRegister = await getCurrentRegisterAsync(this._context, correlationId);
+            return {
+                terminalId: register.terminalId,
+                shiftId: register.shiftId,
+                shiftTerminalId: register.shiftTerminalId
+            };
+        } catch (error) {
+            this._context.logger.logWarning(
+                `CsuAgentSideChatClient: could not read the register. ${CsuAgentSideChatClient.describeError(error)}`, correlationId);
+            return undefined;
         }
     }
 

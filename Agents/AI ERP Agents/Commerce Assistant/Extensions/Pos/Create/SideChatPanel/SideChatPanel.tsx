@@ -16,8 +16,8 @@
  *
  * Opening and closing is driven from the POS header icon (a Knockout header packing item), which the
  * panel leaves in view, so the open state lives in panelState rather than in component state. The
- * panel's More options menu can close it too. While closed the panel renders nothing at all, so it
- * adds no tab stops and no screen reader output to the view behind it.
+ * panel's More options menu can close it too. While closed the panel stays mounted but hidden, so
+ * cards retain their state without adding tab stops or screen reader output to the view behind it.
  */
 
 import * as React from "react";
@@ -68,6 +68,7 @@ import {
 import {
     DEFAULT_SIDE_CHAT_SUGGESTIONS,
     RETURN_SIDE_CHAT_SUGGESTIONS,
+    SHIFT_SIDE_CHAT_SUGGESTIONS,
     ICartSuggestionReply,
     ICartSuggestionRequest,
     ISideChatAttachmentPreview,
@@ -92,11 +93,23 @@ import {
     IAgentProductPreview,
     IAgentProductReason,
     IAgentReturnOperations,
+    IAgentShiftOperations,
     IAgentShippingReceipt,
     IAgentShippingReceiptLine,
     IAgentToolActivity
 } from "./agentContracts";
 import { PANEL_WIDTH, getIsOpen, setIsOpen, subscribe } from "./panelState";
+import {
+    CashMovementFormCard,
+    CashReconciliationCard,
+    CloseShiftCard,
+    ShiftListCard,
+    ClosingStepsCard,
+    PromptChips,
+    SafeBalancesCard,
+    ShiftReportCard,
+} from "./ShiftCards";
+import { hasShiftPromptRequest, subscribeToShiftAlerts, takeShiftPromptRequest } from "./shiftAlertState";
 import { CommerceLogo } from "./CommerceLogo";
 import { ProductStock } from "./ProductStock";
 import { ReturnPurchaseCard } from "./ReturnCards";
@@ -1330,6 +1343,66 @@ export interface SideChatPanelProps {
     formatCurrency?: (amount: number) => string;
     /** Without these POS operations, the return card is read-only. */
     returnOperations?: IAgentReturnOperations;
+    /**
+     * Runs the store operations the shift and cash cards offer, such as reconciling the selected cash
+     * lines or recording a cash movement. Without it, those cards are read-only.
+     */
+    shiftOperations?: IAgentShiftOperations;
+}
+
+/**
+ * Whether a receipt shows a shift or cash card, or only follow-up requests, so its status line would
+ * only repeat it.
+ * @param receipt The receipt.
+ * @returns True when the receipt speaks for itself.
+ */
+function isShiftReceipt(receipt: IActionReceipt): boolean {
+    return receipt.outcome === "ran" && Boolean(
+        receipt.shiftSnapshot
+        || receipt.shiftReport
+        || receipt.cashReconciliation
+        || receipt.safeSnapshot
+        || receipt.cashMovementForm
+        || receipt.closingSteps
+        || receipt.closeShift
+        || (receipt.promptSuggestions && receipt.promptSuggestions.length > 0));
+}
+
+/** Shows follow-up chips only when the message has no card with its own actions. */
+function MessagePromptSuggestions(props: {
+    receipts: ReadonlyArray<IActionReceipt>;
+    onPrompt: (prompt: string) => void;
+    disabled?: boolean;
+}): JSX.Element | null {
+    const hasCard: boolean = props.receipts.some((receipt: IActionReceipt) => receipt.outcome === "ran" && Boolean(
+        receipt.productPreview
+        || receipt.customerOrderReceipt
+        || receipt.shippingReceipt
+        || receipt.cartPlan
+        || receipt.returnPurchase
+        || receipt.shiftSnapshot
+        || receipt.shiftReport
+        || receipt.cashReconciliation
+        || receipt.safeSnapshot
+        || receipt.cashMovementForm
+        || receipt.closingSteps
+        || receipt.closeShift));
+    if (hasCard) {
+        return null;
+    }
+
+    return (
+        <>
+            {props.receipts.filter((receipt: IActionReceipt) => receipt.outcome === "ran").map((receipt: IActionReceipt, index: number) => (
+                <PromptChips
+                    key={`${receipt.action}-${index}`}
+                    prompts={receipt.promptSuggestions}
+                    onPrompt={props.onPrompt}
+                    disabled={props.disabled}
+                />
+            ))}
+        </>
+    );
 }
 
 /** An automatic cart check whose suggestions are ready to show. */
@@ -2504,6 +2577,7 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
     const [handledPosErrorVersion, setHandledPosErrorVersion] = React.useState<number>(0);
     // Lets a reply that finishes pick up a help request that waited for it.
     const pumpPosErrorHelpRef = React.useRef<() => void>(() => undefined);
+    const pumpShiftPromptRef = React.useRef<() => void>(() => undefined);
 
     const appendMessage = React.useCallback((message: SideChatMessage): SideChatMessage[] => {
         if (messagesRef.current.length === 0) {
@@ -2528,7 +2602,7 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
     // first products rather than the end of the list.
     React.useEffect(() => {
         const scroller = scrollRef.current;
-        if (!scroller) {
+        if (!scroller || !isExpanded) {
             return;
         }
 
@@ -2890,6 +2964,7 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
 
                 pumpCartSuggestions();
                 pumpPosErrorHelpRef.current();
+                pumpShiftPromptRef.current();
             });
     }, [appendMessage, cancelVoiceInput, peekAttachments, pumpCartSuggestions, showCartSuggestion, takeAttachments]);
 
@@ -2934,6 +3009,29 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
         pumpPosErrorHelp();
         return unsubscribe;
     }, [pumpPosErrorHelp]);
+
+    // Sends the request a shift toast asked for, such as "Help me close my shift". It waits for a reply
+    // the associate is already waiting for, and for files still being prepared, so it is never lost.
+    const pumpShiftPrompt = React.useCallback((): void => {
+        if (!isMountedRef.current || isProcessingRef.current || !hasShiftPromptRequest() || peekAttachments().isPreparing) {
+            return;
+        }
+
+        const prompt: string | null = takeShiftPromptRequest();
+        if (prompt) {
+            setIsOpen(true);
+            send(prompt);
+        }
+    }, [peekAttachments, send]);
+
+    React.useEffect(() => {
+        pumpShiftPromptRef.current = pumpShiftPrompt;
+        const unsubscribe: () => void = subscribeToShiftAlerts(pumpShiftPrompt);
+
+        // A toast may have asked before the panel finished mounting.
+        pumpShiftPrompt();
+        return unsubscribe;
+    }, [pumpShiftPrompt]);
 
     // The help offer goes away once the failure is too old to matter.
     React.useEffect(() => {
@@ -3033,7 +3131,8 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
     // A prompt that needs a file is left out when the client can't send one.
     const suggestions: ReadonlyArray<SideChatSuggestion> = (props.suggestions ?? [
         ...DEFAULT_SIDE_CHAT_SUGGESTIONS,
-        ...(props.returnOperations ? RETURN_SIDE_CHAT_SUGGESTIONS : [])
+        ...(props.returnOperations ? RETURN_SIDE_CHAT_SUGGESTIONS : []),
+        ...(props.shiftOperations ? SHIFT_SIDE_CHAT_SUGGESTIONS : [])
     ])
         .filter((suggestion: SideChatSuggestion) => acceptsAttachments || getSuggestionFileWord(suggestion) === null);
     const shownSuggestions: ReadonlyArray<SideChatSuggestion> = showAllSuggestions
@@ -3048,15 +3147,10 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
         placeholder = "Ask about the attached files, or just send";
     }
 
-    // Nothing is rendered while closed, so the panel adds no tab stops and no screen reader output
-    // to the views it sits over. The POS header icon is the only way in.
-    if (!isExpanded) {
-        return null;
-    }
-
     return (
         <IdPrefixProvider value={FLUENT_ID_PREFIX}>
-            <FluentProvider theme={webLightTheme} className={styles.root} style={{ top: `${headerOffset}px` }}>
+            <FluentProvider theme={webLightTheme} className={styles.root}
+                style={{ top: `${headerOffset}px`, display: isExpanded ? undefined : "none" }}>
                 <div
                     className={styles.panel}
                     role="complementary"
@@ -3184,9 +3278,10 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
 
                                     {messageReceipts.map((receipt, index) => (
                                         <React.Fragment key={`${message.id}-${receipt.action}-${index}`}>
-                                            {/* Suggested products and cart plans speak for themselves; a status line would only repeat them. */}
+                                            {/* Suggested products, cart plans and shift cards speak for themselves; a status line would only repeat them. */}
                                             {!hasRecommendationCards(receipt)
-                                                && !(receipt.outcome === "ran" && (receipt.cartPlan || receipt.returnPurchase)) && (
+                                                && !(receipt.outcome === "ran" && (receipt.cartPlan || receipt.returnPurchase))
+                                                && !isShiftReceipt(receipt) && (
                                                 <div
                                                     className={mergeClasses(
                                                         styles.receipt,
@@ -3241,8 +3336,77 @@ export const SideChatPanel: React.FC<SideChatPanelProps> = (props) => {
                                                     disabled={isProcessing}
                                                 />
                                             )}
+
+                                            {receipt.outcome === "ran" && receipt.shiftSnapshot && (
+                                                <ShiftListCard
+                                                    receipt={receipt.shiftSnapshot}
+                                                    operations={props.shiftOperations}
+                                                    formatCurrency={props.formatCurrency}
+                                                    onPrompt={send}
+                                                    disabled={isProcessing}
+                                                    onContentExpanded={revealInConversation}
+                                                />
+                                            )}
+
+                                            {receipt.outcome === "ran" && receipt.shiftReport && (
+                                                <ShiftReportCard
+                                                    receipt={receipt.shiftReport}
+                                                    formatCurrency={props.formatCurrency}
+                                                    onPrompt={send}
+                                                    disabled={isProcessing}
+                                                />
+                                            )}
+
+                                            {receipt.outcome === "ran" && receipt.cashReconciliation && (
+                                                <CashReconciliationCard
+                                                    receipt={receipt.cashReconciliation}
+                                                    operations={props.shiftOperations}
+                                                    formatCurrency={props.formatCurrency}
+                                                />
+                                            )}
+
+                                            {receipt.outcome === "ran" && receipt.safeSnapshot && (
+                                                <SafeBalancesCard
+                                                    receipt={receipt.safeSnapshot}
+                                                    formatCurrency={props.formatCurrency}
+                                                />
+                                            )}
+
+                                            {receipt.outcome === "ran" && receipt.cashMovementForm && (
+                                                <CashMovementFormCard
+                                                    receipt={receipt.cashMovementForm}
+                                                    operations={props.shiftOperations}
+                                                    formatCurrency={props.formatCurrency}
+                                                    onPrompt={send}
+                                                    disabled={isProcessing}
+                                                />
+                                            )}
+
+                                            {receipt.outcome === "ran" && receipt.closingSteps && (
+                                                <ClosingStepsCard
+                                                    receipt={receipt.closingSteps}
+                                                    operations={props.shiftOperations}
+                                                    onPrompt={send}
+                                                    disabled={isProcessing}
+                                                />
+                                            )}
+
+                                            {receipt.outcome === "ran" && receipt.closeShift && (
+                                                <CloseShiftCard
+                                                    receipt={receipt.closeShift}
+                                                    operations={props.shiftOperations}
+                                                    onPrompt={send}
+                                                    disabled={isProcessing}
+                                                />
+                                            )}
+
                                         </React.Fragment>
                                     ))}
+                                    <MessagePromptSuggestions
+                                        receipts={messageReceipts}
+                                        onPrompt={send}
+                                        disabled={isProcessing}
+                                    />
                                 </React.Fragment>
                             );
                         })}

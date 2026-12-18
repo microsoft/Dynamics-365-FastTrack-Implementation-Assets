@@ -30,6 +30,8 @@ import { executePosActionsAsync } from "../Agent/PosActionExecutor";
 import { filterProductsAsync } from "../Agent/ProductFacetResolver";
 import { addProductsToSaleAsync, addProductToSaleAsync } from "../Agent/ProductSaleHelper";
 import { resetCustomerOrderLookup } from "../Agent/CustomerOrderLookup";
+import { createShiftOperations } from "../Agent/ShiftCashHelper";
+import { startShiftAlerts, stopShiftAlerts } from "../Agent/ShiftAlertScheduler";
 import { createProductDetailsNavigationParameters } from "../Agent/ProductDetailsNavigation";
 import { createReturnOperations } from "../Agent/ReturnsHelper";
 import { resetPosSession } from "../Agent/PosSession";
@@ -170,7 +172,19 @@ export function showSideChatPanel(context: IExtensionContext): void {
         formatCurrency: (amount: number): string => {
             return CurrencyFormatter.toCurrency(amount);
         },
-        returnOperations: createReturnOperations(context)
+        returnOperations: createReturnOperations(context),
+
+        // The shift and cash cards call the store MCP tools through POS, which holds the sign-in.
+        shiftOperations: createShiftOperations(context),
+        // The snapshot and closing steps cards' Open in Shifts view lands here.
+        onOpenShiftsView: (options: SideChat.IShiftsViewOpenOptions): void => {
+            context.navigator.navigate("AgentShiftsView", options);
+        }
+    });
+
+    // Runs once however often the panel is shown; the toasts appear over POS even while it is closed.
+    startShiftAlerts(context, (alert: SideChat.IShiftAlert): void => {
+        SideChat.publishShiftAlert(alert);
     });
 }
 
@@ -237,6 +251,8 @@ export function hideSideChatPanel(): void {
     resetCartSuggestions();
     resetPosSession();
     resetCustomerOrderLookup();
+    stopShiftAlerts();
+    SideChat.clearShiftAlerts();
     SideChat.clearPosError();
     sideChatClient = null;
 

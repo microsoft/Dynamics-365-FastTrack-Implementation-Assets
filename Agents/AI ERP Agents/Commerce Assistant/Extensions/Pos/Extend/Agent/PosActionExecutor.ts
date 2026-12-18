@@ -42,6 +42,7 @@ import { getShownInventory } from "./ProductInventory";
 import { getProductFacetsAsync } from "./ProductFacetResolver";
 import { IProductFacets } from "./ProductFilters";
 import { getCurrentStoreAsync } from "./CurrentStoreHelper";
+import { capturePosSession } from "./PosSession";
 
 /** The longest reason shown on a suggested product's card. */
 const MAX_REASON_LENGTH: number = 200;
@@ -71,7 +72,9 @@ export async function executePosActionsAsync(
         return showSuggestionsAsync(actions, context, options.excludedProductIds ?? []);
     }
 
+    const assertCurrentSession: () => void = capturePosSession();
     for (const action of actions) {
+        assertCurrentSession();
         const definition: IPosActionDefinition | undefined = findActionDefinition(action);
 
         if (!definition) {
@@ -88,37 +91,38 @@ export async function executePosActionsAsync(
 
         try {
             const runResult: string | IPosActionRunResult = await definition.run(action, context);
+            assertCurrentSession();
             const summary: string = typeof runResult === "string" ? runResult : runResult.summary;
             const productPreview: IAgentProductPreview | undefined =
                 await resolveProductPreviewAsync(action, definition, context, false, []);
+            assertCurrentSession();
 
             // Recommendations are shown only as cards, so without any the action did nothing.
             if (definition.name === PRODUCT_RECOMMENDATIONS_ACTION && !productPreview) {
                 throw new Error("None of the recommended products could be read from the channel.");
             }
 
+            const structured: IPosActionRunResult | undefined = typeof runResult === "string" ? undefined : runResult;
             receipts.push({
                 action: action.action,
                 summary: summary,
                 outcome: "ran",
                 productPreview: productPreview,
-                customerOrderReceipt: typeof runResult === "string"
-                    ? undefined
-                    : runResult.customerOrderReceipt,
-                shippingReceipt: typeof runResult === "string"
-                    ? undefined
-                    : runResult.shippingReceipt,
-                cartPlan: typeof runResult === "string"
-                    ? undefined
-                    : runResult.cartPlan,
-                returnPurchase: typeof runResult === "string"
-                    ? undefined
-                    : runResult.returnPurchase,
-                promptSuggestions: typeof runResult === "string"
-                    ? undefined
-                    : runResult.promptSuggestions
+                customerOrderReceipt: structured?.customerOrderReceipt,
+                shippingReceipt: structured?.shippingReceipt,
+                cartPlan: structured?.cartPlan,
+                returnPurchase: structured?.returnPurchase,
+                shiftSnapshot: structured?.shiftSnapshot,
+                shiftReport: structured?.shiftReport,
+                cashReconciliation: structured?.cashReconciliation,
+                safeSnapshot: structured?.safeSnapshot,
+                cashMovementForm: structured?.cashMovementForm,
+                closingSteps: structured?.closingSteps,
+                closeShift: structured?.closeShift,
+                promptSuggestions: structured?.promptSuggestions
             });
         } catch (error) {
+            assertCurrentSession();
             const detail: string = error instanceof Error ? error.message : "Unexpected error.";
             context.logger.logError(`Side chat: action "${describe(action)}" failed. ${detail}`);
             receipts.push({

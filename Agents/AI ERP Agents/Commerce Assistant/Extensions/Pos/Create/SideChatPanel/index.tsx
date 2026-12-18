@@ -29,7 +29,8 @@ import {
     IAgentProductFilterRequest,
     IAgentProductFilterSelection,
     IAgentProductPreview,
-    IAgentReturnOperations
+    IAgentReturnOperations,
+    IAgentShiftOperations
 } from "./agentContracts";
 import { getIsOpen, setIsOpen, subscribe, toggleIsOpen } from "./panelState";
 import { clearCartSuggestionRequests, publishCartSuggestionRequest } from "./cartSuggestionState";
@@ -44,6 +45,22 @@ import { IProductCompareProps, ProductCompareRoot } from "./productCompare/Produ
 import { IProductResultsProps, ProductResultsRoot } from "./productResults/ProductResultsApp";
 import { ensureTabsterCompatibility } from "./tabsterCompatibility";
 import { resetReturnCards } from "./ReturnCards";
+import {
+    clearShiftAlerts as clearShiftAlertsState,
+    dismissShiftAlert as dismissShiftAlertState,
+    IShiftAlert,
+    publishShiftAlert as publishShiftAlertState,
+    requestShiftPrompt
+} from "./shiftAlertState";
+import { ShiftAlertToasts } from "./ShiftCards";
+import { IShiftsViewOpenOptions, setShiftsViewOpener } from "./shiftsViewState";
+import { IShiftsViewProps, ShiftsViewRoot } from "./shiftsView/ShiftsViewApp";
+
+export type { IShiftAlert, IShiftAlertAction } from "./shiftAlertState";
+export type { IShiftsViewOpenOptions } from "./shiftsViewState";
+export { notifyShiftDataChanged, subscribeToShiftDataChanges } from "./shiftsViewState";
+export { matchesShiftCardFilters, readShiftFilters } from "./shiftFilters";
+export type { IShiftsViewProps } from "./shiftsView/ShiftsViewApp";
 
 export type {
     ICartSuggestionReply,
@@ -56,15 +73,19 @@ export type {
     SideChatMessage,
     SideChatSuggestion
 } from "./sideChatClient";
-export { DEFAULT_SIDE_CHAT_SUGGESTIONS, RETURN_SIDE_CHAT_SUGGESTIONS } from "./sideChatClient";
+export { DEFAULT_SIDE_CHAT_SUGGESTIONS, RETURN_SIDE_CHAT_SUGGESTIONS, SHIFT_SIDE_CHAT_SUGGESTIONS } from "./sideChatClient";
 export type { IProductResultsProps } from "./productResults/ProductResultsApp";
 export type { IProductCompareProps } from "./productCompare/ProductCompareApp";
 export type {
     ActionOutcome,
     AgentCartBudgetScope,
+    AgentCashCounterpartyKind,
+    AgentCashMovementType,
+    AgentClosingStepStatus,
     AgentPosConnectivity,
     AgentProductFacetKind,
     AgentProductPreviewKind,
+    AgentReconciliationStatus,
     AgentShippingAddressType,
     IActionReceipt,
     IAgentActionDetails,
@@ -77,6 +98,21 @@ export type {
     IAgentCartPlanReceipt,
     IAgentCartPlanReceiptItem,
     IAgentCartSnapshot,
+    IAgentCashLine,
+    IAgentCashMovementAmount,
+    IAgentCashMovementFormReceipt,
+    IAgentCashMovementOutcome,
+    IAgentCashMovementRequest,
+    IAgentCashMovementSubmission,
+    IAgentCashRecount,
+    IAgentCashReconciliationGroup,
+    IAgentCashReconciliationOutcome,
+    IAgentCashReconciliationReceipt,
+    IAgentCashTenderOption,
+    IAgentClosingFact,
+    IAgentClosingStep,
+    IAgentClosingStepsReceipt,
+    IAgentClosingStepsRequest,
     IAgentCustomerOrderReceipt,
     IAgentCustomerOrderRequest,
     IAgentPosAction,
@@ -93,7 +129,9 @@ export type {
     IAgentProductReason,
     IAgentProductSelection,
     IAgentReceiptTextRun,
+    IAgentRecordedCashAmount,
     IAgentRefundCard,
+    IAgentRegisterContext,
     IAgentRequestEnvelope,
     IAgentResponseEnvelope,
     IAgentReturnCart,
@@ -109,8 +147,21 @@ export type {
     IAgentReturnRefundOutcome,
     IAgentReturnSubReasonCode,
     IAgentReturnableLine,
+    IAgentSafeBalance,
+    IAgentSafeSnapshotReceipt,
     IAgentSaleLine,
     IAgentSaleSnapshot,
+    IAgentShiftAlertRules,
+    IAgentShiftCloseRequest,
+    IAgentShiftCloseWorkflow,
+    IAgentShiftKey,
+    IAgentShiftListScope,
+    IAgentShiftOperations,
+    IAgentShiftReportReceipt,
+    IAgentShiftReportTotals,
+    IAgentShiftSnapshotReceipt,
+    IAgentShiftSummary,
+    IAgentShiftTenderTotal,
     IAgentShippingItem,
     IAgentShippingReceipt,
     IAgentShippingReceiptLine,
@@ -164,6 +215,17 @@ export interface SideChatMountOptions {
     formatCurrency?: (amount: number) => string;
     /** Without these POS operations, the return card is read-only. */
     returnOperations?: IAgentReturnOperations;
+    /**
+     * The store operations the shift and cash cards run, for example reconciling the cash lines the
+     * associate selected. Supplied by the POS extension, which calls the store tools as the associate
+     * on this register. Without it, the cards are read-only.
+     */
+    shiftOperations?: IAgentShiftOperations;
+    /**
+     * Opens the Shifts view, the POS page with the store's shifts, the closing assistant and the safes.
+     * Supplied by the POS extension, which navigates to it. Without it, the cards don't link to it.
+     */
+    onOpenShiftsView?: (options: IShiftsViewOpenOptions) => void;
 }
 
 // One React root per host element so mount/unmount are idempotent and leak-free.
@@ -174,6 +236,9 @@ const productResultRoots = new Map<Element, Root>();
 
 /** Roots for product comparisons. */
 const productCompareRoots = new Map<Element, Root>();
+
+/** Roots for the Shifts view. */
+const shiftsViewRoots = new Map<Element, Root>();
 
 /**
  * Render the side panel into the given host element. Calling this again for the same element
@@ -206,10 +271,18 @@ export function mount(element: HTMLElement, options: SideChatMountOptions): void
         onFilterProducts: options.onFilterProducts,
         onAddProductsToSale: options.onAddProductsToSale,
         formatCurrency: options.formatCurrency,
-        returnOperations: options.returnOperations
+        returnOperations: options.returnOperations,
+        shiftOperations: options.shiftOperations
     };
 
-    root.render(React.createElement(SideChatPanel, props));
+    setShiftsViewOpener(options.onOpenShiftsView);
+
+    // The toasts are a sibling rather than part of the panel, because they show while it is closed.
+    root.render(React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(SideChatPanel, props),
+        React.createElement(ShiftAlertToasts, null)));
 }
 
 /**
@@ -307,6 +380,49 @@ export function requestPosErrorHelp(): boolean {
 }
 
 /**
+ * Shows a proactive notice about the associate's shift as a toast, whether or not the panel is open.
+ * An alert with the same identifier replaces the earlier one. A button with a prompt opens the panel
+ * and sends the prompt to the agent.
+ * @param alert The alert.
+ */
+export function publishShiftAlert(alert: IShiftAlert): void {
+    if (!alert || !alert.id) {
+        return;
+    }
+
+    publishShiftAlertState(alert);
+}
+
+/**
+ * Hides one shift alert.
+ * @param id The alert's identifier.
+ */
+export function dismissShiftAlert(id: string): void {
+    dismissShiftAlertState(id);
+}
+
+/** Hides every shift alert. */
+export function clearShiftAlerts(): void {
+    clearShiftAlertsState();
+}
+
+/**
+ * Opens the panel and sends a request to the agent, as if the associate had typed it. The Shifts view
+ * uses it, so its reports, cash movements and reconciliation open in the conversation as cards. The
+ * panel must already be mounted.
+ * @param prompt The request.
+ */
+export function sendShiftPrompt(prompt: string): void {
+    const text: string = (prompt || "").trim();
+    if (!text) {
+        return;
+    }
+
+    requestShiftPrompt(text);
+    setIsOpen(true);
+}
+
+/**
  * Tear down the panel rendered into the given element, discarding the conversation with it.
  * Safe to call more than once, and safe to call for an element that was never mounted.
  * @param element The host element previously passed to {@link mount}.
@@ -328,6 +444,11 @@ export function unmount(element: HTMLElement): void {
 
     // Nor must a failure the last operator saw.
     clearPosErrorState();
+
+    // Nor a shift alert about the last operator's shift.
+    clearShiftAlertsState();
+
+    setShiftsViewOpener(undefined);
 }
 
 /**
@@ -398,5 +519,41 @@ export function unmountProductCompare(element: HTMLElement): void {
     if (root) {
         root.unmount();
         productCompareRoots.delete(element);
+    }
+}
+
+/**
+ * Renders the Shifts view into the given element. Calling it again for the same element re-renders
+ * in place, so the POS view controller calls it each time it reads the shifts again.
+ * @param element The element the POS view controller renders into.
+ * @param props The shifts, safes and cash lines POS read, and what the page's buttons do.
+ */
+export function mountShiftsView(element: HTMLElement, props: IShiftsViewProps): void {
+    if (!element) {
+        return;
+    }
+
+    ensureTabsterCompatibility(element.ownerDocument.defaultView);
+
+    let root = shiftsViewRoots.get(element);
+    if (!root) {
+        root = createRoot(element);
+        shiftsViewRoots.set(element, root);
+    }
+
+    root.render(React.createElement(ShiftsViewRoot, props));
+}
+
+/**
+ * Tears down the Shifts view previously rendered into the given element.
+ *
+ * The POS view controller must call this from its `dispose`, or the React root outlives the view.
+ * @param element The element previously passed to {@link mountShiftsView}.
+ */
+export function unmountShiftsView(element: HTMLElement): void {
+    const root = shiftsViewRoots.get(element);
+    if (root) {
+        root.unmount();
+        shiftsViewRoots.delete(element);
     }
 }

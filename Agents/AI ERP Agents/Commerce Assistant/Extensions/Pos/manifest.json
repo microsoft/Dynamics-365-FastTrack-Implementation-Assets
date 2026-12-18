@@ -94,6 +94,13 @@
           "viewControllerPath": "Create/Views/AgentProductResults/AgentProductResultsView"
         },
         {
+          "title": "Shifts",
+          "pageName": "AgentShiftsView",
+          "phonePageName": "AgentShiftsView",
+          "viewDirectory": "Create/Views/AgentShifts/",
+          "viewControllerPath": "Create/Views/AgentShifts/AgentShiftsView"
+        },
+        {
           "title": "Customer order lookup",
           "pageName": "CustomerOrderLookupView",
           "phonePageName": "CustomerOrderLookupView",
