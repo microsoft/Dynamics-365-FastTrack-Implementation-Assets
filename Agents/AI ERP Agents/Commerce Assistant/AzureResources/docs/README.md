@@ -4,6 +4,7 @@ Use this index after deploying the Commerce assistant Azure resources.
 
 | Task | Guide |
 | --- | --- |
+| Add an isolated, optional e-commerce API on the existing FastTrack resources | [Optional e-commerce capability](optional-ecommerce-capability.md) |
 | Locate endpoints, resource names, and deployment outputs | [Find the deployed Azure resources](find-deployed-resources.md) |
 | Choose the Commerce MCP endpoint or update an existing deployment | [Configure the Commerce MCP endpoint](configure-commerce-mcp-endpoint.md) |
 | Configure customer sign-in with Azure AD B2C or Microsoft Entra External ID | [Configure customer authentication](configure-customer-authentication.md) |

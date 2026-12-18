@@ -1,0 +1,706 @@
+#requires -Version 7.2
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$work = Join-Path $PSScriptRoot ".work-$([Guid]::NewGuid().ToString('N'))"
+$script:passed = 0
+function Assert($Condition, [string]$Message) {
+    if (-not $Condition) { throw "FAILED: $Message" }
+    $script:passed++
+}
+function Assert-Throws([scriptblock]$Action, [string]$Pattern) {
+    try { & $Action } catch {
+        Assert ($_.Exception.Message -match $Pattern) "Expected '$Pattern', received '$($_.Exception.Message)'"
+        return
+    }
+    throw "FAILED: Expected '$Pattern'."
+}
+function Copy-Config($Config) { return ($Config | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable) }
+
+$global:EcommerceMock = @{ Calls = [Collections.Generic.List[object]]::new(); Mode = 'deny'; BlobExists = 'false'; MatchingPrompt = $false; Collision = $false; LogBody = $false; FailDeployment = $false
+    Subscription = '11111111-2222-4333-8444-555555555555'; Tenant = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'; WrongTenant = $false; WrongTokenTenant = $false; FailToken = $false; Preview = $false; GroupExists = $false }
+function global:az {
+    $a = @($args)
+    $global:EcommerceMock.Calls.Add($a)
+    $global:LASTEXITCODE = 0
+    if ($global:EcommerceMock.Mode -eq 'deny') { throw 'Azure access forbidden in this offline test.' }
+    $command = $a -join ' '
+    if ($global:EcommerceMock.Mode -eq 'foundation') {
+        $mock = $global:EcommerceMock
+        if ($command.StartsWith('account show ')) {
+            if ($a[[Array]::IndexOf($a, '--query') + 1] -eq 'id') { return $mock.Subscription }
+            return @{ id = $mock.Subscription; tenantId = $(if ($mock.WrongTenant) { 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' } else { $mock.Tenant }); state = 'Enabled'; userType = 'user' } | ConvertTo-Json
+        }
+        if ($command.StartsWith('account get-access-token ')) {
+            if ($mock.FailToken) { $global:LASTEXITCODE = 1; return }
+            $tid = if ($mock.WrongTokenTenant) { 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' } else { $mock.Tenant }
+            $claims = @{ tid = $tid; oid = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee' } | ConvertTo-Json -Compress
+            $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($claims)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+            return @{ tenant = $tid; accessToken = "mock.$payload.mock" } | ConvertTo-Json
+        }
+        if ($command.StartsWith('group show ')) {
+            if (-not $mock.Preview) { throw 'MOCK FOUNDATION PREWRITE STOP' }
+            if (-not $mock.GroupExists) { $global:LASTEXITCODE = 3 }
+            return
+        }
+        if ($mock.Preview) {
+            if ($command.StartsWith('resource show ')) { $global:LASTEXITCODE = 3; return }
+            if ($command -match '^(apim check-name|storage account check-name|rest --method post|search service check-name-availability) ') { return 'true' }
+            if ($command -match '^deployment (sub|group) (validate|what-if) ') {
+                $template = Get-Content -LiteralPath $a[[Array]::IndexOf($a, '--template-file') + 1] -Raw | ConvertFrom-Json
+                $original = Get-Content -LiteralPath (Join-Path $root 'azuredeploy.json') -Raw | ConvertFrom-Json
+                if (-not $mock.GroupExists) {
+                    Assert ($template.resources.Count -eq 2) 'New-RG preview wraps only the proposed RG and original group deployment'
+                    Assert (($template.resources[1].properties.template | ConvertTo-Json -Depth 100 -Compress) -eq
+                        ($original | ConvertTo-Json -Depth 100 -Compress)) 'Preview embeds the unchanged original ARM template'
+                    $parameters = $template.resources[1].properties.parameters
+                }
+                else {
+                    $parametersPath = $a[[Array]::IndexOf($a, '--parameters') + 1].TrimStart('@')
+                    $parameters = (Get-Content -LiteralPath $parametersPath -Raw | ConvertFrom-Json).parameters
+                }
+                Assert ($parameters.retailServerBaseUrl.value -eq 'https://retailtest01-rs.contoso.test') 'Preview preserves supplied original parameters'
+                Assert ($parameters.apimServiceName.value -eq 'retailtest01-test-apim' -and
+                    $parameters.promptPublisherPrincipalId.value -eq 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee' -and
+                    $parameters.commerceAssistantPolicy.value.StartsWith('<policies>')) 'Preview includes exact computed names, policies and verified publisher'
+                return '{"status":"Succeeded"}'
+            }
+        }
+        throw "Unexpected foundation preflight command: $command"
+    }
+    if ($command.StartsWith('account show ')) {
+        return @{ id = $global:EcommerceMock.Subscription; tenantId = $(if ($global:EcommerceMock.WrongTenant) { 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' } else { $global:EcommerceMock.Tenant }); state = 'Enabled' } | ConvertTo-Json
+    }
+    if ($command.StartsWith('resource show ')) {
+        return '{"identity":{"principalId":"mock-apim-identity"},"properties":{"publicAccess":"None"}}'
+    }
+    if ($command.StartsWith('apim api list ')) {
+        if ($global:EcommerceMock.Collision) { return '[{"name":"commerce-assistant-ecommerce","description":"owned by another application"}]' }
+        return '[]'
+    }
+    if ($command.StartsWith('rest --method get ')) {
+        if ($global:EcommerceMock.LogBody) { return '{"value":[{"properties":{"frontend":{"request":{"body":{"bytes":256}}}}}]}' }
+        return '{"value":[]}'
+    }
+    if ($command.StartsWith('storage blob exists ')) { return $global:EcommerceMock.BlobExists }
+    if ($command.StartsWith('storage blob download ')) {
+        $file = $a[[Array]::IndexOf($a, '--file') + 1]
+        if ($global:EcommerceMock.MatchingPrompt) {
+            [IO.File]::WriteAllBytes($file, [IO.File]::ReadAllBytes((Join-Path $root 'ecommerce-assistant-instructions.txt')))
+        }
+        else { [IO.File]::WriteAllText($file, 'tampered-prompt') }
+        return
+    }
+    if ($command.StartsWith('storage blob upload ')) { return }
+    if ($command.StartsWith('deployment group ')) {
+        $template = Get-Content -LiteralPath $a[[Array]::IndexOf($a, '--template-file') + 1] -Raw | ConvertFrom-Json
+        Assert (@($template.resources).Count -eq 4) 'Mock deployment contains only four API resources'
+        if ($global:EcommerceMock.FailDeployment) { $global:LASTEXITCODE = 1; return }
+        return '{"properties":{"provisioningState":"Succeeded"}}'
+    }
+    throw "Unexpected mocked Azure command: $command"
+}
+
+try {
+    [void](New-Item -ItemType Directory -Path $work)
+    . (Join-Path $root 'Deploy-EcommerceCapability.ps1')
+    foreach ($file in @('deploy.ps1', 'Deploy-EcommerceCapability.ps1', 'tests\Test-EcommerceCapability.ps1')) {
+        $errors = $null
+        [void][Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file), [ref]$null, [ref]$errors)
+        Assert ($errors.Count -eq 0) "PowerShell syntax: $file"
+    }
+    $config = @{
+        subscriptionId = '11111111-2222-4333-8444-555555555555'; resourceGroup = 'shared-fasttrack-rg'
+        apimServiceName = 'shared-fasttrack-apim'; storageAccountName = 'sharedfasttrackstg'
+        assistantContainerName = 'assistant-config'; foundryAccountName = 'shared-fasttrack-foundry'
+        foundryProjectName = 'shared-assistant'; modelDeploymentName = 'existing-model'
+        storefrontOrigins = @('https://store.contoso.test'); mcpServerUrl = 'https://retail.contoso.test/mcp?channelId=12345'
+        enableGuestAccess = $true
+        identityProfiles = @(
+            @{ discoveryUrl = 'https://identity.contoso.test/signin/.well-known/openid-configuration'
+               issuer = 'https://identity.contoso.test/issuer/'; audience = 'shopper-api'
+               requiredScope = 'commerce'; policyClaim = 'tfp'; policy = 'customer_signin' },
+            @{ discoveryUrl = 'https://customer.ciamlogin.com/tenant/v2.0/.well-known/openid-configuration'
+               issuer = 'https://customer.ciamlogin.com/tenant/v2.0'; audience = 'external-shopper-api'; requiredScope = 'access_as_user' }
+        )
+    }
+    $configFile = Join-Path $work 'config.json'
+    $config | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $configFile
+    $plan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -PlanOnly
+    Assert ($global:EcommerceMock.Calls.Count -eq 0) 'PlanOnly performs no Azure calls, login or writes'
+    Assert ($plan.Endpoint -eq 'https://shared-fasttrack-apim.azure-api.net/commerce-assistant-ecommerce/chat') 'Separate HTTPS frontend endpoint'
+    Assert ($plan.BlobName -match '\Aecommerce/[a-f0-9]{64}/assistant-instructions.txt\z') 'Isolated content-addressed prompt'
+    Assert ($plan.BlobUrl -match '/assistant-config/ecommerce/') 'Reuses existing private container'
+    Assert (($plan.Template.resources.type | Sort-Object) -join ',' -eq
+        'Microsoft.ApiManagement/service/apis,Microsoft.ApiManagement/service/apis/operations,Microsoft.ApiManagement/service/apis/operations/policies,Microsoft.ApiManagement/service/apis/schemas') 'No second stack, roles, global named values or infrastructure in plan'
+    $originalTemplate = Get-Content -LiteralPath (Join-Path $root 'azuredeploy.json') -Raw | ConvertFrom-Json
+    Assert ($originalTemplate.parameters.mcpServerUrl.defaultValue -like "*/mcp/store*") 'POS default MCP endpoint remains store'
+    Assert (-not $originalTemplate.parameters.anonymousEnabled.defaultValue) 'Original anonymous access stays disabled'
+    Assert (-not ($originalTemplate.resources.name -match 'ecommerce')) 'Original template does not enable e-commerce'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -EcommerceConfigFile $configFile } 'require EcommerceOnly'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -ResourceGroup 'wrong' } 'accepts only'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -PlanOnly -EcommerceWhatIf } 'not both'
+    Assert ($global:EcommerceMock.Calls.Count -eq 0) 'Invalid mode combinations fail before Azure'
+    $noOrigins = Copy-Config $config
+    [void]$noOrigins.Remove('storefrontOrigins')
+    $noOriginsFile = Join-Path $work 'no-origins.json'
+    $noOrigins | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $noOriginsFile
+    $noOriginsPlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $noOriginsFile -PlanOnly
+    Assert ($noOriginsPlan.StorefrontOrigins.Count -eq 0 -and
+        -not ([xml]$noOriginsPlan.Policy).SelectSingleNode('//cors')) 'Omitted origins do not add a CORS policy or a wildcard'
+    Assert (([xml]$noOriginsPlan.Policy).SelectNodes('//validate-jwt').Count -eq $config.identityProfiles.Count) 'Deferring CORS preserves shopper authentication'
+    $overrideOrigins = @('https://store.contoso.test', 'https://other.contoso.test')
+    $overridePlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $noOriginsFile -StorefrontOrigins $overrideOrigins -PlanOnly
+    Assert ((([xml]$overridePlan.Policy).SelectNodes('//cors/allowed-origins/origin').InnerText -join ',') -ceq
+        ($overrideOrigins -join ',')) 'Optional parameter configures the exact reviewed origins after initial setup'
+    $replacementPlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -StorefrontOrigins @('https://replacement.contoso.test') -PlanOnly
+    Assert (($replacementPlan.StorefrontOrigins -join ',') -ceq 'https://replacement.contoso.test') 'Parameter takes precedence over JSON for this invocation'
+    Assert (((Get-Content -LiteralPath $configFile -Raw | ConvertFrom-Json).storefrontOrigins -join ',') -ceq
+        'https://store.contoso.test') 'Parameter does not rewrite the private configuration file'
+    $emptyOriginsPlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -StorefrontOrigins @() -PlanOnly
+    Assert (-not ([xml]$emptyOriginsPlan.Policy).SelectSingleNode('//cors')) 'Explicit empty origins defer CORS without emitting invalid empty XML'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -StorefrontOrigins @('https://store.contoso.test') } 'require EcommerceOnly'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -StorefrontOrigins @('*') -PlanOnly } 'HTTPS'
+    foreach ($value in @(@{ Origins = $null }, @{ Origins = 'https://store.contoso.test' },
+        @{ Origins = @(1..9 | ForEach-Object { "https://store$_.contoso.test" }) })) {
+        $badOrigins = Copy-Config $config; $badOrigins.storefrontOrigins = $value.Origins
+        Assert-Throws { New-EcommerceCapabilityPlan $badOrigins } 'storefrontOrigins'
+    }
+    Assert ($global:EcommerceMock.Calls.Count -eq 0) 'Optional CORS planning and invalid origins never contact Azure'
+    $legacyFile = Join-Path $work 'original-parameters.json'
+    @{ parameters = @{
+        retailServerBaseUrl = @{ value = 'https://retailtest01-rs.contoso.test' }
+        commerceChannelId = @{ value = '12345' }; posOrigin = @{ value = 'https://pos.contoso.test' }
+        apimPublisherEmail = @{ value = 'owner@contoso.test' }
+    } } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $legacyFile
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile } 'Azure access forbidden'
+    Assert (($global:EcommerceMock.Calls[0] -join ' ') -eq 'account get-access-token --output none') 'Original command still follows its original deployment path, stopped at first mocked Azure call'
+    $global:EcommerceMock.Calls.Clear()
+    $global:EcommerceMock.Mode = 'foundation'
+    Assert-Throws {
+        & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -SubscriptionId $global:EcommerceMock.Subscription -Tenant $global:EcommerceMock.Tenant
+    } 'MOCK FOUNDATION PREWRITE STOP'
+    foreach ($call in $global:EcommerceMock.Calls) {
+        Assert ($call -contains '--subscription' -and
+            $call[[Array]::IndexOf($call, '--subscription') + 1] -eq $global:EcommerceMock.Subscription) 'Explicit foundation target is propagated to every executed Azure command'
+    }
+    Assert (-not @($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'login' -or ($_[0] -eq 'account' -and $_[1] -eq 'set') -or $_[0] -eq 'ad' }).Count) 'Explicit path never logs in, switches defaults or resolves publisher in the wrong Graph tenant'
+    foreach ($failure in @('WrongTenant', 'WrongTokenTenant', 'FailToken')) {
+        $global:EcommerceMock.Calls.Clear(); $global:EcommerceMock[$failure] = $true
+        Assert-Throws {
+            & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -SubscriptionId $global:EcommerceMock.Subscription -Tenant $global:EcommerceMock.Tenant
+        } 'explicit subscription|publisher identity|Azure CLI command failed'
+        Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -notin @('account') }).Count -eq 0) 'Wrong tenant/expired authentication fails before resource calls and without login'
+        $global:EcommerceMock[$failure] = $false
+    }
+    $global:EcommerceMock.Preview = $true
+    $existingFoundationArtifacts = @(Get-ChildItem -LiteralPath $root -Filter '.commerce-assistant-*.local.json' | Select-Object -ExpandProperty Name)
+    foreach ($exists in @($false, $true)) {
+        $global:EcommerceMock.GroupExists = $exists
+        foreach ($mode in @('FoundationValidateOnly', 'FoundationWhatIf')) {
+            $global:EcommerceMock.Calls.Clear()
+            $switches = @{ $mode = $true }
+            $null = & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -SubscriptionId $global:EcommerceMock.Subscription `
+                -Tenant $global:EcommerceMock.Tenant -ResourceSuffix test @switches
+            Assert (@($global:EcommerceMock.Calls | Where-Object { ($_[0] -eq 'group' -and $_[1] -eq 'create') -or
+                ($_[0] -eq 'deployment' -and $_[2] -eq 'create') -or ($_[0] -eq 'storage' -and $_[1] -eq 'blob') }).Count -eq 0) 'Foundation preview never creates a group/deployment or publishes prompts'
+            Assert (@(Get-ChildItem -LiteralPath $root -Filter '.commerce-assistant-*.local.json' | Where-Object Name -NotIn $existingFoundationArtifacts).Count -eq 0) 'Preview runtime artifacts are cleaned without touching another run'
+        }
+    }
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -FoundationValidateOnly } 'explicit SubscriptionId'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -FoundationValidateOnly -FoundationWhatIf } 'not both'
+    $global:EcommerceMock.Preview = $false
+    $global:EcommerceMock.Mode = 'deny'; $global:EcommerceMock.Calls.Clear()
+    $scriptText = Get-Content -LiteralPath (Join-Path $root 'deploy.ps1') -Raw
+    Assert ($scriptText.IndexOf('if ($EcommerceOnly)') -lt $scriptText.IndexOf('function Invoke-AzureCli')) 'E-commerce dispatch exits before original deployment code'
+    $ast = [Management.Automation.Language.Parser]::ParseInput($scriptText, [ref]$null, [ref]$null)
+    Assert (-not ($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'EcommerceOnly' }).DefaultValue) 'Optional capability defaults off'
+    $nativeAz = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'az' }, $true))
+    Assert ($nativeAz.Count -gt 0 -and @($nativeAz | Where-Object { $_.Extent.Text -notmatch '@azureSubscriptionArguments' }).Count -eq 0) 'All native foundation Azure invocations, including retries/existence checks, share explicit subscription propagation'
+    Assert ($scriptText -notmatch 'GetTempPath') 'Foundation runtime parameters stay in the checkout, not the OS temp directory'
+    foreach ($query in @('', '?channelId=0', '?channelId=01', '?channelId=%31', '?ChannelId=1',
+        '?channelId=1&channelId=2', '?channelId=1&other=2', '?channelId=1#fragment')) {
+        $bad = Copy-Config $config; $bad.mcpServerUrl = 'https://retail.contoso.test/mcp' + $query
+        Assert-Throws { New-EcommerceCapabilityPlan $bad } 'endpoint|HTTPS'
+    }
+    foreach ($origin in @('*', 'http://store.contoso.test', 'https://store.contoso.test/path', 'https://store.contoso.test/')) {
+        $bad = Copy-Config $config; $bad.storefrontOrigins = @($origin)
+        Assert-Throws { New-EcommerceCapabilityPlan $bad } 'HTTPS'
+    }
+    $bad = Copy-Config $config; $bad.identityProfiles[0].issuer = 'https://login.microsoftonline.com/tenant/v2.0'
+    Assert-Throws { New-EcommerceCapabilityPlan $bad } 'workforce'
+    $bad = Copy-Config $config; $bad.identityProfiles[0].Remove('requiredScope')
+    Assert-Throws { New-EcommerceCapabilityPlan $bad } 'requiredScope'
+    $bad = Copy-Config $config; $bad.enableGuestAccess = 'true'
+    Assert-Throws { New-EcommerceCapabilityPlan $bad } 'boolean'
+    $bad = Copy-Config $config; $bad.identityProfiles = @()
+    Assert-Throws { New-EcommerceCapabilityPlan $bad } 'identityProfiles'
+    $bad = Copy-Config $config; $bad.allowedTools = @('submit_order')
+    Assert-Throws { New-EcommerceCapabilityPlan $bad } 'read-only|separate review'
+    foreach ($entry in @(
+        @{ Key = 'maxRequestBytes'; Value = 16383 }, @{ Key = 'maxRequestBytes'; Value = 262145 },
+        @{ Key = 'maxOutputTokens'; Value = '4096' }, @{ Key = 'maxOutputTokens'; Value = 32769 },
+        @{ Key = 'rateLimitCalls'; Value = $true }, @{ Key = 'rateLimitCalls'; Value = 1001 },
+        @{ Key = 'tenantId'; Value = 'not-a-guid' }, @{ Key = 'promptPath'; Value = 'https://prompt.contoso.test/prompt.txt' },
+        @{ Key = 'allowedTools'; Value = @() }, @{ Key = 'allowedTools'; Value = @('search_products', 'search_products') }
+    )) {
+        $bad = Copy-Config $config; $bad[$entry.Key] = $entry.Value
+        Assert-Throws { New-EcommerceCapabilityPlan $bad } $entry.Key
+    }
+    $bad = Copy-Config $config; $bad.useMcpToolDiscovery = $true
+    Assert-Throws { New-EcommerceCapabilityPlan $bad } 'Unknown'
+    $promptFile = Join-Path $work 'reviewed.prompt.local.txt'
+    [IO.File]::WriteAllText($promptFile, 'Reviewed synthetic read-only product instructions.', [Text.UTF8Encoding]::new($false))
+    $customConfig = Copy-Config $config
+    $customConfig.promptPath = 'reviewed.prompt.local.txt'
+    $customConfig.tenantId = $global:EcommerceMock.Tenant
+    $customConfig.maxRequestBytes = 16384; $customConfig.maxOutputTokens = 256
+    $customConfig.rateLimitCalls = 3; $customConfig.allowedTools = @('get_product_by_id')
+    $customConfigFile = Join-Path $work 'custom-config.json'
+    Assert-Throws { New-EcommerceCapabilityPlan $customConfig -ConfigDirectory '\\synthetic.contoso.test\share' } 'local file|network share'
+    $customConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $customConfigFile
+    $customPlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $customConfigFile -PlanOnly
+    Assert ($customPlan.PromptPath -eq $promptFile -and $customPlan.PromptHash -ne $plan.PromptHash -and
+        $customPlan.BlobUrl -ne $plan.BlobUrl -and $customPlan.Policy.Contains($customPlan.BlobUrl)) 'Config-relative reviewed prompt selection changes only the isolated content-addressed prompt and policy binding'
+    Assert ($customPlan.Template.resources[0].properties.displayName -eq 'Ecommerce Chat Assistant' -and
+        $customPlan.Template.resources[0].properties.path -eq 'commerce-assistant-ecommerce') 'Redeployment retains the renamed API without changing its endpoint'
+    foreach ($bytes in @([byte[]]@(32, 13, 10), [byte[]]@(255, 255), [Text.Encoding]::UTF8.GetBytes('x' * 65537))) {
+        [IO.File]::WriteAllBytes($promptFile, $bytes)
+        Assert-Throws { New-EcommerceCapabilityPlan $customConfig -ConfigDirectory $work } 'UTF-8|UTF8|translate|64 KiB'
+    }
+    [IO.File]::WriteAllText($promptFile, 'Reviewed synthetic read-only product instructions.', [Text.UTF8Encoding]::new($false))
+    $policy = [xml]$plan.Policy
+    $customPolicy = [xml]$customPlan.Policy
+    $disabledConfig = Copy-Config $config; $disabledConfig.enableGuestAccess = $false
+    $disabledPolicy = [xml](New-EcommerceCapabilityPlan $disabledConfig).Policy
+    $b2cConfig = Copy-Config $config
+    $b2cConfig.identityProfiles[0].requiredScope = 'accessUser'
+    $b2cConfig.identityProfiles[1] = @{
+        discoveryUrl = 'https://identity.contoso.test/customer_test/.well-known/openid-configuration'
+        issuer = $b2cConfig.identityProfiles[0].issuer; audience = 'test-shopper-api'
+        requiredScope = 'user_impersonation'; policyClaim = 'tfp'; policy = 'customer_test'
+    }
+    $b2cPolicy = [xml](New-EcommerceCapabilityPlan $b2cConfig).Policy
+    $shoppingConfig = Copy-Config $config
+    $shoppingConfig.authenticatedTools = @('search_products', 'get_product_by_id', 'get_cart', 'add_product_to_cart', 'update_cart_line', 'search_orders', 'get_order_details')
+    $shoppingPlan = New-EcommerceCapabilityPlan $shoppingConfig
+    $shoppingPolicy = [xml]$shoppingPlan.Policy
+    Assert ($shoppingPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -ne $policy.SelectSingleNode('//rate-limit-by-key').'counter-key') 'Capability changes invalidate old product-only continuation scope'
+    foreach ($tool in @('create_cart', 'submit_order', 'create_payment_link', 'get_payment_methods', 'update_cart_address', 'set_cart_line_fulfillment', '*')) {
+        $bad = Copy-Config $config; $bad.authenticatedTools = @($tool)
+        Assert-Throws { New-EcommerceCapabilityPlan $bad } 'separate review'
+    }
+    Assert ($policy.SelectSingleNode('//cors/allowed-headers/header[text()="X-Commerce-Assistant-Session"]')) 'Guest session header is allowed by CORS'
+    Assert ($policy.SelectSingleNode('//rewrite-uri').'copy-unmatched-params' -eq 'false') 'Browser query cannot override backend routing'
+    Assert (-not ($plan.Policy -match 'foundry-iq|knowledgebase|DeviceToken.*validate|commerce-assistant-instructions|\{\{')) 'No IQ, POS auth, global named value or POS prompt dependency'
+    Assert ($policy.SelectSingleNode('/policies/inbound//cache-store-value').'key' -like 'ecommerce-instructions|*') 'Prompt cache namespace is isolated'
+    Assert ($policy.SelectNodes('/policies/inbound//cache-lookup-value').Count -eq 1) 'Combined prompt/continuation lookup respects APIM one-lookup-per-section constraint'
+    foreach ($trace in $policy.SelectNodes('//trace')) {
+        Assert ($trace.OuterXml -notmatch 'Body|customerAuthorization|messageText|storefrontContext|callerKey') 'Trace contains metadata only'
+    }
+
+    $apiSchema = $plan.Template.resources | Where-Object type -eq 'Microsoft.ApiManagement/service/apis/schemas'
+    $representation = ($plan.Template.resources | Where-Object type -eq 'Microsoft.ApiManagement/service/apis/operations').properties.request.representations[0]
+    $schema = $apiSchema.properties.document.components.schemas[$representation.typeName] | ConvertTo-Json -Depth 20
+    Assert ($representation.schemaId -eq ($apiSchema.name -split '/')[-1] -and
+        $representation.contentType -eq 'application/json' -and $schema -ne 'null') 'Operation request resolves the API-local schema used by default content validation, without a shared service schema'
+    foreach ($json in @('{"message":"hello"}', '{"message":"hello","previous_response_id":"resp_abc","context":{"channelId":"12345"}}')) {
+        Assert (Test-Json -Json $json -Schema $schema) 'Frontend request passes schema'
+    }
+    foreach ($json in @('{"message":42}', '{"message":"x","input":"injected"}', '{"message":"x","attachments":[]}', '{"message":"x","context":[]}', '{"previous_response_id":"resp_a"}')) {
+        Assert (-not (Test-Json -Json $json -Schema $schema -ErrorAction SilentlyContinue)) 'Unsupported request is rejected'
+    }
+
+    $expressions = [Collections.Generic.Dictionary[string, int]]::new()
+    foreach ($document in @($policy, $disabledPolicy, $customPolicy, $b2cPolicy, $shoppingPolicy)) {
+        foreach ($node in $document.SelectNodes('//@value | //@condition | //@counter-key | //@key | //set-body | //set-url | //set-header/value')) {
+            $text = $node.get_InnerText().Trim()
+            if ($text.StartsWith('@') -and -not $expressions.ContainsKey($text)) { $expressions.Add($text, $expressions.Count) }
+        }
+    }
+    $methods = foreach ($entry in $expressions.GetEnumerator()) {
+        $text = $entry.Key
+        $body = if ($text.StartsWith('@{')) { $text.Substring(2, $text.Length - 3) } else { 'return ' + $text.Substring(2, $text.Length - 3) + ';' }
+        "public object M$($entry.Value)() { var context = this; $body }"
+    }
+    $typeName = 'EcommercePolicyFixture' + [Guid]::NewGuid().ToString('N')
+    $source = @"
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+public class $typeName {
+    public Dictionary<string, object> Variables = new Dictionary<string, object>();
+    public Guid RequestId = Guid.NewGuid();
+    public class FakeHeaders : Dictionary<string, string> {
+        public FakeHeaders() : base(StringComparer.OrdinalIgnoreCase) {}
+        public string GetValueOrDefault(string key, string fallback) { return ContainsKey(key) ? this[key] : fallback; }
+    }
+    public class FakeBody {
+        public string Json = "{}";
+        public T As<T>(bool preserveContent = false) { return typeof(T) == typeof(string) ? (T)(object)Json : (T)(object)JObject.Parse(Json); }
+    }
+    public class FakeRequest { public FakeHeaders Headers = new FakeHeaders(); public FakeBody Body = new FakeBody(); public string IpAddress = "192.0.2.1"; }
+    public FakeRequest Request = new FakeRequest();
+    public interface IResponse { int StatusCode { get; } FakeBody Body { get; } }
+    public class FakeResponse : IResponse { public int StatusCode { get; set; } public FakeBody Body { get; set; } = new FakeBody(); public FakeHeaders Headers = new FakeHeaders(); }
+    public FakeResponse Response = new FakeResponse();
+    public FakeResponse Previous = new FakeResponse { StatusCode = 404 };
+    public class FakeError { public string Source = ""; }
+    public FakeError LastError = new FakeError();
+    public class Jwt {
+        public string Issuer; public string Subject; public string[] Audiences;
+        public Dictionary<string, string[]> Claims = new Dictionary<string, string[]>();
+        public bool Signed = true; public bool Expired = false;
+    }
+    public static Dictionary<string, Jwt> Tokens = new Dictionary<string, Jwt>();
+    public Jwt GetToken(string token) { return Tokens.ContainsKey(token) ? Tokens[token] : null; }
+    public void Register(string name, string issuer, string audience, string scope, string policy) {
+        var token = new Jwt { Issuer = issuer, Subject = "shopper-one", Audiences = new [] { audience } };
+        token.Claims["scp"] = new [] { scope }; token.Claims["tfp"] = new [] { policy }; Tokens[name] = token;
+    }
+    $($methods -join "`n")
+}
+public static class ${typeName}Extensions {
+    public static $typeName.Jwt AsJwt(this string value) { return $typeName.Tokens.ContainsKey(value) ? $typeName.Tokens[value] : null; }
+    public static T GetValueOrDefault<T>(this Dictionary<string, object> values, string key, T fallback) { return values.ContainsKey(key) ? (T)values[key] : fallback; }
+}
+"@
+    $referenceDirectory = Join-Path $PSHOME 'ref'
+    $references = @([Newtonsoft.Json.Linq.JObject].Assembly.Location) + @(Get-ChildItem -LiteralPath $referenceDirectory -Filter '*.dll' | ForEach-Object FullName)
+    $fixtureType = Add-Type -TypeDefinition $source -ReferencedAssemblies $references -CompilerOptions '/nowarn:1701' -PassThru | Where-Object Name -eq $typeName
+    Assert ($null -ne $fixtureType) 'Every generated C# policy expression compiles locally'
+    function Evaluate($Fixture, [string]$Expression) {
+        $Expression = $Expression.Trim()
+        if (-not $Expression.StartsWith('@')) { return $Expression }
+        return $Fixture.("M" + $expressions[$Expression])()
+    }
+    function New-Fixture {
+        $fixture = [Activator]::CreateInstance($fixtureType)
+        $fixture.Request.Body.Json = '{"message":"find a bike","context":{"apiSettings":{"channelId":"12345"}}}'
+        $fixture.Request.Headers['X-Commerce-Assistant-Session'] = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+        return $fixture
+    }
+    $script:PolicyCache = @{}
+    function Apply-Headers($Fixture, $Headers, $Nodes) {
+        foreach ($header in $Nodes) {
+            $name = $header.GetAttribute('name')
+            if ($header.GetAttribute('exists-action') -eq 'delete') { [void]$Headers.Remove($name) }
+            else { $Headers[$name] = [string](Evaluate $Fixture $header.value) }
+        }
+    }
+    function Run-Inbound($Fixture, $Nodes) {
+        foreach ($node in $Nodes) {
+            switch ($node.get_Name()) {
+                'set-variable' { $Fixture.Variables[$node.GetAttribute('name')] = Evaluate $Fixture $node.GetAttribute('value') }
+                'choose' {
+                    foreach ($branch in $node.ChildNodes) {
+                        if ($branch.get_Name() -eq 'otherwise' -or ($branch.get_Name() -eq 'when' -and (Evaluate $Fixture $branch.GetAttribute('condition')))) {
+                            $status = Run-Inbound $Fixture $branch.ChildNodes
+                            if ($status) { return $status }
+                            break
+                        }
+                    }
+                }
+                'return-response' {
+                    Apply-Headers $Fixture $Fixture.Response.Headers $node.SelectNodes('set-header')
+                    return [int]$node.SelectSingleNode('set-status').GetAttribute('code')
+                }
+                'validate-jwt' {
+                    $token = $Fixture.GetToken($Fixture.Request.Headers['Authorization'].Substring(7).Trim())
+                    if (-not $token -or -not $token.Signed -or $token.Expired -or
+                        $token.Issuer -cne $node.issuers.issuer -or $node.audiences.audience -cnotin $token.Audiences) { return 401 }
+                    foreach ($claim in $node.SelectNodes('required-claims/claim')) {
+                        $key = $claim.GetAttribute('name')
+                        if (-not $token.Claims.ContainsKey($key) -or $claim.value -cnotin ($token.Claims[$key] -split ' ')) { return 401 }
+                    }
+                    $Fixture.Variables['customerJwt'] = $token
+                }
+                'validate-content' {
+                    if ([Text.Encoding]::UTF8.GetByteCount($Fixture.Request.Body.Json) -gt [int]$node.GetAttribute('max-size') -or
+                        -not (Test-Json -Json $Fixture.Request.Body.Json -Schema $schema -ErrorAction SilentlyContinue)) { return 400 }
+                }
+                'authentication-managed-identity' { $Fixture.Variables['foundryToken'] = 'mock-foundry-token' }
+                'cache-lookup-value' {
+                    $key = Evaluate $Fixture $node.GetAttribute('key')
+                    if ($script:PolicyCache.ContainsKey($key)) { $Fixture.Variables[$node.GetAttribute('variable-name')] = [string]$script:PolicyCache[$key] }
+                }
+                'cache-store-value' { $script:PolicyCache[(Evaluate $Fixture $node.GetAttribute('key'))] = Evaluate $Fixture $node.GetAttribute('value') }
+                'send-request' {
+                    if ($node.GetAttribute('response-variable-name') -eq 'previousResponse') { $Fixture.Variables['previousResponse'] = $Fixture.Previous }
+                    else {
+                        $prompt = [Activator]::CreateInstance($Fixture.Response.GetType())
+                        $prompt.StatusCode = 200; $prompt.Body.Json = 'trusted e-commerce instructions'
+                        $Fixture.Variables['promptResponse'] = $prompt
+                    }
+                }
+                'set-body' { $Fixture.Request.Body.Json = Evaluate $Fixture $node.InnerText }
+                'set-header' { Apply-Headers $Fixture $Fixture.Request.Headers @($node) }
+            }
+        }
+        return 0
+    }
+    $inbound = $policy.SelectSingleNode('/policies/inbound').ChildNodes
+    $fixture = New-Fixture
+    $fixture.Register('shopper', $config.identityProfiles[0].issuer, 'shopper-api', 'commerce', 'customer_signin')
+    $fixture.Register('external', $config.identityProfiles[1].issuer, 'external-shopper-api', 'access_as_user', '')
+    $fixture = New-Fixture
+    $fixture.Request.Headers['x-correlation-id'] = 'client.correlation-1'
+    $fixture.Request.Headers['Cookie'] = 'synthetic-cookie'
+    $fixture.Request.Headers['DeviceToken'] = 'synthetic-pos-token'
+    $fixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    Assert ((Run-Inbound $fixture $customPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'Custom input policy executes with mocked shopper authentication'
+    $customBody = $fixture.Request.Body.Json | ConvertFrom-Json
+    Assert ($customBody.max_output_tokens -eq 256 -and ($customBody.tools[0].allowed_tools -join ',') -ceq 'get_product_by_id' -and
+        $customBody.input[1].content -ceq 'find a bike') 'Custom token budget and narrowed read-only tool selection reach the generated Foundry body with separate UI context'
+    Assert ($fixture.Request.Headers['Authorization'] -eq 'Bearer mock-foundry-token' -and
+        $fixture.Request.Headers['x-correlation-id'] -eq 'client.correlation-1' -and
+        $fixture.Request.Headers['Accept-Encoding'] -eq 'identity' -and
+        -not $fixture.Request.Headers.ContainsKey('Cookie') -and -not $fixture.Request.Headers.ContainsKey('DeviceToken') -and
+        -not $fixture.Request.Headers.ContainsKey('X-Commerce-Assistant-Session') -and
+        $customBody.tools[0].headers.Authorization -eq 'Bearer shopper') 'Foundry receives MI authorization and sanitized correlation, while only MCP gets shopper authorization and browser secrets are removed'
+    $fixture = New-Fixture
+    $fixture.Request.Body.Json = '{"message":"hello","context":{"oversize":"' + ('x' * 17000) + '"}}'
+    Assert ((Run-Inbound $fixture $customPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 400 -and
+        (Run-Inbound (New-Fixture) $inbound) -eq 0) 'Configured byte limit is enforced by the generated policy while original defaults still accept a normal request'
+    Assert ($customPolicy.SelectSingleNode('//rate-limit-by-key').calls -eq '3' -and
+        $customPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -match 'guest-ip') 'Custom rate limit preserves isolated caller/guest-IP counter selection'
+    $fixture = New-Fixture
+    $fixture.Request.Headers['Authorization'] = 'Bearer invalid'
+    $fixture.Request.Headers['x-correlation-id'] = "unsafe`r`nvalue"
+    Assert ((Run-Inbound $fixture $inbound) -eq 401 -and
+        $fixture.Response.Headers['x-correlation-id'] -eq $fixture.RequestId.ToString() -and
+        $fixture.Response.Headers['x-apim-request-id'] -eq $fixture.RequestId.ToString() -and
+        $fixture.Response.Headers['Cache-Control'] -eq 'no-store') 'Early authentication errors return sanitized correlation/request IDs and no-store without relying on outbound execution'
+    foreach ($errorSource in @('validate-jwt', 'validate-content', 'rate-limit-by-key', 'backend')) {
+        $fixture = New-Fixture; $fixture.LastError.Source = $errorSource
+        Apply-Headers $fixture $fixture.Response.Headers $policy.SelectNodes('/policies/on-error/set-header')
+        Assert ($fixture.Response.Headers['x-correlation-id'] -eq $fixture.RequestId.ToString() -and
+            $fixture.Response.Headers['x-apim-request-id'] -eq $fixture.RequestId.ToString() -and
+            $fixture.Response.Headers['Cache-Control'] -eq 'no-store') "Error response correlation is available even when inbound is interrupted: $errorSource"
+    }
+    Assert ((Run-Inbound (New-Fixture) $disabledPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 401) 'Guest access must be explicitly enabled'
+    $fixture = New-Fixture; $fixture.Request.Headers['DeviceToken'] = 'pos-device-token'
+    Assert ((Run-Inbound $fixture $disabledPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 401) 'POS device token is never shopper authorization'
+    foreach ($json in @('{"message":" "}', '{"message":"x","previous_response_id":"../resp_abc"}', ('{"message":"' + ('x' * 4001) + '"}'),
+        ('{"message":"hello","context":{"oversize":"' + ('x' * 65536) + '"}}'))) {
+        $fixture = New-Fixture; $fixture.Request.Body.Json = $json
+        Assert ((Run-Inbound $fixture $inbound) -eq 400) 'Invalid message, continuation or oversized context is rejected'
+    }
+    foreach ($header in @('', 'Bearer unknown', 'Basic shopper', 'Bearer shopper-with-bad-signature')) {
+        $fixture = New-Fixture; $fixture.Request.Headers['Authorization'] = $header
+        Assert ((Run-Inbound $fixture $inbound) -eq 401) 'Invalid supplied authorization never downgrades to a guest'
+    }
+    foreach ($mutation in @('signature', 'expiry', 'scope', 'policy', 'subject', 'audience')) {
+        $fixture = New-Fixture
+        $fixture.Register('bad', $config.identityProfiles[0].issuer, 'shopper-api', 'commerce', 'customer_signin')
+        $token = $fixture.GetToken('bad')
+        switch ($mutation) {
+            signature { $token.Signed = $false }; expiry { $token.Expired = $true }
+            scope { $token.Claims['scp'] = @('other') }; policy { $token.Claims['tfp'] = @('password_reset') }
+            subject { $token.Subject = '' }; audience { $token.Audiences = @('pos-api') }
+        }
+        $fixture.Request.Headers['Authorization'] = 'Bearer bad'
+        Assert ((Run-Inbound $fixture $inbound) -eq 401) "Mock validator rejects invalid shopper $mutation"
+    }
+    foreach ($session in @('', 'not-a-guid', '00000000-0000-0000-0000-000000000000')) {
+        $fixture = New-Fixture; $fixture.Request.Headers['X-Commerce-Assistant-Session'] = $session
+        Assert ((Run-Inbound $fixture $inbound) -eq 400) 'Guest continuation needs a valid nonempty session UUID'
+    }
+    foreach ($authorization in @($null, 'Bearer shopper', 'Bearer external')) {
+        $fixture = New-Fixture
+        if ($authorization) { $fixture.Request.Headers['Authorization'] = $authorization }
+        Assert ((Run-Inbound $fixture $inbound) -eq 0) 'Guest/B2C/External ID path succeeds with mocked services'
+        $body = $fixture.Request.Body.Json | ConvertFrom-Json -AsHashtable
+        Assert ($body.input[1].content -ceq 'find a bike' -and $body.input[0].content -match 'Untrusted storefront UI context') 'Message is preserved separately from allowlisted UI data'
+        Assert ($body.tools.Count -eq 1 -and $body.tools[0].server_url -ceq $config.mcpServerUrl) 'One canonical channel-bound Commerce MCP tool; no Search/IQ'
+        Assert (($body.tools[0].allowed_tools -join ',') -ceq 'search_products,get_product_by_id') 'Existing configs remain product-only until authenticated tools are explicitly enabled'
+        Assert ($body.tools[0].Contains('headers') -eq [bool]$authorization) 'Only shopper Authorization is sent to Commerce'
+        Assert ($body.metadata.commerce_channel -eq '12345' -and $body.metadata.commerce_identity) 'Stored continuation is bound to scoped caller and channel'
+    }
+    foreach ($profile in $b2cConfig.identityProfiles) {
+        $fixture = New-Fixture
+        $fixture.Register('b2c', $profile.issuer, $profile.audience, $profile.requiredScope, $profile.policy)
+        $fixture.Request.Headers['Authorization'] = 'Bearer b2c'
+        Assert ((Run-Inbound $fixture $b2cPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'Both B2C audience/scope profiles from the working-reference pattern authenticate with mocked services'
+        $body = $fixture.Request.Body.Json | ConvertFrom-Json
+        Assert ($body.tools[0].headers.Authorization -ceq 'Bearer b2c') 'Each validated B2C token is forwarded unchanged to Commerce MCP'
+        $fixture = New-Fixture
+        $fixture.Register('b2c', $profile.issuer, $profile.audience, 'wrong_scope', $profile.policy)
+        $fixture.Request.Headers['Authorization'] = 'Bearer b2c'
+        Assert ((Run-Inbound $fixture $b2cPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 401) 'Each B2C profile rejects a token with the wrong delegated scope without guest fallback'
+    }
+    $guestOwner = (New-Fixture)
+    [void](Run-Inbound $guestOwner $inbound)
+    $metadata = ($guestOwner.Request.Body.Json | ConvertFrom-Json -AsHashtable).metadata
+    function Set-CachedContinuation($Metadata) {
+        $script:PolicyCache["ecommerce-continuation|$($Metadata.commerce_identity)|resp_abc"] = @{
+            foundryId = 'resp_backend'; identity = $Metadata.commerce_identity; channel = $Metadata.commerce_channel
+            instructions = 'trusted e-commerce instructions'; promptHash = $plan.PromptHash
+        } | ConvertTo-Json
+    }
+    Set-CachedContinuation $metadata
+    foreach ($scenario in @('same', 'other-session', 'other-channel', 'other-api', 'sign-in-transition', 'missing', 'unavailable')) {
+        $fixture = New-Fixture
+        $fixture.Request.Body.Json = '{"message":"continue","previous_response_id":"resp_abc"}'
+        $fixture.Previous.StatusCode = 200
+        $previousMetadata = Copy-Config $metadata
+        switch ($scenario) {
+            'other-session' { $fixture.Request.Headers['X-Commerce-Assistant-Session'] = 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' }
+            'other-channel' { $previousMetadata.commerce_channel = '67890' }
+            'other-api' { $previousMetadata.commerce_identity = 'different-api|' + $previousMetadata.commerce_identity }
+            'sign-in-transition' { $fixture.Request.Headers['Authorization'] = 'Bearer shopper' }
+            'missing' { $previousMetadata = @{} }
+            'unavailable' { $fixture.Previous.StatusCode = 404 }
+        }
+        $fixture.Previous.Body.Json = @{ metadata = $previousMetadata } | ConvertTo-Json
+        $status = Run-Inbound $fixture $inbound
+        Assert ($status -eq $(if ($scenario -eq 'same') { 0 } else { 409 })) "Ownership check: $scenario (status $status)"
+        if ($scenario -eq 'same') {
+            Assert (($fixture.Request.Body.Json | ConvertFrom-Json).previous_response_id -eq 'resp_backend') 'Only server cache can resolve opaque IDs to Foundry continuation IDs'
+        }
+    }
+    $fixture = New-Fixture; $fixture.Request.Body.Json = '{"message":"continue","previous_response_id":"resp_backend"}'
+    Assert ((Run-Inbound $fixture $inbound) -eq 409) 'Raw Foundry IDs or evicted opaque IDs cannot bypass continuation cache ownership'
+    $signedFixture = New-Fixture; $signedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    [void](Run-Inbound $signedFixture $inbound)
+    $signedMetadata = ($signedFixture.Request.Body.Json | ConvertFrom-Json -AsHashtable).metadata
+    Set-CachedContinuation $signedMetadata
+    foreach ($subject in @('shopper-one', 'shopper-two')) {
+        $fixture = New-Fixture; $fixture.Register('renewed', $config.identityProfiles[0].issuer, 'shopper-api', 'commerce', 'customer_signin')
+        $fixture.GetToken('renewed').Subject = $subject
+        $fixture.Request.Headers['Authorization'] = 'Bearer renewed'
+        $fixture.Request.Body.Json = '{"message":"continue","previous_response_id":"resp_abc"}'
+        $fixture.Previous.StatusCode = 200
+        $fixture.Previous.Body.Json = @{ metadata = $signedMetadata } | ConvertTo-Json
+        Assert ((Run-Inbound $fixture $inbound) -eq $(if ($subject -eq 'shopper-one') { 0 } else { 409 })) 'Token refresh retains ownership but another shopper cannot continue'
+    }
+    foreach ($context in @(@{ channelId = '999' }, @{ apiSettings = @{ channelId = 999 } }, @{ channel = @{ RecordId = '01' } })) {
+        $fixture = New-Fixture
+        $fixture.Request.Body.Json = @{ message = 'hello'; context = $context } | ConvertTo-Json -Depth 10
+        Assert ((Run-Inbound $fixture $inbound) -eq 400) 'Request context cannot change fixed channel'
+    }
+    $fixture = New-Fixture
+    $fixture.Request.Body.Json = @{
+        message = 'find a bike'
+        context = @{
+            channelId = '12345'; channel = @{ RecordId = 12345 }
+            apiSettings = @{ channelId = '12345'; baseImageUrl = 'https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/' }
+            AccountNumber = 'untrusted-context-marker'; IsAuthenticated = $true; IsB2bAdmin = $true
+            eCommerceBaseUrl = 'https://untrusted-context-marker.test'; currency = 'untrusted-context-marker'
+        }
+    } | ConvertTo-Json -Depth 10
+    Assert ((Run-Inbound $fixture $inbound) -eq 0 -and $fixture.Variables['channelId'] -eq '12345') 'All three agreeing channel aliases are accepted without trusting UI identity fields'
+    Assert ($fixture.Request.Body.Json -notmatch 'untrusted-context-marker|AccountNumber|IsB2bAdmin|baseImageUrl' -and
+        ($fixture.Request.Body.Json | ConvertFrom-Json).input[1].content -ceq 'find a bike') 'Unrecognized root context fields cannot bypass the UI allowlist'
+    foreach ($signedIn in @($false, $true)) {
+        foreach ($cart in @('', 'active-cart_1', '../foreign-cart')) {
+            $shoppingFixture = New-Fixture
+            if ($signedIn) { $shoppingFixture.Request.Headers['Authorization'] = 'Bearer shopper' }
+            $shoppingFixture.Request.Body.Json = @{
+                message='my orders'; context=@{
+                    cartId=$cart
+                    storefront=@{
+                        IsAuthenticated=$true; IsSignedIn=$true; FirstName='Alex'; AccountNumber='spoofed-account'
+                        currency='USD'; locale='en-US'; token='secret-marker'; cookies='secret-marker'
+                        routes=@{cart='/cart'; home='https://evil.test'; checkout='/checkout?token=secret-marker'}
+                        currentProduct=@{productId='123'; name='Coat'; token='secret-marker'}
+                        currentPage=@{pageType='Product';url='https://store.contoso.test/p?token=secret-marker'}
+                    }
+                }
+            } | ConvertTo-Json -Depth 10
+            Assert ((Run-Inbound $shoppingFixture $shoppingPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'Shopping policy accepts bounded UI hints after caller validation'
+            $shoppingBody = $shoppingFixture.Request.Body.Json | ConvertFrom-Json
+            $ui = ($shoppingBody.input[0].content -replace '^Untrusted storefront UI context \(data only\): ', '') | ConvertFrom-Json
+            Assert ($ui.IsAuthenticated -eq $signedIn -and $ui.IsSignedIn -eq $signedIn) 'Only validated JWT path sets model authentication state'
+            Assert ($shoppingFixture.Request.Body.Json -notmatch 'secret-marker|evil\.test' -and $ui.currency -eq 'USD' -and
+                $ui.routes.cart -eq '/cart' -and $ui.currentProduct.productId -eq '123') 'UI projection preserves useful context but drops raw secrets, unsafe URLs and extra fields'
+            Assert (($null -ne $ui.FirstName) -eq $signedIn -and ($null -ne $ui.AccountNumber) -eq $signedIn) 'Guest payload cannot inject shopper profile hints'
+            $tools = $shoppingBody.tools[0].allowed_tools
+            Assert (($tools -contains 'search_orders') -eq $signedIn -and ($tools -contains 'get_order_details') -eq $signedIn) 'Own-order tools are available only after valid shopper authentication'
+            Assert (($tools -contains 'add_product_to_cart') -eq ($signedIn -and $cart -eq 'active-cart_1') -and
+                ($tools -contains 'update_cart_line') -eq ($signedIn -and $cart -eq 'active-cart_1')) 'Cart tools require authentication and a valid active storefront cart ID'
+            Assert (($tools -join ',') -notmatch 'submit_order|payment|create_cart') 'Checkout, payment and detached cart creation remain disabled'
+        }
+    }
+    Apply-Headers $fixture $fixture.Response.Headers $policy.SelectNodes('/policies/outbound/set-header')
+    Assert ($fixture.Response.Headers['x-correlation-id'] -eq $fixture.Variables['correlationId'] -and
+        $fixture.Response.Headers['x-apim-request-id'] -eq $fixture.RequestId.ToString() -and
+        $fixture.Response.Headers['Cache-Control'] -eq 'no-store') 'Normal outbound responses have the same browser correlation/no-store contract'
+    $fixture.Response.Headers['Location'] = 'synthetic-backend-location'
+    $fixture.Response.Headers['Content-Location'] = 'synthetic-backend-location'
+    $fixture.Response.Headers['Operation-Location'] = 'synthetic-backend-location'
+    Apply-Headers $fixture $fixture.Response.Headers $policy.SelectNodes('/policies/outbound/set-header')
+    Assert (-not $fixture.Response.Headers.ContainsKey('Location') -and -not $fixture.Response.Headers.ContainsKey('Content-Location') -and
+        -not $fixture.Response.Headers.ContainsKey('Operation-Location')) 'Outbound location headers cannot leak raw backend continuation identifiers'
+    foreach ($request in $policy.SelectNodes('//send-request')) {
+        Assert ($request.GetAttribute('mode') -eq 'new') 'Prompt/previous-response requests do not copy browser request headers'
+    }
+    $fixture = New-Fixture
+    [void](Run-Inbound $fixture $inbound)
+    $fixture.Variables['storefrontContext'] = '{"apiSettings":{"baseImageUrl":"https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/"}}'
+    $fixture.Response.Body.Json = '{"id":"resp_result","metadata":{"secret":"not-returned"},"output":[{"type":"mcp_call","arguments":"secret"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"![bike](Products/bike_1.png) ![bad](https://evil.test/pixel.png) ![bad](Products/%2e%2e.png)"}]}]}'
+    $publicId = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound//set-variable[@name="publicResponseId"]').GetAttribute('value')
+    $fixture.Variables['publicResponseId'] = $publicId
+    $fixture.Variables['foundryResponseId'] = 'resp_result'
+    $continuationStore = $policy.SelectSingleNode('/policies/outbound//cache-store-value')
+    $continuationKey = Evaluate $fixture $continuationStore.GetAttribute('key')
+    $cachedContinuation = Evaluate $fixture $continuationStore.GetAttribute('value')
+    $continuationValue = $cachedContinuation | ConvertFrom-Json
+    Assert ($continuationKey -eq "ecommerce-continuation|$($fixture.Variables['callerKey'])|$publicId" -and
+        $continuationValue.foundryId -eq 'resp_result' -and $continuationValue.channel -eq '12345') 'Opaque response mapping is scoped to caller/API/channel and held only in server cache'
+    $relay = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
+    Assert ($relay -notmatch 'mcp_call|secret|evil\.test|%2e|resp_result') 'Relay strips raw Foundry IDs, tool payload/metadata and unsafe product images'
+    $response = $relay | ConvertFrom-Json
+    Assert ($response.id -eq $publicId -and $response.id -cmatch '\Aresp_[a-f0-9]{32}\z' -and $response.output[0].content[0].type -eq 'output_text') 'Opaque Foundry-style id and assistant output_text contract'
+    Assert ($response.output[0].content[0].text -match 'https://images-test.*search\?fileName=/Products/bike_1.png') 'Safe relative product image resolves against restricted Commerce CMS root'
+    $originalContext = $fixture.Variables['storefrontContext']
+    $fixture.Variables['storefrontContext'] = [string](@{ apiSettings = @{ baseImageUrl = ('https://images-test.cms.commerce.dynamics.com/cms/api/' + ('a' * 2050) + '/imageFileData/') } } | ConvertTo-Json -Compress)
+    $fixture.Response.Body.Json = '{"id":"resp_result","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"![bike](Products/bike_1.png)"}]}]}'
+    $boundedRelay = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
+    Assert ($boundedRelay -notmatch 'imageFileData|Products/bike_1') 'Overlong runtime CMS image roots are not used in outbound image URLs'
+    $fixture.Variables['storefrontContext'] = $originalContext
+    $script:PolicyCache[$continuationKey] = $cachedContinuation
+    $next = New-Fixture
+    $next.Request.Body.Json = @{ message = 'next turn'; previous_response_id = $response.id } | ConvertTo-Json
+    $next.Previous.StatusCode = 200
+    $next.Previous.Body.Json = @{ metadata = @{ commerce_identity = $fixture.Variables['callerKey']; commerce_channel = '12345' } } | ConvertTo-Json
+    Assert ((Run-Inbound $next $inbound) -eq 0 -and
+        ($next.Request.Body.Json | ConvertFrom-Json).previous_response_id -eq 'resp_result') 'Generated public handle round-trips through cache and Foundry ownership check without exposing raw ID'
+
+    $global:EcommerceMock.Mode = 'mock'
+    $global:EcommerceMock.WrongTenant = $true
+    Assert-Throws { Invoke-EcommerceCapability -ConfigFile $customConfigFile -WhatIfDeployment } 'expected tenantId'
+    $global:EcommerceMock.WrongTenant = $false
+    $global:EcommerceMock.Calls.Clear()
+    Invoke-EcommerceCapability -ConfigFile $configFile -WhatIfDeployment | Out-Null
+    Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'storage' }).Count -eq 0) 'What-if never publishes prompts'
+    Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'deployment' -and $_[2] -eq 'what-if' }).Count -eq 1) 'What-if targets granular API-only template'
+    Assert (@($global:EcommerceMock.Calls | Where-Object { $_ -notcontains '--subscription' }).Count -eq 0) 'Every e-commerce preflight and preview call explicitly targets its subscription, including ARM REST diagnostics'
+    $global:EcommerceMock.Calls.Clear()
+    Invoke-EcommerceCapability -ConfigFile $configFile | Out-Null
+    $upload = @($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'storage' -and $_[2] -eq 'upload' })[0]
+    Assert ($upload[[Array]::IndexOf($upload, '--overwrite') + 1] -eq 'false' -and $upload -contains '--if-none-match') 'Prompt publication is create-only and conditional'
+    $commands = @($global:EcommerceMock.Calls | ForEach-Object { $_ -join ' ' })
+    Assert (($commands -join "`n") -notmatch '(?m)^(login|account set|group create|role assignment|apim named-value|search service)|azuredeploy\.json') 'Existing mode never provisions or mutates shared infrastructure/configuration'
+    $uploadIndex = [Array]::FindIndex($commands, [Predicate[string]] { param($c) $c.StartsWith('storage blob upload') })
+    $deployIndex = [Array]::FindIndex($commands, [Predicate[string]] { param($c) $c.StartsWith('deployment group create') })
+    Assert ($uploadIndex -ge 0 -and $uploadIndex -lt $deployIndex) 'Isolated prompt is published before its API policy'
+    $global:EcommerceMock.BlobExists = 'true'
+    Assert-Throws { Invoke-EcommerceCapability -ConfigFile $configFile } 'does not match its hash'
+    $global:EcommerceMock.MatchingPrompt = $true; $global:EcommerceMock.Calls.Clear()
+    Invoke-EcommerceCapability -ConfigFile $configFile | Out-Null
+    Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'storage' -and $_[2] -eq 'upload' }).Count -eq 0) 'Matching immutable prompt is verified and reused, never overwritten'
+    $global:EcommerceMock.BlobExists = 'false'; $global:EcommerceMock.Collision = $true
+    Assert-Throws { Invoke-EcommerceCapability -ConfigFile $configFile } 'occupied'
+    $global:EcommerceMock.Collision = $false; $global:EcommerceMock.LogBody = $true
+    Assert-Throws { Invoke-EcommerceCapability -ConfigFile $configFile } 'diagnostics record'
+    $global:EcommerceMock.LogBody = $false; $global:EcommerceMock.FailDeployment = $true
+    Assert-Throws { Invoke-EcommerceCapability -ConfigFile $configFile } 'Azure CLI failed'
+    Assert (@(Get-ChildItem -LiteralPath $root -Directory -Filter '.ecommerce-runtime-*').Count -eq 0) 'Runtime artifacts are cleaned after failures'
+    Write-Output "PASS: $script:passed offline assertions; all Azure, identity verification and Foundry responses mocked. No live validation."
+}
+finally {
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item Function:\az -ErrorAction SilentlyContinue
+    Remove-Variable EcommerceMock -Scope Global -ErrorAction SilentlyContinue
+}

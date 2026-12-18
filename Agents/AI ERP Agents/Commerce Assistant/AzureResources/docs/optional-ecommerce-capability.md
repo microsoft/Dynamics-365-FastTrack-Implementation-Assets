@@ -1,0 +1,265 @@
+# Optional e-commerce API on the shared FastTrack backend
+
+**Opt-in sample capability.** Confirm the intended subscription, resource group, shared resource outputs and shopper configuration before running commands that contact Azure. Do not substitute an unrelated environment. Keep deployment-specific inputs, backups and live validation evidence private and untracked; offline tests are not deployment or storefront-readiness proof. Authenticated shopper end-to-end behavior remains unverified.
+
+The original installation and POS defaults are unchanged. This option adds `POST /commerce-assistant-ecommerce/chat` to the **existing** APIM and uses its existing identity, Foundry account/project/model, and private configuration container. It does not create resources for Search/IQ, another APIM, Storage, Foundry, models, identities, loggers or roles. Existing POS/Search resources remain unchanged.
+
+## Prerequisites and boundaries
+
+- PowerShell 7.2+ and Azure CLI; an already authenticated session in the approved tenant. This mode never logs in or changes the CLI's default subscription, account or configuration. Every resource operation is explicitly scoped by subscription or full resource ID.
+- Confirm the shared subscription, resource group and all resource names from the original installation's outputs. All referenced resources must already exist in that resource group. Custom Foundry domains, sovereign-cloud endpoints and custom APIM hostnames are not handled by this sample.
+- The APIM system-assigned identity already needs Storage Blob Data Reader on the selected **private** configuration container and the existing Foundry User permission. The deployment principal needs permission to deploy APIM API children and Storage Blob Data Contributor to publish the prompt. No role is granted or repaired by this mode.
+- Commerce MCP must be enabled for the online channel. Confirm the exact consumer URL `https://<retail-server-host>/mcp?channelId=<online-channel-record-id>` with the CSU owner. Guests are limited to `search_products`/`get_product_by_id`. The example explicitly enables authenticated product discovery, active-cart line operations and read-only own orders using `authenticatedTools`. Checkout, payments, fulfillment/address/coupon changes, detached cart creation, order submission and unrestricted tool discovery are disabled.
+- Configure **shopper access tokens**, not POS device/employee tokens or ID tokens. Identity profiles require exact customer discovery, issuer, audience and delegated `scp` permission. B2C additionally requires the approved `tfp`/`acr` policy when the issuer/audience do not distinguish permitted flows. External ID can omit both policy fields. Never reuse workforce authorities; the source rejects the standard workforce and CSU issuer hosts. Identity metadata must be reachable by APIM. Commerce independently validates the forwarded shopper token and enforces authorization.
+- Guest access is off in the example and must be explicitly approved/enabled both here and at Commerce. Guest session UUIDs are browser-held bearer secrets for conversation isolation, **not** authenticated customer identities. Generate a cryptographically random UUID per browser session, retain it for guest continuation, and never share it across shoppers or log it. Guests are also rate-limited by IP. Clear conversation IDs on sign-in/sign-out/channel changes; no guest-to-account history migration is implemented.
+- Review inherited APIM policies and existing Foundry/observability settings with the shared owner. They must not log prompts, request/response bodies, authorization headers, session IDs or tool arguments/results. Preflight rejects APIM service/API diagnostics configured to capture any bodies or headers; it never changes shared diagnostic settings. This does not inspect arbitrary inherited policy code or external telemetry pipelines. New policy traces contain correlation ID and HTTP status only.
+
+## Fresh installation versus an existing installation
+
+For a **fresh** FastTrack backend, first use the original documented installation process:
+
+```powershell
+.\deploy.ps1 -SubscriptionId "<approved-subscription-id>" -Tenant "<approved-tenant-id>" -ParametersFile ".\azuredeploy.parameters.json"
+```
+
+That is the original full, billable provisioning path, including the original POS/Search behavior. E-commerce remains disabled. Save the actual outputs, confirm the resources and permissions, then use the explicit e-commerce-only step below. Do not change the original `mcpServerUrl` default or the `mcp-server-url` named value to add e-commerce.
+
+Use the [foundation validation/what-if instructions](../README.md) before creating the stack. Supply the actual POS origin and approved model/version/SKU/capacity in the original parameter file; an e-commerce storefront origin is not a substitute for POS configuration. Provider validation does not replace checking the deployed model properties and available capacity.
+
+For an **existing** FastTrack installation, **skip the full installation entirely**. The original deployment path republishes POS prompts/policies/global named values and provisions IQ; it is not an add-on command. Only `-EcommerceOnly` takes the granular API/prompt path, returning before any original deployment logic. There is deliberately no combined full-stack/add-on deployment.
+
+## Configuration and offline inspection
+
+Run from this `AzureResources` directory. Copy `ecommerce.config.example.json` to a private, untracked configuration file and replace every placeholder:
+
+```powershell
+Copy-Item ".\ecommerce.config.example.json" ".\ecommerce.local.json"
+# Edit ecommerce.local.json locally; do not commit private deployment configuration.
+.\deploy.ps1 -EcommerceOnly -EcommerceConfigFile ".\ecommerce.local.json" -PlanOnly
+```
+
+Required existing resource inputs: `subscriptionId`, `resourceGroup`, `apimServiceName`, `storageAccountName`, `assistantContainerName`, `foundryAccountName`, `foundryProjectName`, and `modelDeploymentName`. Also required: the channel-bound `mcpServerUrl`, `identityProfiles`, and boolean `enableGuestAccess`. `storefrontOrigins` is optional and defaults to no e-commerce CORS policy; see the browser-access procedure below before using a storefront. No new resource-name defaults or live target guesses are used. Do not supply original deployment switches alongside `-EcommerceOnly`.
+
+### Optional storefront CORS and later configuration
+
+The optional `-StorefrontOrigins` script parameter accepts an array of up to eight exact remote HTTPS origins, with no trailing slash, path, wildcard or localhost. It takes precedence over JSON `storefrontOrigins` **for that invocation only** and does not rewrite the private configuration file. Without the parameter, existing JSON origins continue to work unchanged.
+
+The example JSON uses an empty array. Omitting the JSON field or supplying `[]` lets setup finish without adding a CORS policy; it does **not** add `*`, disable authentication or allow every storefront. Existing inherited APIM policies remain in force. Browser calls require a suitable CORS allowlist before use.
+
+To configure CORS now, or later using the same reviewed resource/authentication configuration:
+
+```powershell
+# Use the browser's actual storefront Origin, not the Site Builder authoring URL.
+$origins = @("https://<storefront-host>")
+# Include EVERY origin that must remain allowed, not just a newly added origin.
+.\deploy.ps1 -EcommerceOnly -EcommerceConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins -PlanOnly
+.\deploy.ps1 -EcommerceOnly -EcommerceConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins -EcommerceWhatIf
+# Azure writes: only after reviewing the plan and obtaining deployment approval.
+.\deploy.ps1 -EcommerceOnly -EcommerceConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins
+```
+
+This is the existing **four-resource e-commerce deployment**, not a CORS-only patch: it also reapplies the configured API, schema, chat operation and policy, and checks/publishes the configured prompt. It does not redeploy the foundation or modify POS. Review the complete plan, retain the previous configuration, and either save the approved origins in the private JSON or supply them on future invocations. Otherwise a later deployment can restore a different JSON allowlist or remove this operation's CORS policy when no origins are configured.
+
+For an authorized origin-only portal change, edit **APIM > APIs > Ecommerce Chat Assistant > POST /chat > Inbound processing > Code editor**. Preserve all existing policy/authentication code and origins; add the exact origin under the existing `<cors><allowed-origins>` element and save. This policy belongs to the **chat operation**, not the API-level policy. Do not replace the complete policy with a CORS-only example. Record the change in the private deployment configuration as well so the next scripted deployment retains it.
+
+The generated policy allows `POST` and preflight `OPTIONS`; request headers are `Authorization`, `Content-Type`, `x-correlation-id` and `X-Commerce-Assistant-Session`. Cookies/credentialed CORS are not enabled. Use the exact storefront origin, without a trailing slash; the Site Builder authoring origin is different.
+
+Validate the gateway independently of Site Builder, without a token, shopper data or a model request:
+
+```powershell
+$endpoint = "https://<existing-apim-name>.azure-api.net/commerce-assistant-ecommerce/chat"
+$origin = "https://<storefront-host>"
+curl.exe --silent --show-error --max-time 30 --request OPTIONS --dump-header - --output NUL `
+  --header "Origin: $origin" `
+  --header "Access-Control-Request-Method: POST" `
+  --header "Access-Control-Request-Headers: authorization,content-type,x-correlation-id,x-commerce-assistant-session" `
+  $endpoint
+```
+
+Expect a successful preflight with `Access-Control-Allow-Origin` equal to `$origin`, `Access-Control-Allow-Methods` containing `POST`, and all requested headers allowed. **HTTP 200 alone is not a pass**: APIM can return an empty 200 without CORS headers for a rejected origin. Repeat for each retained origin and an unapproved test origin; the latter must not receive an allow-origin header. An invalid bearer token must still receive 401, never a guest fallback. A successful preflight is not a successful shopper/MCP/model test.
+
+### Allow APIM in Site Builder (separate CSP setting)
+
+APIM CORS and the storefront's Content Security Policy (CSP) are independent:
+
+| Location | Value to allow |
+| --- | --- |
+| APIM CORS `allowed-origins` | Storefront origin, such as `https://<storefront-host>` |
+| Site Builder CSP `connect-src` | APIM origin only: `https://<existing-apim-name>.azure-api.net` |
+| Commerce assistant module's **APIM chat endpoint** | Full URL: `https://<existing-apim-name>.azure-api.net/commerce-assistant-ecommerce/chat` |
+
+In the Site Builder environment/site connected to the deployed storefront, open **Site settings > Extensions > Content security policy**. Under **connect-src**, select **Add** and enter the APIM origin, without `/commerce-assistant-ecommerce/chat`. Retain existing sources, keep CSP enabled and enforcing, then select **Save and publish**. Do not add a subscription key or switch off CSP to work around a blocked connection. See [Microsoft Learn: Manage CSP](https://learn.microsoft.com/en-us/dynamics365/commerce/dev-itpro/manage-csp).
+
+Reload the storefront and inspect the document response's `Content-Security-Policy` header and the assistant request in browser developer tools. Check that the APIM origin is permitted by `connect-src`, the actual preflight passes, and the POST is no longer blocked by CORS/CSP. Then validate an approved guest and/or signed-in product request. A 401/403 after CORS succeeds is a separate authentication/authorization issue; do not broaden origins or disable token validation to fix it.
+
+If POST returns **400** with `A nonempty message and nonconflicting store channel are required.`, inspect the request JSON: `message` must be nonempty, and any supplied `context.channelId`, `context.apiSettings.channelId` or `context.channel.RecordId` must match the channel in the configured `mcpServerUrl`. Adding a storefront to CORS does not connect its Commerce environment to that backend. Confirm both the Retail Server host and online channel against the storefront's Commerce configuration. Use a matching storefront/backend pair or a separately approved channel-bound backend; do not strip/forge the module's channel context, remove the guard or change only the channel while leaving a different Retail Server configured.
+
+### Shopper access-token setup
+
+Follow [Commerce MCP authenticated-workflow setup](https://learn.microsoft.com/en-us/dynamics365/commerce/commerce-mcp#set-up-commerce-mcp-for-authenticated-workflows-for-existing-dynamics-365-commerce-e-commerce-customers).
+For B2C, HQ must use provider type **Microsoft Entra ID B2C (access_token)** and
+a **Confidential / Customer** shopper relying party. Use your own validated
+issuer, API audience and client configuration. S2S application trust is distinct
+from shopper B2C trust; configuring one does not establish the other.
+
+The online-store authentication profile needs the correct sign-in policy, **full
+delegated API scope**, a validated client-secret reference and store mapping.
+Keep the secret in the supported secret store, never in the browser or sample.
+After profile/store changes, run distribution jobs **1110** (identity trust) and
+**1070** (channel mapping); confirm completion before a fresh sign-in.
+The profile's **Application secret** must select an existing, validated HQ
+Key Vault secret configuration holding the actual B2C application-secret value.
+Creating a profile or typing a reference name does not establish a valid reference.
+If `GetOnlineChannelAzureB2CConfiguration` fails with
+`Microsoft_Dynamics_Commerce_Runtime_SecretNotFound` / `SecretConfigurationNotFoundException`
+and the inner HQ `getSecretValue` error is `InvalidSecretName`, check that
+reference, its store scope and validation before changing identity trust.
+An Application-authenticated configuration lookup reaching this error is not
+evidence that another S2S trust identity must be added. A separate customer 401
+with anonymous context still does not establish a usable shopper token.
+The official [key-vault guide](https://learn.microsoft.com/en-us/dynamics365/commerce/e-commerce-extensibility/set-up-key-vault)
+skips manual legacy Node S2S registration for 10.0.31 and later. Do not prescribe
+that legacy step unconditionally or assume a missing trust row is the diagnosis.
+
+The module forwards only `context.request.user.token`. A signed-in header or ID
+token does not prove a usable SDK customer access token exists. If the SDK token
+is null or `isAuthenticated` is false, investigate identity/profile/channel setup
+independently. Record only safe token-present/authenticated booleans, HTTP status,
+error codes and correlation IDs; never raw tokens, claims, cookies or customer
+objects. Do not bypass issuer/audience/scope/policy checks, accept ID tokens, or
+enable `EnablePassTokenRegardlessRetail`.
+
+The API renders 1-8 approved profiles with exact issuer/audience routing, signature,
+expiration, delegated `scp` and configured `tfp`/`acr` validation. Invalid supplied
+tokens never downgrade to guests. The backend forwards the original validated
+Authorization value only to the fixed Commerce MCP endpoint. Use the actual
+permission emitted in `scp`; the full scope requested during sign-in can differ
+from that permission name.
+
+Populate `identityProfiles` in the private configuration with the verified metadata for the intended storefront. A two-profile configuration has this shape; placeholders must be replaced, and the second profile is needed only if an approved existing client actually obtains tokens for it:
+
+```json
+{
+  "identityProfiles": [
+    {
+      "discoveryUrl": "https://<customer-host>/<tenant>/<sign-in-policy>/v2.0/.well-known/openid-configuration",
+      "issuer": "https://<customer-host>/<tenant-guid>/v2.0/",
+      "audience": "<storefront-access-token-audience>",
+      "requiredScope": "<required-delegated-permission>",
+      "policyClaim": "tfp",
+      "policy": "<sign-in-policy>"
+    },
+    {
+      "discoveryUrl": "https://<customer-host>/<tenant>/<approved-test-policy>/v2.0/.well-known/openid-configuration",
+      "issuer": "https://<customer-host>/<tenant-guid>/v2.0/",
+      "audience": "<approved-test-access-token-audience>",
+      "requiredScope": "<second-required-delegated-permission>",
+      "policyClaim": "tfp",
+      "policy": "<approved-test-policy>"
+    }
+  ]
+}
+```
+
+This is a fragment, not a complete deployment file. Do not copy another environment's metadata or add passwords/client secrets. The sample validates existing access tokens; it does not implement a password-grant sign-in flow. Preserve exact policy casing from the approved metadata, keep one unambiguous issuer/audience pair per profile, and verify a real signed-in request after a separately authorized deployment. Policy generation and mocked JWT tests are not live shopper validation.
+
+All policy sections are generated from the same e-commerce configuration. API ID/path and original POS/global settings remain unchanged. Use `-PlanOnly` for offline inspection, `-EcommerceWhatIf` for an authorized Azure preview, and explicit apply only after approval; none of these switches performs login or changes the CLI's default subscription.
+
+To select a separately reviewed prompt, keep its contents private:
+
+```powershell
+# Edit the ignored ecommerce.prompt.local.txt yourself; do not copy private storage content automatically.
+# Set "promptPath": "ecommerce.prompt.local.txt" in ecommerce.local.json, then review:
+.\deploy.ps1 -EcommerceOnly -EcommerceConfigFile ".\ecommerce.local.json" -PlanOnly
+```
+
+Changing the input does not authorize publishing that content. The included [e-commerce prompt](../ecommerce-assistant-instructions.txt) covers guest discovery and explicitly enabled authenticated shopping. Selecting a richer prompt alone cannot enable tools outside the hard server ceilings. `allowedTools` remains a subset of the two product tools; `authenticatedTools` may select only `search_products`, `get_product_by_id`, `get_cart`, `add_product_to_cart`, `update_cart_line`, `search_orders` and `get_order_details`. If omitted, authenticated access retains the product-only configuration for backwards compatibility. Verify customer-scoped order/cart authorization on the target CSU; UI account fields never select an authorized customer.
+
+The prompt hash covers the selected file's exact bytes, including UTF-8 BOM and line endings. A Windows CRLF checkout can therefore have a different hash from the Git LF blob while containing identical instructions; compare normalized text separately when diagnosing parity.
+
+`-PlanOnly` validates local configuration, builds the API-only ARM template and policy, and returns a plan object with the endpoint, prompt hash/blob name and template. It performs **zero Azure calls and no file writes**. It does not confirm resource existence, permissions, available tools, identity discovery, model support or APIM policy acceptance.
+
+## Authorized what-if and deployment
+
+```powershell
+# Azure reads/ARM what-if only; no prompt upload or resource creation:
+.\deploy.ps1 -EcommerceOnly -EcommerceConfigFile ".\ecommerce.local.json" -EcommerceWhatIf
+
+# Only after target/permissions/security review and separate deployment authorization:
+.\deploy.ps1 -EcommerceOnly -EcommerceConfigFile ".\ecommerce.local.json"
+```
+
+`-PlanOnly` and `-EcommerceWhatIf` are mutually exclusive. Azure what-if verifies existing resources, API namespace ownership and APIM diagnostic capture settings, then evaluates an **Incremental** deployment containing exactly four resources: the e-commerce API, request schema, POST operation and its policy. It cannot verify the as-yet-unpublished prompt or runtime permissions. Neither path invokes the full `azuredeploy.json` or updates any POS/global named value.
+
+The request representation references an **API-local OpenAPI component schema**. `validate-content` uses that operation's default schema; it does not reference or create a service-global validation schema. An ARM validation/what-if success alone does not prove that APIM will compile a policy or enforce the request schema: verify deployment completion and positive/negative runtime cases.
+
+The actual add-on step:
+
+1. Performs the same read-only preflight; rejects an occupied API ID/path unless marked as this capability.
+2. Publishes the selected reviewed UTF-8 prompt (the checked-in `ecommerce-assistant-instructions.txt` by default) to `ecommerce/<SHA256>/assistant-instructions.txt` inside the existing container, with Entra data-plane authentication, `overwrite=false` and `If-None-Match: *`. An existing blob must match its content hash; otherwise deployment stops.
+3. Applies only the four API resources, with an isolated prompt cache key containing the API/resource scope and prompt hash. The policy embeds e-commerce configuration directly, avoiding writes to shared named values.
+
+Runtime JSON/prompt snapshots are created in a unique `.ecommerce-runtime-*` directory under this `AzureResources` directory and removed in `finally`. No OS temporary directory is used by this add-on. Do not run deployment from a shared writable checkout or commit local configurations/runtime snapshots.
+
+## Frontend contract and isolation
+
+```http
+POST https://<existing-apim-name>.azure-api.net/commerce-assistant-ecommerce/chat
+Content-Type: application/json
+Authorization: Bearer <shopper-access-token>
+
+{"message":"Find a bike","previous_response_id":"resp_<id>","context":{"apiSettings":{"channelId":"<online-channel-record-id>"}}}
+```
+
+`previous_response_id` and `context` are optional; omit `Authorization` for approved guest access and send `X-Commerce-Assistant-Session: <random-session-uuid>` instead. When configured, this operation's CORS policy explicitly allows that header and only the configured exact HTTPS origins (no wildcard/credentialed cookies). Deferred CORS must be configured before browser use; inherited policies are unchanged. Invalid/empty/unsupported Authorization headers visible to the policy are rejected, never downgraded to a guest. POS `DeviceToken` and cookies are not forwarded to Foundry or Commerce.
+
+**Gateway normalization limitation:** that rejection applies to the Authorization header visible to the policy. APIM can normalize a raw, empty HTTP header away before policy evaluation; it is then indistinguishable from an omitted header and can take the approved guest path. Nonempty invalid tokens must still return 401. The local harness's visible-empty-header rejection is not proof of raw wire behavior. Record the actual platform result during live validation; do not claim a policy-only guarantee APIM cannot enforce or add an unapproved ingress component to distinguish these requests.
+
+The bounded `message` is preserved as a user input item. A separate user input item carries allowlisted, bounded `context.storefront` UI hints: store/catalog/locale/currency, current page/product, internal routes, and profile hints only for validated shoppers. Authentication flags are overwritten from the JWT path. Context never grants authorization or overrides backend/channel routing. Optional context image settings are used internally to resolve strictly relative product image filenames against the restricted HTTPS Commerce CMS image root; arbitrary absolute, encoded/traversal image paths and HTML image tags are removed. The browser must safely render untrusted Markdown without raw HTML.
+
+Continuation is checked **before** sending the next model request: the public `resp_...` ID is an opaque random handle, not a raw Foundry response ID. APIM resolves it only through a server-cache entry scoped to the API/resources/channel and validated issuer/subject (or guest UUID hash). It then retrieves the actual stored Foundry response using managed identity and checks its server-written ownership/channel metadata again. Missing/expired/unavailable/mismatched ownership returns 409. Invalid IDs return 400. Identity-provider signature, expiration, issuer, audience, required scope and optional policy validation are performed by `validate-jwt`, not by the prompt. Unauthorized tokens return 401. Only signed-in shopper Authorization is passed to the fixed Commerce MCP endpoint. Conversation metadata stores hashes, not access tokens; messages and tool data are subject to the existing Foundry response retention/governance policy.
+
+**Why opaque handles are necessary here:** the unchanged original POS policy accepts raw Foundry continuation IDs without checking e-commerce ownership. Exposing those IDs from a second API in the same project would allow reuse through that legacy path. The e-commerce relay therefore returns only a random alias, strips backend resource-location headers, and stores the raw ID only in an internal APIM cache mapping. Raw IDs cannot be supplied directly to the e-commerce API. This avoids changing the POS API, provisioning a separate project, or introducing a signing secret.
+
+**Continuation availability trade-off:** mappings have a one-hour TTL per returned turn and can be evicted sooner; APIM cache is volatile, asynchronously populated, and region-local. A cache miss fails closed with 409 and requires a new chat. This is not durable/cross-region chat history. The prompt and latest continuation share one conditional cache lookup per inbound section, as APIM permits; prompt and continuation entries use distinct namespaced keys. Only response handles, ownership hashes and trusted prompt configuration are cached, not shopper messages or tool results. Review this bounded-session behavior before production adoption.
+
+Success returns Foundry-style `{"id":"resp_...","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"..."}]}]}`. Tool arguments/results and server ownership metadata are not relayed. The storefront frontend is included in the sibling `OnlineSDK` directory. Follow the [Commerce SDK frontend guide](../../OnlineSDK/README.md) for dependency installation, configuration and build instructions. This backend deployment does not install or deploy the frontend; including its source does not establish package publication, feed access or end-to-end readiness.
+
+### Header and context flow (all policy sections)
+
+| Boundary | Explicit behavior |
+| --- | --- |
+| Browser CORS request allowlist | `Authorization`, `Content-Type`, `x-correlation-id`, `X-Commerce-Assistant-Session`; methods `POST`, `OPTIONS`; only configured origins. CORS permission is **not** forwarding or authentication. |
+| Browser response | Explicit CORS exposed headers: `x-correlation-id`, `x-apim-request-id`. Responses also set JSON `Content-Type` and `Cache-Control: no-store`; these are browser-safelisted response headers, not extra explicit expose entries. Early returns and on-error also receive correlation/request IDs and no-store. |
+| Foundry → Commerce MCP | The `tools[0].headers.Authorization` body field contains only the validated shopper bearer header for signed-in requests; absent for guests. Foundry executes this call, not the browser/APIM directly. No guest session, device token, cookie, identity hash or UI context header is added to MCP. |
+| APIM → Foundry Responses POST | Replace `Authorization` with the APIM managed-identity token for `https://ai.azure.com`; set `Content-Type: application/json`, `Accept: application/json`, `Accept-Encoding: identity` and sanitized `x-correlation-id`. Explicitly delete `Cookie`, `DeviceToken`, `X-Commerce-Assistant-Session`. Fixed URL rewrite drops browser query parameters. |
+| APIM → prior Foundry response GET | New request with MI `Authorization` and `Accept-Encoding: identity`; server-resolved raw response ID only. |
+| APIM → private prompt Blob GET | New request with `x-ms-version: 2023-11-03`, current `x-ms-date` and MI `Authorization` for `https://storage.azure.com/`; no shopper authorization. |
+| Outbound strip/relay | Remove `Location`, `Content-Location`, `Operation-Location`; return only opaque `id` and assistant `output_text`. Tool output, arguments and ownership metadata are not relayed. Traces remain metadata-only. |
+
+These are explicit policy rules, not a claim that CORS filters every HTTP header: normal transport headers and other headers/inherited-policy behavior may still be forwarded by `forward-request`. They are not authorized model/context inputs. Review shared inherited policies/diagnostics as a separate prerequisite.
+
+Runtime request inputs remain exactly `message`, optional `previous_response_id`, optional `context`. Channel aliases `context.channelId`, `context.apiSettings.channelId` and `context.channel.RecordId` must all match the configured channel; if omitted, the trusted configured channel is used. The CMS `context.apiSettings.baseImageUrl` is at most 2048 characters and must match the restricted HTTPS Commerce CMS root. `context.storefront` is independently projected into UI data, not copied wholesale.
+
+For authenticated turns, the updated module obtains the SDK active cart and sends only `context.cartId`. Cart tools are withheld if it is absent or malformed. The model must use the current turn's cart ID; Commerce remains responsible for authorization under the forwarded token. No `create_cart` tool is enabled: the SDK retrieves/creates the actual storefront cart, then refreshes that state after the turn. No addresses, payment data, cookies, raw tokens/claims or full cart snapshots are projected. Do not retry an uncertain cart mutation automatically. Older modules require replacement for cart integration.
+
+The generated Responses body contains `model`, `max_output_tokens`, `store: true`, server-written ownership/channel `metadata`, `instructions` (selected prompt plus fixed channel/authentication/security rules), `input` (separate UI-data and shopper-message items), and `tools` (fixed MCP URL, guest/authenticated `allowed_tools`, optional validated shopper Authorization). `previous_response_id` is added only after resolving an opaque public handle and checking stored ownership/channel. Profile/account/B2B hints are untrusted presentation data, never identity or entitlement.
+
+All other policy variables are internal: correlation/request IDs; `hasShopperToken`, `customerAuthorization`, `routingToken`, validated `customerJwt`, scoped `callerKey`; parsed message/context/channel; public/raw continuation IDs, cache entries, ownership flags; `foundryToken`, prompt/previous responses and prompt hash; schema errors and safe relay/image intermediates. Never configure a token, caller hash, conversation ID, cache key, signing identity, dynamic image root or tool result at deployment.
+
+The actual policy is attached to **operation** `commerce-assistant-ecommerce/operations/chat/policies/policy`, not the API-level `.../apis/commerce-assistant-ecommerce/policies/policy`. A 404 for the latter does not mean the chat policy is missing. Compare metadata and the operation policy separately when verifying a display-name change.
+
+## Updating, failure and recovery
+
+- Change only the separate checked-in e-commerce prompt/configuration, rerun offline inspection and obtain deployment approval. Content changes produce a new blob name/cache key; the original POS prompt/cache remain untouched. Prompt/tool/context-version changes invalidate old handles as do resource/project/channel changes, preventing cached product-only tool definitions from surviving an upgrade. Start a new chat.
+- Permission/resource/diagnostic preflight failures stop without attempting login, provisioning or role/diagnostic repair. Have the shared owner confirm prerequisites; do not rerun the full stack as a repair.
+- An upload failure stops before the API deployment. A deployment failure can leave a newly published **isolated** blob and partially applied e-commerce child resources; ARM deployment is not atomic. Keep prior configuration, prompt source and successful plan for recovery. After approval, restore the previous prompt/configuration and rerun the e-commerce-only command. Never delete or overwrite the POS API/prompt to recover this add-on.
+- Disabling/removing this capability requires the owner to remove only `commerce-assistant-ecommerce` (including its API children). Unreferenced `ecommerce/<hash>/...` blobs can be cleaned separately after retention review. No automatic rollback or blob deletion is performed.
+
+## Offline validation performed
+
+```powershell
+pwsh -NoProfile -File ".\tests\Test-EcommerceCapability.ps1"
+```
+
+The dependency-free suite parses PowerShell/XML/JSON, compiles all generated C# policy expressions, executes them through a local mock APIM harness, and mocks every Azure/Foundry response and identity signature/expiration result. It covers the frontend schema/output, API-local schema binding, CORS, token/guest routing, bounded UI projection, guest/authenticated tool ceilings, active-cart gating, fixed channel, caller/channel continuation isolation, image filtering, API-only provisioning, prompt immutability, failures and cleanup. It is **not** a cryptographic validator, ARM/APIM service validation, live deployment, live MCP/model test or storefront integration test. For each authorized target, separately record provider validation/what-if, completed deployment, policy/prompt hashes, live scoped roles, original POS configuration preservation and nontransactional endpoint behavior. Signed-in shopper, activated POS and browser/frontend/feed readiness require their own evidence.

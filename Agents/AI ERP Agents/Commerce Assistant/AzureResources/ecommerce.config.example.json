@@ -1,0 +1,30 @@
+{
+  "subscriptionId": "<confirmed-shared-subscription-guid>",
+  "tenantId": "<confirmed-subscription-tenant-guid>",
+  "resourceGroup": "<existing-fasttrack-resource-group>",
+  "apimServiceName": "<existing-apim-name>",
+  "storageAccountName": "<existing-private-storage-name>",
+  "assistantContainerName": "assistant-config",
+  "foundryAccountName": "<existing-foundry-account-name>",
+  "foundryProjectName": "<existing-foundry-project-name>",
+  "modelDeploymentName": "<existing-model-deployment-name>",
+  "storefrontOrigins": [],
+  "mcpServerUrl": "https://<retail-server-host>/mcp?channelId=<online-channel-record-id>",
+  "enableGuestAccess": false,
+  "promptPath": "ecommerce-assistant-instructions.txt",
+  "maxRequestBytes": 65536,
+  "maxOutputTokens": 4096,
+  "rateLimitCalls": 15,
+  "allowedTools": [ "search_products", "get_product_by_id" ],
+  "authenticatedTools": [ "search_products", "get_product_by_id", "get_cart", "add_product_to_cart", "update_cart_line", "search_orders", "get_order_details" ],
+  "identityProfiles": [
+    {
+      "discoveryUrl": "https://<customer-identity-host>/<tenant>/<policy>/v2.0/.well-known/openid-configuration",
+      "issuer": "https://<exact-customer-issuer>/",
+      "audience": "<shopper-access-token-audience>",
+      "requiredScope": "<required-shopper-api-scope>",
+      "policyClaim": "tfp",
+      "policy": "<approved-b2c-policy>"
+    }
+  ]
+}
