@@ -82,19 +82,27 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
     private readonly Dictionary<long, bool>   _cacheTable   = new();
     private readonly Dictionary<long, bool>   _cacheMsg     = new();
     private readonly List<BindParamRow>        _allBindParams = new();
-    private bool? _stmtFullText;
+    private readonly Dictionary<string, bool> _fullTextColumns = new();
 
-    // Full SQL text is stored only after sql\full-sql-text.sql widens the column to nvarchar(max).
-    public bool QueryStatementsSupportFullText(SqlConnection conn)
+    // Full text is stored in a dimension column only after sql\full-sql-text.sql widens
+    // that column to nvarchar(max). Until then the importer keeps the column's old limit,
+    // so databases that have not run the upgrade never fail an INSERT on truncation (#571).
+    public bool ColumnSupportsFullText(SqlConnection conn, string table, string column)
     {
-        if (_stmtFullText is bool known) return known;
+        var key = table + "." + column;
+        if (_fullTextColumns.TryGetValue(key, out var known)) return known;
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT COL_LENGTH('dbo.QueryStatements','Statement')";
+        cmd.CommandText = "SELECT COL_LENGTH(@t,@c)";
+        cmd.Parameters.Add("@t", SqlDbType.NVarChar, 256).Value = "dbo." + table;
+        cmd.Parameters.Add("@c", SqlDbType.NVarChar, 128).Value = column;
         var result = cmd.ExecuteScalarAsync(ImportCancellation).GetAwaiter().GetResult();
         var full = result is not null and not DBNull && Convert.ToInt32(result) == -1;
-        _stmtFullText = full;
+        _fullTextColumns[key] = full;
         return full;
     }
+
+    public bool QueryStatementsSupportFullText(SqlConnection conn) =>
+        ColumnSupportsFullText(conn, "QueryStatements", "Statement");
 
     // ----- Hash -----
     public static long ComputeHash(string text)
@@ -192,12 +200,21 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
     {
         if (hash == 0L || _cacheMethod.ContainsKey(hash)) return;
         var shortName = StripMethodPrefix(name);
+        var full = ColumnSupportsFullText(conn, "MethodNames", "Name");
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
             IF NOT EXISTS(SELECT 1 FROM MethodNames WHERE MethodHash=@h)
-                INSERT INTO MethodNames(MethodHash,Name,TargetType) VALUES(@h,@n,1)";
+                INSERT INTO MethodNames(MethodHash,Name,TargetType) VALUES(@h,@n,1)
+            ELSE IF @full=1
+                UPDATE MethodNames SET Name=@n WHERE MethodHash=@h
+                    AND DATALENGTH(Name)/2 < DATALENGTH(@n)/2
+                    AND LEFT(@n, CAST(DATALENGTH(Name)/2 AS int)) = Name";
         cmd.Parameters.AddWithValue("@h", hash);
-        cmd.Parameters.AddWithValue("@n", shortName.Length > 500 ? shortName[..500] : shortName);
+        cmd.Parameters.AddWithValue("@full", full);
+        if (full)
+            cmd.Parameters.Add("@n", SqlDbType.NVarChar, -1).Value = shortName;
+        else
+            cmd.Parameters.AddWithValue("@n", shortName.Length > 500 ? shortName[..500] : shortName);
         cmd.ExecuteNonQuery();
         _cacheMethod[hash] = true;
     }
@@ -205,15 +222,23 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
     public long EnsureQueryStatement(SqlConnection conn, string stmt)
     {
         if (string.IsNullOrWhiteSpace(stmt)) return 0L;
-        stmt = stmt.ToUpperInvariant();
-        var h = ComputeHash(stmt);
+        // Hash on the normalized (upper-cased) form so the same statement maps to one
+        // row, but store the original text: upper-casing here used to silently discard
+        // the original casing (see #571).
+        var h = ComputeHash(stmt.ToUpperInvariant());
         if (_cacheStmt.ContainsKey(h)) return h;
+        var full = QueryStatementsSupportFullText(conn);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
             IF NOT EXISTS(SELECT 1 FROM QueryStatements WHERE QueryStatementHash=@h)
-                INSERT INTO QueryStatements(QueryStatementHash,Statement) VALUES(@h,@s)";
+                INSERT INTO QueryStatements(QueryStatementHash,Statement) VALUES(@h,@s)
+            ELSE IF @full=1
+                UPDATE QueryStatements SET Statement=@s WHERE QueryStatementHash=@h
+                    AND DATALENGTH(Statement)/2 < DATALENGTH(@s)/2
+                    AND LEFT(@s, CAST(DATALENGTH(Statement)/2 AS int)) = Statement";
         cmd.Parameters.AddWithValue("@h", h);
-        if (QueryStatementsSupportFullText(conn))
+        cmd.Parameters.AddWithValue("@full", full);
+        if (full)
             cmd.Parameters.Add("@s", SqlDbType.NVarChar, -1).Value = stmt;
         else
             cmd.Parameters.AddWithValue("@s", stmt.Length > 4000 ? stmt[..4000] : stmt);
@@ -227,12 +252,21 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
         tables ??= "";
         var h = ComputeHash(tables);
         if (_cacheTable.ContainsKey(h)) return h;
+        var full = ColumnSupportsFullText(conn, "QueryTables", "TableNames");
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
             IF NOT EXISTS(SELECT 1 FROM QueryTables WHERE QueryTableHash=@h)
-                INSERT INTO QueryTables(QueryTableHash,TableNames) VALUES(@h,@t)";
+                INSERT INTO QueryTables(QueryTableHash,TableNames) VALUES(@h,@t)
+            ELSE IF @full=1
+                UPDATE QueryTables SET TableNames=@t WHERE QueryTableHash=@h
+                    AND DATALENGTH(TableNames)/2 < DATALENGTH(@t)/2
+                    AND LEFT(@t, CAST(DATALENGTH(TableNames)/2 AS int)) = TableNames";
         cmd.Parameters.AddWithValue("@h", h);
-        cmd.Parameters.AddWithValue("@t", tables.Length > 1000 ? tables[..1000] : tables);
+        cmd.Parameters.AddWithValue("@full", full);
+        if (full)
+            cmd.Parameters.Add("@t", SqlDbType.NVarChar, -1).Value = tables;
+        else
+            cmd.Parameters.AddWithValue("@t", tables.Length > 1000 ? tables[..1000] : tables);
         cmd.ExecuteNonQuery();
         _cacheTable[h] = true;
         return h;
@@ -244,12 +278,21 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
         var h = ComputeHash(text);
         if (!_cacheMsg.ContainsKey(h))
         {
+            var full = ColumnSupportsFullText(conn, "Messages", "MessageText");
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
                 IF NOT EXISTS(SELECT 1 FROM Messages WHERE MessageHash=@h)
-                    INSERT INTO Messages(MessageHash,MessageText) VALUES(@h,@t)";
+                    INSERT INTO Messages(MessageHash,MessageText) VALUES(@h,@t)
+                ELSE IF @full=1
+                    UPDATE Messages SET MessageText=@t WHERE MessageHash=@h
+                        AND DATALENGTH(MessageText)/2 < DATALENGTH(@t)/2
+                        AND LEFT(@t, CAST(DATALENGTH(MessageText)/2 AS int)) = MessageText";
             cmd.Parameters.AddWithValue("@h", h);
-            cmd.Parameters.AddWithValue("@t", text.Length > 4000 ? text[..4000] : text);
+            cmd.Parameters.AddWithValue("@full", full);
+            if (full)
+                cmd.Parameters.Add("@t", SqlDbType.NVarChar, -1).Value = text;
+            else
+                cmd.Parameters.AddWithValue("@t", text.Length > 4000 ? text[..4000] : text);
             cmd.ExecuteNonQuery();
             _cacheMsg[h] = true;
         }
@@ -542,6 +585,7 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
         const int chunkSize = 50_000;
         var allItems = items.ToList();
         int totalInserted = 0;
+        int totalRepaired = 0;
 
         for (int offset = 0; offset < allItems.Count; offset += chunkSize)
         {
@@ -594,6 +638,29 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
                 totalInserted += inserted;
             }
 
+            // Heal rows truncated by earlier versions (#571): the hash is computed on
+            // the full text, so a stored value that is a strict prefix of the incoming
+            // text is a truncated copy of the same value. Only the text is repaired;
+            // the hash never changes. DATALENGTH/2 counts nvarchar characters without
+            // LEN's trailing-space trimming. Skipped while the column still has its
+            // old width (maxLen > 0), where the staged text is truncated the same way.
+            // The prefix comparison uses the database collation, so on a
+            // case-insensitive collation a statement stored upper-cased by an
+            // earlier version still matches its original-case text.
+            if (maxLen < 0)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandTimeout = 1800;
+                cmd.CommandText = $@"
+                    UPDATE t SET t.{textCol} = s.TextVal
+                    FROM {table} t
+                    JOIN #HashStage s ON s.HashVal = t.{hashCol}
+                    WHERE DATALENGTH(t.{textCol})/2 < DATALENGTH(s.TextVal)/2
+                      AND LEFT(s.TextVal, CAST(DATALENGTH(t.{textCol})/2 AS int)) = t.{textCol}";
+                var repaired = cmd.ExecuteNonQueryAsync(ImportCancellation).GetAwaiter().GetResult();
+                totalRepaired += repaired;
+            }
+
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = "DROP TABLE #HashStage";
@@ -601,8 +668,8 @@ public partial class SqlImporter(ILogger<SqlImporter> logger)
             }
         }
 
-        logger.LogInformation("  BulkUpsertHashDim: {Table} — {Inserted:N0} new rows inserted ({Elapsed}ms total)",
-            table, totalInserted, sw.ElapsedMilliseconds);
+        logger.LogInformation("  BulkUpsertHashDim: {Table} — {Inserted:N0} new rows inserted, {Repaired:N0} truncated rows repaired ({Elapsed}ms total)",
+            table, totalInserted, totalRepaired, sw.ElapsedMilliseconds);
     }
 
     // ----- DataTable builder -----
