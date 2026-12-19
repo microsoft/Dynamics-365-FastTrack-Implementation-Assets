@@ -58,7 +58,7 @@ See [`TraceParserMCP/README.md`](TraceParserMCP/README.md) for full instructions
 Run these commands from the `TraceParserMCP` directory:
 
 ```powershell
-# Restore the repository-pinned Data API Builder 2.0.12
+# Restore the repository-pinned Data API Builder 2.1.7
 dotnet tool restore
 dotnet tool run dab --version
 
@@ -93,7 +93,7 @@ For an isolated, pre-provisioned AXTrace database, the standalone [PowerShell im
 
 ## Prerequisites
 
-- [.NET SDK](https://dotnet.microsoft.com/download) for local tool restore, plus the .NET 8 / ASP.NET Core 8 runtimes for the pinned DAB tool
+- [.NET SDK](https://dotnet.microsoft.com/download) for local tool restore, plus the .NET 10 / ASP.NET Core 10 runtimes for the pinned DAB tool
 - SQL Server (LocalDB, SQL Express, or Azure SQL)
 - Microsoft Copilot Studio access
 - Copilot Studio Credits Capacity

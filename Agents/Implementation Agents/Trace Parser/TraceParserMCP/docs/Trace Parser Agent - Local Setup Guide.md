@@ -25,7 +25,7 @@ Before starting, verify you have:
 | Requirement | How to Check | Status |
 | --- | --- | --- |
 | AxTrace DB installed | Open SSMS, connect to LocalDB | ☐ |
-| .NET SDK and .NET 8 / ASP.NET Core 8 runtimes | Run `dotnet --version` and `dotnet --list-runtimes` in PowerShell | ☐ |
+| .NET SDK and .NET 10 / ASP.NET Core 10 runtimes | Run `dotnet --version` and `dotnet --list-runtimes` in PowerShell | ☐ |
 | SQL Server LocalDB running | Run `sqllocaldb info MSSQLLocalDB` | ☐ |
 | Copilot Studio access | Login to make.powerva.microsoft.com | ☐ |
 | Internet connection | For Microsoft Learn MCP | ☐ |
@@ -38,10 +38,10 @@ dotnet --list-runtimes
 
 ```
 
-The SDK provides tool restore. DAB `2.0.12` targets .NET 8 and ASP.NET Core 8;
-install both runtimes for this baseline. The .NET 8 SDK includes them.
+The SDK provides tool restore. DAB `2.1.7` targets .NET 10 and ASP.NET Core 10;
+install both runtimes for this baseline. The .NET 10 SDK includes them.
 
-Download from: https://dotnet.microsoft.com/download/dotnet/8.0
+Download from: https://dotnet.microsoft.com/download/dotnet/10.0
 
 ## Check LocalDB
 
@@ -111,7 +111,7 @@ with the first two commands.
 ```powershell
 # Empty standalone directory only; skip these two commands in the repository
 dotnet new tool-manifest
-dotnet tool install microsoft.dataapibuilder --version 2.0.12
+dotnet tool install microsoft.dataapibuilder --version 2.1.7
 
 # Restore tools
 dotnet tool restore
@@ -126,7 +126,7 @@ dotnet tool list --local
 ```
 Package Id                       Version      Commands
 ------------------------------------------------------------
-microsoft.dataapibuilder         2.0.12       dab
+microsoft.dataapibuilder         2.1.7       dab
 
 ```
 
@@ -553,14 +553,14 @@ MSSQL_CONNECTION_STRING=Server=(LocalDB)\MSSQLLocalDB;Database=AxTrace;Trusted_C
 
 The standalone example below uses lowercase `development` for local testing.
 The repository configuration uses lowercase `production`. Both use the schema
-from the DAB `2.0.12` release; see the
+from the DAB `2.1.7` release; see the
 [version contract](../README.md#dab-version-contract) for the pin and upgrade rules.
 
 Create a file named `dab-config.json` in `C:\TraceParserMCP`:
 
 ```json
 {
-  "$schema": "https://github.com/Azure/data-api-builder/releases/download/v2.0.12/dab.draft.schema.json",
+  "$schema": "https://github.com/Azure/data-api-builder/releases/download/v2.1.7/dab.draft.schema.json",
   "data-source": {
     "database-type": "mssql",
     "connection-string": "@env('MSSQL_CONNECTION_STRING')"
