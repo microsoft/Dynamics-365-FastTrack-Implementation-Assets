@@ -231,12 +231,12 @@ BEGIN
 
 			IF @maxRecId = 0
 			BEGIN
-				SET @SQL = 'SELECT @NBRecordsEligible = count(*) FROM ' + @Table +
+				SET @SQL = 'SELECT @NBRecordsEligible = count(DISTINCT ' + @Table + '.RecId) FROM ' + @Table +
 							' ' + @JoinCondition + ' ' 
 			END
 			ELSE
 			BEGIN
-				SET @SQL = 'SELECT @NBRecordsEligible = count(*) FROM ' + @Table +
+				SET @SQL = 'SELECT @NBRecordsEligible = count(DISTINCT ' + @Table + '.RecId) FROM ' + @Table +
 							' ' + @JoinCondition + ' ' +
 							' WHERE '+@Table+'.RecId < ' + CONVERT(NVARCHAR, @maxRecId)
 			END
@@ -247,17 +247,17 @@ BEGIN
 
 			IF @maxRecId = 0
 			BEGIN
-				SET @SQL = 'SELECT TOP ' + CONVERT(NVARCHAR, @NBRecordsEligible) + ' ' + Replace(@ColumnList,'#SourceTable',@Table) +
+				SET @SQL = 'SELECT DISTINCT TOP ' + CONVERT(NVARCHAR, @NBRecordsEligible) + ' ' + Replace(@ColumnList,'#SourceTable',@Table) +
 							' INTO ' + @BufferTABLEName + CONVERT(NVARCHAR, @nbBatchExecution) +
 							' FROM ' + @Table +
 							' ' + @JoinCondition + ' ' +
-							' ORDER BY RecId DESC'
+							' ORDER BY '+@Table+'.RecId DESC'
 			END
 			ELSE
 			BEGIN
 				IF (@NBRecordsEligible = @BatchSize)
 				BEGIN
-					SET @SQL = 'SELECT TOP ' + CONVERT(NVARCHAR, @NBRecordsEligible) + ' ' + Replace(@ColumnList,'#SourceTable',@Table) +
+					SET @SQL = 'SELECT DISTINCT TOP ' + CONVERT(NVARCHAR, @NBRecordsEligible) + ' ' + Replace(@ColumnList,'#SourceTable',@Table) +
 								' INTO ' + @BufferTABLEName + CONVERT(NVARCHAR, @nbBatchExecution) +
 								' FROM ' + @Table +
 								' ' + @JoinCondition + ' ' +
@@ -266,7 +266,7 @@ BEGIN
 				END
 				ELSE 
 				BEGIN
-						SET @SQL = 'SELECT TOP ' + CONVERT(NVARCHAR, @NBRecordsEligible) + ' ' + Replace(@ColumnList,'#SourceTable',@Table) +
+						SET @SQL = 'SELECT DISTINCT TOP ' + CONVERT(NVARCHAR, @NBRecordsEligible) + ' ' + Replace(@ColumnList,'#SourceTable',@Table) +
 								' INTO ' + @BufferTABLEName + CONVERT(NVARCHAR, @nbBatchExecution) +
 								' FROM ' + @Table +
 								' ' + @JoinCondition + ' ' +
