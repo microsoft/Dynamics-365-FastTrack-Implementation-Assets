@@ -3,6 +3,48 @@
 This repository contains the **Payment Recon Agent** — automated payment reconciliation for
 **Microsoft Dynamics 365 Commerce**, running on **Microsoft Azure** and **Microsoft Power Platform**.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources["Data sources"]
+        FO["Dynamics 365 F&amp;O / Commerce<br/>PaymentTransactionDataExport (.axpp)"]
+        PSP["Payment processor (PSP)<br/>payment CSV files"]
+        Adyen["Adyen<br/>webhook"]
+    end
+
+    subgraph PowerPlatform["Power Platform (UI + orchestration)"]
+        App["Power App<br/>file upload + results dashboard"]
+        Flow["Cloud Flow<br/>triggers Data Factory + invokes the agent"]
+        Agent["Copilot Studio agent<br/>Payment Recon: reconciliation engine"]
+        Admin["Copilot Studio agent<br/>Payment Recon Admin: rules"]
+        AdyenFlow["Power Automate<br/>Adyen file integration"]
+    end
+
+    subgraph Azure["Azure (data layer)"]
+        Blob["Azure Blob Storage<br/>4 containers: commerce/payment, in/out"]
+        ADF["Azure Data Factory<br/>CSV ingestion: Blob to SQL staging"]
+        SQL[("Azure SQL Database<br/>staging, active, history + rules")]
+    end
+
+    FO -->|"exports commerce payment transactions"| Blob
+    PSP -->|"uploaded in the Power App"| App
+    App -->|"commerce + PSP files"| Blob
+    Adyen -->|"webhook"| AdyenFlow
+    AdyenFlow -->|"payment files"| Blob
+    Flow -->|"triggers ingestion"| ADF
+    Blob --> ADF
+    ADF -->|"staging"| SQL
+    Flow -->|"invokes"| Agent
+    Agent -->|"reconcile: settled Policy-1, refunds Policy-2"| SQL
+    Admin -->|"manage reconciliation rules"| SQL
+    SQL -->|"matched / unmatched / exceptions"| App
+```
+
+**Data flow:** Upload → Ingest (ADF) → Preprocess → Reconcile → Archive → Report.
+Matched records are archived to history; unmatched rows stay for the next run. Component details
+are in [PaymentReconAgent/README.md](PaymentReconAgent/README.md).
+
 ## Repository layout
 
 ```
