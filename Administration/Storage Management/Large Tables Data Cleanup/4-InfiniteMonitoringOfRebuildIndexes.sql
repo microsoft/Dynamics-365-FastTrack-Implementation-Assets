@@ -4,7 +4,8 @@
    - KILL non-progressing spids, parse index name, accumulate skip list, re-run your proc:
        EXEC dbo.RebuildDisabledNonclusteredIndexes @SkipIndexesCsv = N'<csv>'
    - Safe for Azure SQL DMVs; streaming output via RAISERROR ... WITH NOWAIT (severity 10)
-   - Stop by cancelling the batch in SSMS/Azure Data Studio
+   - Stop by cancelling the batch in SSMS/Azure Data Studio, or set @MaxIterations /
+     @StopAfterIdleSamples below to let the monitor end on its own
    ========================================================================================== */
 
 SET NOCOUNT ON;
@@ -15,6 +16,8 @@ DECLARE @IncludeBaselineOnce    BIT            = 1;           -- 1 = print basel
 DECLARE @SleepDelay             CHAR(8)        = '00:10:00';  -- 10 minutes
 DECLARE @InvokeRebuildAfterKill BIT            = 1;           -- call rebuild proc when new skips added
 DECLARE @RebuildProcSysName     SYSNAME        = N'dbo.RebuildDisabledNonclusteredIndexes';
+DECLARE @MaxIterations          INT            = NULL;        -- NULL = run until cancelled; e.g. 36 = about 6 hours at the 10-min cadence
+DECLARE @StopAfterIdleSamples   INT            = NULL;        -- NULL = keep waiting; e.g. 2 = stop after 2 samples with no active ALTER INDEX
 
 -- =================== State tables ===================
 IF OBJECT_ID('tempdb..#prev') IS NOT NULL DROP TABLE #prev;
@@ -40,10 +43,14 @@ CREATE TABLE #skip_master
 
 DECLARE @AddedSkipsThisLoop INT;
 DECLARE @first BIT = @IncludeBaselineOnce;
+DECLARE @iteration INT = 0;
+DECLARE @idleSamples INT = 0;
+DECLARE @activeCount INT = 0;
 
 -- =================== Loop ===================
 WHILE (1 = 1)
 BEGIN
+    SET @iteration += 1;
     SET @AddedSkipsThisLoop = 0;
 
     DECLARE @sample_time      DATETIME2(3) = SYSDATETIME();
@@ -147,6 +154,12 @@ BEGIN
         c.sql_text
     INTO #curr
     FROM curr AS c;
+
+    SET @activeCount = (SELECT COUNT(*) FROM #curr);
+    IF @activeCount = 0
+        SET @idleSamples += 1;
+    ELSE
+        SET @idleSamples = 0;
 
     -- === Compute deltas vs previous sample ===
     IF OBJECT_ID('tempdb..#result') IS NOT NULL DROP TABLE #result;
@@ -389,6 +402,20 @@ BEGIN
     DROP TABLE #curr;
     DROP TABLE #result;
     IF OBJECT_ID('tempdb..#to_kill') IS NOT NULL DROP TABLE #to_kill;
+
+    IF @MaxIterations IS NOT NULL AND @iteration >= @MaxIterations
+    BEGIN
+        SET @msg = N'Reached @MaxIterations (' + CAST(@MaxIterations AS NVARCHAR(20)) + N'). Stopping monitor.';
+        RAISERROR('%s', 10, 1, @msg) WITH NOWAIT;
+        BREAK;
+    END;
+
+    IF @StopAfterIdleSamples IS NOT NULL AND @idleSamples >= @StopAfterIdleSamples
+    BEGIN
+        SET @msg = N'No active ALTER INDEX for ' + CAST(@idleSamples AS NVARCHAR(20)) + N' consecutive sample(s). Stopping monitor.';
+        RAISERROR('%s', 10, 1, @msg) WITH NOWAIT;
+        BREAK;
+    END;
 
     SET @msg = N'Sleeping for ' + @SleepDelay + N' ...';
     RAISERROR('%s', 10, 1, @msg) WITH NOWAIT;
