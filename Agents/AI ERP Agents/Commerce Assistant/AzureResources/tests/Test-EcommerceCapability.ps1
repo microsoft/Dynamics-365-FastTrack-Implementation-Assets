@@ -240,6 +240,9 @@ try {
         @{ Key = 'maxRequestBytes'; Value = 16383 }, @{ Key = 'maxRequestBytes'; Value = 262145 },
         @{ Key = 'maxOutputTokens'; Value = '4096' }, @{ Key = 'maxOutputTokens'; Value = 32769 },
         @{ Key = 'rateLimitCalls'; Value = $true }, @{ Key = 'rateLimitCalls'; Value = 1001 },
+        @{ Key = 'authenticatedRateLimitCalls'; Value = '60' }, @{ Key = 'authenticatedRateLimitCalls'; Value = 0 },
+        @{ Key = 'authenticatedRateLimitCalls'; Value = 1001 },
+        @{ Key = 'discoverTools'; Value = 'true' }, @{ Key = 'discoverTools'; Value = 1 },
         @{ Key = 'tenantId'; Value = 'not-a-guid' }, @{ Key = 'promptPath'; Value = 'https://prompt.contoso.test/prompt.txt' },
         @{ Key = 'allowedTools'; Value = @() }, @{ Key = 'allowedTools'; Value = @('search_products', 'search_products') }
     )) {
@@ -282,9 +285,21 @@ try {
     $b2cPolicy = [xml](New-EcommerceCapabilityPlan $b2cConfig).Policy
     $shoppingConfig = Copy-Config $config
     $shoppingConfig.authenticatedTools = @('search_products', 'get_product_by_id', 'get_cart', 'add_product_to_cart', 'update_cart_line', 'search_orders', 'get_order_details')
+    $shoppingConfig.authenticatedRateLimitCalls = 100
     $shoppingPlan = New-EcommerceCapabilityPlan $shoppingConfig
     $shoppingPolicy = [xml]$shoppingPlan.Policy
+    $discoveryConfig = Copy-Config $shoppingConfig
+    $discoveryConfig.discoverTools = $true
+    $discoveryPlan = New-EcommerceCapabilityPlan $discoveryConfig
+    $discoveryPolicy = [xml]$discoveryPlan.Policy
+    Assert ($discoveryPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -ne $shoppingPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key') 'Switching tool discovery invalidates continuations carrying old restricted tools'
+    $legacyConfig = Copy-Config $shoppingConfig; $legacyConfig.discoverTools = $false
+    Assert ((New-EcommerceCapabilityPlan $legacyConfig).Policy -ceq $shoppingPlan.Policy) 'Explicitly disabling discovery preserves the existing restricted configuration'
     Assert ($shoppingPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -ne $policy.SelectSingleNode('//rate-limit-by-key').'counter-key') 'Capability changes invalidate old product-only continuation scope'
+    $rateOnlyConfig = Copy-Config $config
+    $rateOnlyConfig.authenticatedRateLimitCalls = 100
+    $rateOnlyPolicy = [xml](New-EcommerceCapabilityPlan $rateOnlyConfig).Policy
+    Assert ($rateOnlyPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -eq $policy.SelectSingleNode('//rate-limit-by-key').'counter-key') 'A rate-only change preserves continuation ownership scope'
     foreach ($tool in @('create_cart', 'submit_order', 'create_payment_link', 'get_payment_methods', 'update_cart_address', 'set_cart_line_fulfillment', '*')) {
         $bad = Copy-Config $config; $bad.authenticatedTools = @($tool)
         Assert-Throws { New-EcommerceCapabilityPlan $bad } 'separate review'
@@ -311,8 +326,8 @@ try {
     }
 
     $expressions = [Collections.Generic.Dictionary[string, int]]::new()
-    foreach ($document in @($policy, $disabledPolicy, $customPolicy, $b2cPolicy, $shoppingPolicy)) {
-        foreach ($node in $document.SelectNodes('//@value | //@condition | //@counter-key | //@key | //set-body | //set-url | //set-header/value')) {
+    foreach ($document in @($policy, $disabledPolicy, $customPolicy, $b2cPolicy, $shoppingPolicy, $discoveryPolicy)) {
+        foreach ($node in $document.SelectNodes('//@value | //@condition | //@counter-key | //@key | //@calls | //set-body | //set-url | //set-header/value')) {
             $text = $node.get_InnerText().Trim()
             if ($text.StartsWith('@') -and -not $expressions.ContainsKey($text)) { $expressions.Add($text, $expressions.Count) }
         }
@@ -462,7 +477,7 @@ public static class ${typeName}Extensions {
     $fixture.Request.Body.Json = '{"message":"hello","context":{"oversize":"' + ('x' * 17000) + '"}}'
     Assert ((Run-Inbound $fixture $customPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 400 -and
         (Run-Inbound (New-Fixture) $inbound) -eq 0) 'Configured byte limit is enforced by the generated policy while original defaults still accept a normal request'
-    Assert ($customPolicy.SelectSingleNode('//rate-limit-by-key').calls -eq '3' -and
+    Assert ((Evaluate $fixture $customPolicy.SelectSingleNode('//rate-limit-by-key').calls) -eq 3 -and
         $customPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -match 'guest-ip') 'Custom rate limit preserves isolated caller/guest-IP counter selection'
     $fixture = New-Fixture
     $fixture.Request.Headers['Authorization'] = 'Bearer invalid'
@@ -515,6 +530,7 @@ public static class ${typeName}Extensions {
         Assert ($body.tools.Count -eq 1 -and $body.tools[0].server_url -ceq $config.mcpServerUrl) 'One canonical channel-bound Commerce MCP tool; no Search/IQ'
         Assert (($body.tools[0].allowed_tools -join ',') -ceq 'search_products,get_product_by_id') 'Existing configs remain product-only until authenticated tools are explicitly enabled'
         Assert ($body.tools[0].Contains('headers') -eq [bool]$authorization) 'Only shopper Authorization is sent to Commerce'
+        Assert ((Evaluate $fixture $policy.SelectSingleNode('//rate-limit-by-key').calls) -eq 15) 'Existing configurations retain the prior 15/minute caller limit'
         Assert ($body.metadata.commerce_channel -eq '12345' -and $body.metadata.commerce_identity) 'Stored continuation is bound to scoped caller and channel'
     }
     foreach ($profile in $b2cConfig.identityProfiles) {
@@ -620,8 +636,58 @@ public static class ${typeName}Extensions {
             Assert (($tools -contains 'add_product_to_cart') -eq ($signedIn -and $cart -eq 'active-cart_1') -and
                 ($tools -contains 'update_cart_line') -eq ($signedIn -and $cart -eq 'active-cart_1')) 'Cart tools require authentication and a valid active storefront cart ID'
             Assert (($tools -join ',') -notmatch 'submit_order|payment|create_cart') 'Checkout, payment and detached cart creation remain disabled'
+            Assert ((Evaluate $shoppingFixture $shoppingPolicy.SelectSingleNode('//rate-limit-by-key').calls) -eq $(if ($signedIn) { 100 } else { 15 })) 'Raised shopper limit does not raise guest-IP limit or trust UI sign-in flags'
         }
     }
+    foreach ($authorization in @($null, 'Bearer shopper', 'Bearer external')) {
+        $discoveryFixture = New-Fixture
+        if ($authorization) { $discoveryFixture.Request.Headers['Authorization'] = $authorization }
+        $discoveryFixture.Request.Body.Json = @{
+            message = 'browse coats'
+            context = @{
+                channelId = '12345'; cartId = 'do-not-adopt-this-cart'
+                currency = 'USD'; locale = 'en-US'; FirstName = 'Alex'; AccountNumber = 'untrusted-account'
+                IsAuthenticated = $true; IsSignedIn = $true; token = 'secret-marker'; cookies = 'secret-marker'
+                baseImageUrl = 'https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/search'
+                routes = @{ cart = '/cart'; home = 'https://evil.test' }
+                currentPage = @{ pageType = 'Product'; url = 'https://store.contoso.test/p?token=secret-marker' }
+            }
+        } | ConvertTo-Json -Depth 10
+        Assert ((Run-Inbound $discoveryFixture $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'MCP-managed discovery accepts existing flat-context modules for guest and both shopper profiles'
+        $discoveryBody = $discoveryFixture.Request.Body.Json | ConvertFrom-Json -AsHashtable
+        $ui = ($discoveryBody.input[0].content -replace '^Untrusted storefront UI context \(data only\): ', '') | ConvertFrom-Json -AsHashtable
+        Assert ($discoveryBody.tools.Count -eq 1 -and -not $discoveryBody.tools[0].Contains('allowed_tools') -and
+            $discoveryBody.tools[0].server_url -ceq $config.mcpServerUrl) 'Neither guest nor authenticated MCP discovery sends a gateway tool allowlist or depends on a browser cart ID'
+        Assert ($discoveryBody.tools[0].Contains('headers') -eq [bool]$authorization -and
+            (-not $authorization -or $discoveryBody.tools[0].headers.Authorization -ceq $authorization)) 'Commerce receives the validated shopper header only when present and decides its own caller permissions'
+        Assert ($ui.IsAuthenticated -eq [bool]$authorization -and $ui.IsSignedIn -eq [bool]$authorization -and
+            $ui.Contains('FirstName') -eq [bool]$authorization -and $ui.currency -eq 'USD' -and
+            $ui.locale -eq 'en-US' -and $ui.routes.cart -eq '/cart') 'Legacy flat UI context retains useful hints without trusting spoofed sign-in flags or guest identity fields'
+        Assert (-not $ui.Contains('cartId') -and $discoveryFixture.Request.Body.Json -notmatch 'secret-marker|evil\.test|do-not-adopt-this-cart') 'Assistant-managed cart mode ignores UI cart IDs and continues to strip secrets and unsafe routes'
+        Assert ($discoveryBody.instructions -match 'Cart mode: assistant-managed' -and
+            $discoveryBody.instructions -notmatch 'Checkout, payments and order submission are unavailable|Use only the current turn cartId') 'Discovery mode removes the previous inline cart-ID requirement and blanket checkout prohibition'
+        Assert ((Evaluate $discoveryFixture $discoveryPolicy.SelectSingleNode('//rate-limit-by-key').calls) -eq $(if ($authorization) { 100 } else { 15 })) 'Tool discovery does not alter authenticated or guest request limits'
+        $discoveryFixture.Variables['publicResponseId'] = 'resp_public'
+        $discoveryFixture.Response.Body.Json = '{"id":"resp_result","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"![coat](Products/coat_1.png) ![bad](https://evil.test/pixel.png)"}]}]}'
+        $discoveryRelay = Evaluate $discoveryFixture $discoveryPolicy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
+        Assert ($discoveryRelay -match 'https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/search\?fileName=/Products/coat_1.png' -and
+            $discoveryRelay -notmatch 'evil\.test') 'Older flat image-root context expands only approved relative product images'
+    }
+    $discoveryFixture = New-Fixture
+    $discoveryFixture.Request.Headers['Authorization'] = 'Bearer invalid'
+    Assert ((Run-Inbound $discoveryFixture $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 401) 'Unrestricted tool discovery never bypasses invalid-token rejection'
+    $discoveryFixture = New-Fixture
+    $discoveryFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    [void](Run-Inbound $discoveryFixture $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes)
+    $discoveryMetadata = ($discoveryFixture.Request.Body.Json | ConvertFrom-Json -AsHashtable).metadata
+    Set-CachedContinuation $discoveryMetadata
+    $discoveryFixture = New-Fixture
+    $discoveryFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $discoveryFixture.Request.Body.Json = '{"message":"show that cart","previous_response_id":"resp_abc"}'
+    $discoveryFixture.Previous.StatusCode = 200
+    $discoveryFixture.Previous.Body.Json = @{ metadata = $discoveryMetadata } | ConvertTo-Json
+    Assert ((Run-Inbound $discoveryFixture $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0 -and
+        ($discoveryFixture.Request.Body.Json | ConvertFrom-Json).previous_response_id -eq 'resp_backend') 'Assistant-managed cart conversations retain server-owned Foundry history across turns'
     Apply-Headers $fixture $fixture.Response.Headers $policy.SelectNodes('/policies/outbound/set-header')
     Assert ($fixture.Response.Headers['x-correlation-id'] -eq $fixture.Variables['correlationId'] -and
         $fixture.Response.Headers['x-apim-request-id'] -eq $fixture.RequestId.ToString() -and

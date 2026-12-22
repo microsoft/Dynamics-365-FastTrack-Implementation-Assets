@@ -25,7 +25,7 @@ function Assert-EcommerceConfiguration {
         if (-not $Config.Contains($key) -or $null -eq $Config[$key]) { throw "Required configuration: $key." }
     }
     foreach ($key in $Config.Keys) {
-        if ($key -notin ($required + @('storefrontOrigins', 'tenantId', 'promptPath', 'maxRequestBytes', 'maxOutputTokens', 'rateLimitCalls', 'allowedTools', 'authenticatedTools'))) {
+        if ($key -notin ($required + @('storefrontOrigins', 'tenantId', 'promptPath', 'maxRequestBytes', 'maxOutputTokens', 'rateLimitCalls', 'authenticatedRateLimitCalls', 'allowedTools', 'authenticatedTools', 'discoverTools'))) {
             throw "Unknown e-commerce setting: $key."
         }
     }
@@ -45,6 +45,9 @@ function Assert-EcommerceConfiguration {
         throw 'Invalid existing storage account or container name.'
     }
     if ($Config.enableGuestAccess -isnot [bool]) { throw 'enableGuestAccess must be boolean.' }
+    if ($Config.Contains('discoverTools') -and $Config.discoverTools -isnot [bool]) {
+        throw 'discoverTools must be boolean.'
+    }
     if ($Config.Contains('tenantId') -and
         ($Config.tenantId -isnot [string] -or -not [Guid]::TryParseExact($Config.tenantId, 'D', [ref]$guid) -or $guid -eq [Guid]::Empty)) {
         throw 'tenantId must be the expected subscription tenant GUID.'
@@ -57,7 +60,8 @@ function Assert-EcommerceConfiguration {
     foreach ($setting in @(
         @{ Name = 'maxRequestBytes'; Min = 16384; Max = 262144 },
         @{ Name = 'maxOutputTokens'; Min = 1; Max = 32768 },
-        @{ Name = 'rateLimitCalls'; Min = 1; Max = 1000 }
+        @{ Name = 'rateLimitCalls'; Min = 1; Max = 1000 },
+        @{ Name = 'authenticatedRateLimitCalls'; Min = 1; Max = 1000 }
     )) {
         if ($Config.Contains($setting.Name)) {
             $value = $Config[$setting.Name]
@@ -167,6 +171,7 @@ function New-EcommerceCapabilityPlan {
     $guestTools = if ($Config.Contains('allowedTools')) { @($Config.allowedTools) } else { @('search_products', 'get_product_by_id') }
     $authenticatedTools = if ($Config.Contains('authenticatedTools')) { @($Config.authenticatedTools) } else { $guestTools }
     $capabilities = (@($guestTools) -join ',') + '|' + (@($authenticatedTools) -join ',')
+    if ($Config.discoverTools -eq $true) { $capabilities += '|mcp-tool-discovery-v1' }
     $scopeSeed = "$($Config.subscriptionId.ToLowerInvariant())|$($Config.resourceGroup.ToLowerInvariant())|$($Config.apimServiceName.ToLowerInvariant())|commerce-assistant-ecommerce|$foundryUrl|$($Config.mcpServerUrl)|shopper-context-v2|$capabilities|$promptHash"
     $scope = (Get-EcommerceHash ([Text.Encoding]::UTF8.GetBytes($scopeSeed))).Substring(0, 32)
     $xmlText = { param($value) [Security.SecurityElement]::Escape([string]$value) }
@@ -202,8 +207,10 @@ function New-EcommerceCapabilityPlan {
         '__MAX_REQUEST_BYTES__' = $(if ($Config.Contains('maxRequestBytes')) { [string]$Config.maxRequestBytes } else { '65536' })
         '__MAX_TOKENS__' = $(if ($Config.Contains('maxOutputTokens')) { [string]$Config.maxOutputTokens } else { '4096' })
         '__RATE__' = $(if ($Config.Contains('rateLimitCalls')) { [string]$Config.rateLimitCalls } else { '15' })
+        '__AUTH_RATE__' = $(if ($Config.Contains('authenticatedRateLimitCalls')) { [string]$Config.authenticatedRateLimitCalls } elseif ($Config.Contains('rateLimitCalls')) { [string]$Config.rateLimitCalls } else { '15' })
         '__TOOLS__' = ($guestTools | ForEach-Object { '"' + $_ + '"' }) -join ', '
         '__AUTHENTICATED_TOOLS__' = ($authenticatedTools | ForEach-Object { '"' + $_ + '"' }) -join ', '
+        '__DISCOVER_TOOLS__' = ($Config.discoverTools -eq $true).ToString().ToLowerInvariant()
     }
     $policy = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ecommerce-assistant-policy.xml') -Raw
     foreach ($key in $values.Keys) { $policy = $policy.Replace($key, $values[$key]) }

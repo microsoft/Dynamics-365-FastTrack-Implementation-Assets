@@ -9,7 +9,7 @@ The original installation and POS defaults are unchanged. This option adds `POST
 - PowerShell 7.2+ and Azure CLI; an already authenticated session in the approved tenant. This mode never logs in or changes the CLI's default subscription, account or configuration. Every resource operation is explicitly scoped by subscription or full resource ID.
 - Confirm the shared subscription, resource group and all resource names from the original installation's outputs. All referenced resources must already exist in that resource group. Custom Foundry domains, sovereign-cloud endpoints and custom APIM hostnames are not handled by this sample.
 - The APIM system-assigned identity already needs Storage Blob Data Reader on the selected **private** configuration container and the existing Foundry User permission. The deployment principal needs permission to deploy APIM API children and Storage Blob Data Contributor to publish the prompt. No role is granted or repaired by this mode.
-- Commerce MCP must be enabled for the online channel. Confirm the exact consumer URL `https://<retail-server-host>/mcp?channelId=<online-channel-record-id>` with the CSU owner. Guests are limited to `search_products`/`get_product_by_id`. The example explicitly enables authenticated product discovery, active-cart line operations and read-only own orders using `authenticatedTools`. Checkout, payments, fulfillment/address/coupon changes, detached cart creation, order submission and unrestricted tool discovery are disabled.
+- Commerce MCP must be enabled for the online channel. Confirm the exact consumer URL `https://<retail-server-host>/mcp?channelId=<online-channel-record-id>` with the CSU owner. The example explicitly enables `discoverTools: true`: APIM sends no tool-name allowlist for guests or authenticated shoppers. Commerce MCP determines availability and authorizes calls using the forwarded shopper token, or its absence for guests. Review the target's actual guest/customer permissions before enabling discovery. The prompt requires confirmation before order submission or charging payment; that conversational instruction is not an authorization boundary.
 - Configure **shopper access tokens**, not POS device/employee tokens or ID tokens. Identity profiles require exact customer discovery, issuer, audience and delegated `scp` permission. B2C additionally requires the approved `tfp`/`acr` policy when the issuer/audience do not distinguish permitted flows. External ID can omit both policy fields. Never reuse workforce authorities; the source rejects the standard workforce and CSU issuer hosts. Identity metadata must be reachable by APIM. Commerce independently validates the forwarded shopper token and enforces authorization.
 - Guest access is off in the example and must be explicitly approved/enabled both here and at Commerce. Guest session UUIDs are browser-held bearer secrets for conversation isolation, **not** authenticated customer identities. Generate a cryptographically random UUID per browser session, retain it for guest continuation, and never share it across shoppers or log it. Guests are also rate-limited by IP. Clear conversation IDs on sign-in/sign-out/channel changes; no guest-to-account history migration is implemented.
 - Review inherited APIM policies and existing Foundry/observability settings with the shared owner. They must not log prompts, request/response bodies, authorization headers, session IDs or tool arguments/results. Preflight rejects APIM service/API diagnostics configured to capture any bodies or headers; it never changes shared diagnostic settings. This does not inspect arbitrary inherited policy code or external telemetry pipelines. New policy traces contain correlation ID and HTTP status only.
@@ -165,6 +165,46 @@ This is a fragment, not a complete deployment file. Do not copy another environm
 
 All policy sections are generated from the same e-commerce configuration. API ID/path and original POS/global settings remain unchanged. Use `-PlanOnly` for offline inspection, `-EcommerceWhatIf` for an authorized Azure preview, and explicit apply only after approval; none of these switches performs login or changes the CLI's default subscription.
 
+The example sets `rateLimitCalls: 15` for guests (per IP) and
+`authenticatedRateLimitCalls: 100` for validated shoppers (per issuer/subject,
+across conversations), each over 60 seconds. Each chat POST counts once, not
+each internal tool call. If `authenticatedRateLimitCalls` is omitted, shoppers
+retain `rateLimitCalls` (15 by default). Changing only these limits does not
+invalidate chat continuations. Foundry/model and CSU throttles still apply.
+
+An upstream 429 with `x-ratelimit-key` naming the model and exhausted
+`x-ratelimit-remaining-tokens` is a model token-budget limit, not a cart-tool
+restriction or the APIM caller counter. Tool-enabled turns may include tool
+schemas, retained history, results and multiple model requests. Increasing APIM
+calls alone cannot resolve that limit. Check the existing model deployment's
+actual request/token limits and available regional quota, then obtain approval
+before changing its capacity. For example, a Standard deployment may report
+100 requests/minute and 100,000 tokens/minute at capacity 100; ratios vary by
+model and SKU, so verify the returned limits rather than assuming them.
+The deployment's token/request budgets are shared by all callers using that
+deployment, including other assistants; they are not per-shopper limits.
+The e-commerce-only deployment never changes model capacity. Honor the service's
+retry guidance, but never blindly replay an entire cart/order mutation after a
+timeout or uncertain outcome.
+
+For an explicitly approved capacity-only update, first inspect native service
+quota with `az cognitiveservices usage list --subscription "<subscription-id>" --location "<deployment-region>"`.
+Keep the existing model, version, SKU, content filter and upgrade policy:
+
+```powershell
+$subscriptionId = "<confirmed-subscription-id>"
+$deploymentId = "/subscriptions/$subscriptionId/resourceGroups/<existing-resource-group>/providers/Microsoft.CognitiveServices/accounts/<existing-foundry-account>/deployments/<existing-model-deployment>"
+# Azure write: only after confirming available quota and approval for capacity 100.
+az resource update --subscription $subscriptionId --ids $deploymentId `
+    --api-version 2024-10-01 --set sku.capacity=100 `
+    --query "{sku:sku,limits:properties.rateLimits,state:properties.provisioningState}"
+```
+
+Pass `--subscription` explicitly even with a full resource ID so Azure CLI uses
+the target subscription's tenant, not an unrelated default account context.
+Read back the effective limits and verify a nontransactional chat response;
+do not test throughput by automatically repeating cart or checkout mutations.
+
 To select a separately reviewed prompt, keep its contents private:
 
 ```powershell
@@ -173,7 +213,9 @@ To select a separately reviewed prompt, keep its contents private:
 .\deploy.ps1 -EcommerceOnly -EcommerceConfigFile ".\ecommerce.local.json" -PlanOnly
 ```
 
-Changing the input does not authorize publishing that content. The included [e-commerce prompt](../ecommerce-assistant-instructions.txt) covers guest discovery and explicitly enabled authenticated shopping. Selecting a richer prompt alone cannot enable tools outside the hard server ceilings. `allowedTools` remains a subset of the two product tools; `authenticatedTools` may select only `search_products`, `get_product_by_id`, `get_cart`, `add_product_to_cart`, `update_cart_line`, `search_orders` and `get_order_details`. If omitted, authenticated access retains the product-only configuration for backwards compatibility. Verify customer-scoped order/cart authorization on the target CSU; UI account fields never select an authorized customer.
+Changing the input does not authorize publishing that content. The included [e-commerce prompt](../ecommerce-assistant-instructions.txt) follows the tools exposed for the caller and the gateway's cart mode. With `discoverTools: true`, APIM omits `allowed_tools` for both guests and authenticated shoppers; `allowedTools` and `authenticatedTools` are not applied. The model discovers the fixed Commerce MCP endpoint's tools, and Commerce enforces caller authorization. APIM still validates supplied shopper tokens, fixes the channel and scopes conversation ownership.
+
+If `discoverTools` is omitted or false, existing restrictive behavior is preserved: `allowedTools` selects only the two product tools; optional `authenticatedTools` selects product discovery, active-cart line operations and read-only own orders. Without `authenticatedTools`, authenticated access stays product-only. A richer storage prompt alone cannot override that policy. Verify customer-scoped authorization on the actual CSU in either mode; UI account fields never select an authorized customer.
 
 The prompt hash covers the selected file's exact bytes, including UTF-8 BOM and line endings. A Windows CRLF checkout can therefore have a different hash from the Git LF blob while containing identical instructions; compare normalized text separately when diagnosing parity.
 
@@ -215,7 +257,7 @@ Authorization: Bearer <shopper-access-token>
 
 **Gateway normalization limitation:** that rejection applies to the Authorization header visible to the policy. APIM can normalize a raw, empty HTTP header away before policy evaluation; it is then indistinguishable from an omitted header and can take the approved guest path. Nonempty invalid tokens must still return 401. The local harness's visible-empty-header rejection is not proof of raw wire behavior. Record the actual platform result during live validation; do not claim a policy-only guarantee APIM cannot enforce or add an unapproved ingress component to distinguish these requests.
 
-The bounded `message` is preserved as a user input item. A separate user input item carries allowlisted, bounded `context.storefront` UI hints: store/catalog/locale/currency, current page/product, internal routes, and profile hints only for validated shoppers. Authentication flags are overwritten from the JWT path. Context never grants authorization or overrides backend/channel routing. Optional context image settings are used internally to resolve strictly relative product image filenames against the restricted HTTPS Commerce CMS image root; arbitrary absolute, encoded/traversal image paths and HTML image tags are removed. The browser must safely render untrusted Markdown without raw HTML.
+The bounded `message` is preserved as a user input item. A separate user input item carries allowlisted, bounded `context.storefront` UI hints: store/catalog/locale/currency, current page/product, internal routes, and profile hints only for validated shoppers. Discovery mode also accepts the same recognized fields from older modules' flat `context` shape; it never copies the raw context. Authentication flags are overwritten from the JWT path. Context never grants authorization or overrides backend/channel routing. Optional context image settings are used internally to resolve strictly relative product image filenames against the restricted HTTPS Commerce CMS image root; arbitrary absolute, encoded/traversal image paths and HTML image tags are removed. The browser must safely render untrusted Markdown without raw HTML.
 
 Continuation is checked **before** sending the next model request: the public `resp_...` ID is an opaque random handle, not a raw Foundry response ID. APIM resolves it only through a server-cache entry scoped to the API/resources/channel and validated issuer/subject (or guest UUID hash). It then retrieves the actual stored Foundry response using managed identity and checks its server-written ownership/channel metadata again. Missing/expired/unavailable/mismatched ownership returns 409. Invalid IDs return 400. Identity-provider signature, expiration, issuer, audience, required scope and optional policy validation are performed by `validate-jwt`, not by the prompt. Unauthorized tokens return 401. Only signed-in shopper Authorization is passed to the fixed Commerce MCP endpoint. Conversation metadata stores hashes, not access tokens; messages and tool data are subject to the existing Foundry response retention/governance policy.
 
@@ -241,9 +283,11 @@ These are explicit policy rules, not a claim that CORS filters every HTTP header
 
 Runtime request inputs remain exactly `message`, optional `previous_response_id`, optional `context`. Channel aliases `context.channelId`, `context.apiSettings.channelId` and `context.channel.RecordId` must all match the configured channel; if omitted, the trusted configured channel is used. The CMS `context.apiSettings.baseImageUrl` is at most 2048 characters and must match the restricted HTTPS Commerce CMS root. `context.storefront` is independently projected into UI data, not copied wholesale.
 
-For authenticated turns, the updated module obtains the SDK active cart and sends only `context.cartId`. Cart tools are withheld if it is absent or malformed. The model must use the current turn's cart ID; Commerce remains responsible for authorization under the forwarded token. No `create_cart` tool is enabled: the SDK retrieves/creates the actual storefront cart, then refreshes that state after the turn. No addresses, payment data, cookies, raw tokens/claims or full cart snapshots are projected. Do not retry an uncertain cart mutation automatically. Older modules require replacement for cart integration.
+With `discoverTools: true`, the assistant manages its own Commerce cart using the available tools. It creates a cart on the first cart request when necessary and authorized, then reuses successful tool-returned cart IDs in the same caller-owned conversation. It does not require `context.cartId`, adopt the storefront cart, or ask the shopper for an internal ID. No chat-module change is required. The separate cart's items do not automatically appear in the storefront mini-cart; use the supported MCP checkout/payment flow. Cart continuity depends on retained Foundry conversation history and the bounded continuation cache, not durable browser cart storage. Do not blindly retry uncertain mutations or create duplicate carts after a timeout.
 
-The generated Responses body contains `model`, `max_output_tokens`, `store: true`, server-written ownership/channel `metadata`, `instructions` (selected prompt plus fixed channel/authentication/security rules), `input` (separate UI-data and shopper-message items), and `tools` (fixed MCP URL, guest/authenticated `allowed_tools`, optional validated shopper Authorization). `previous_response_id` is added only after resolving an opaque public handle and checking stored ownership/channel. Profile/account/B2B hints are untrusted presentation data, never identity or entitlement.
+In the backward-compatible restrictive mode, authenticated turns use the SDK active cart from `context.cartId`; cart tools are withheld if it is absent or malformed, and `create_cart` is not enabled. The updated module retrieves/creates and refreshes that storefront cart. In either mode, UI projection excludes addresses, payment data, cookies, raw tokens/claims and full cart snapshots. Tool results have their own Foundry retention/governance requirements.
+
+The generated Responses body contains `model`, `max_output_tokens`, `store: true`, server-written ownership/channel `metadata`, `instructions` (selected prompt plus fixed channel/authentication/security rules), `input` (separate UI-data and shopper-message items), and `tools` (fixed MCP URL and optional validated shopper Authorization). `allowed_tools` is absent in discovery mode and present only in the backward-compatible restrictive mode. `previous_response_id` is added only after resolving an opaque public handle and checking stored ownership/channel. Profile/account/B2B hints are untrusted presentation data, never identity or entitlement.
 
 All other policy variables are internal: correlation/request IDs; `hasShopperToken`, `customerAuthorization`, `routingToken`, validated `customerJwt`, scoped `callerKey`; parsed message/context/channel; public/raw continuation IDs, cache entries, ownership flags; `foundryToken`, prompt/previous responses and prompt hash; schema errors and safe relay/image intermediates. Never configure a token, caller hash, conversation ID, cache key, signing identity, dynamic image root or tool result at deployment.
 

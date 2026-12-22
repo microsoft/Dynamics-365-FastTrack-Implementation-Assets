@@ -4,10 +4,12 @@ This source-installed `commerce-assistant` module adds a floating launcher,
 chat panel, guest or shopper-access-token requests, conversation continuation,
 and filtered Markdown/product images to a Dynamics 365 Commerce storefront.
 It calls the sibling [APIM backend](../AzureResources/README.md), never Foundry
-or Commerce MCP directly. Guests get product discovery only. With explicitly
-configured `authenticatedTools`, signed-in shoppers can read their own orders and
-read/add/update/remove lines in their active storefront cart. Checkout, payments,
-order submission and unrestricted tool discovery remain disabled.
+or Commerce MCP directly. The backend example enables `discoverTools`: Commerce
+MCP determines tool availability and authorizes guest/authenticated calls, with no
+APIM tool-name allowlist. The assistant creates and reuses its own conversation
+cart and follows the available shopping/checkout tools. Order submission or payment
+requires explicit shopper confirmation. Existing configurations without discovery
+retain their restricted tool settings.
 
 This is a custom-module sample, not the `chat-v2` package. Install exactly one
 source copy of `commerce-assistant`. Existing PVA/Omnichannel modules are unchanged.
@@ -53,7 +55,9 @@ The backend publishes it privately as
 It is not bundled into the browser.
 To select another reviewed local UTF-8 prompt (at most 64 KiB), set `promptPath`
 relative to the private configuration file and review a new plan before deployment.
-A prompt change cannot widen either server-enforced tool allowlist.
+A prompt change alone cannot change gateway tool configuration. Enable
+`discoverTools` in the separately reviewed backend configuration to let Commerce
+MCP control its tool catalog for both guests and authenticated shoppers.
 
 ### Storefront context and cart synchronization
 
@@ -64,11 +68,16 @@ Tokens remain in the Authorization header; raw SDK objects, cookies, addresses,
 payment data and telemetry cart snapshots are not model context.
 
 For authenticated turns, `getCartState` retrieves or creates the SDK's real active
-cart. Only its ID is included; APIM omits cart tools if that ID is unavailable.
+cart. Only its ID is included. In the backward-compatible restrictive backend mode,
+APIM omits cart tools if that ID is unavailable.
 The module refreshes the same SDK cart after each authenticated turn, including
 uncertain gateway failures, without automatically replaying a mutation. If refresh
 fails, check the normal cart before repeating a change. Older module packages do
-not send this context/cart ID and must be replaced for integrated cart actions.
+not send this context/cart ID and require replacement only for shared storefront-cart integration.
+With backend `discoverTools: true`, no module replacement or browser cart ID is
+required: the assistant manages a separate cart through Commerce tools. That cart
+is not automatically synchronized into the storefront mini-cart. The backend also
+accepts recognized fields from older modules' flat context shape.
 Start a new chat after backend/prompt/tool changes; previous handles return 409.
 
 ## 2. Configure genuine delegated shopper access tokens
