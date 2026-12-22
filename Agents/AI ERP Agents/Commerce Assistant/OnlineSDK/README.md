@@ -143,10 +143,10 @@ Do not broaden CORS to fix a separate 401/403 or channel mismatch.
 
 Use the [Commerce development environment](https://learn.microsoft.com/en-us/dynamics365/commerce/e-commerce-extensibility/setup-dev-environment)
 with Node supported by the pinned SDK. This app pins SDK **1.61.0** and modules/
-retail-proxy **9.61.1**, React 16 and Jest 26. The `.npmrc` contains only the
-Commerce package-feed URL; authenticate using user-level credentials as described
-in [Azure Artifacts npm authentication](https://learn.microsoft.com/en-us/azure/devops/artifacts/npm/npmrc?view=azure-devops).
-Do not commit feed credentials.
+retail-proxy **9.61.1**, React 16 and Jest 26. The `.npmrc` and lockfile use the
+public npm registry, including explicit public registry settings for Commerce
+package scopes. No private package feed or feed authentication is required.
+Do not commit credentials or replace the public registry with an organization-only feed.
 
 From this `OnlineSDK` directory on Windows:
 

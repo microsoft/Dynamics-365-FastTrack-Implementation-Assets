@@ -349,9 +349,9 @@ else {
     $parameterDocument = [pscustomobject]@{ parameters = [ordered]@{} }
     $parameterPrompts = [ordered]@{
         apimPublisherEmail = "apimPublisherEmail (API Management publisher email; e.g. admin@contoso.com)"
-        retailServerBaseUrl = "retailServerBaseUrl (HTTPS Retail Server URL without a trailing slash; e.g. https://scuvon97iay25090713-rs.su.retail.test.dynamics.com)"
+        retailServerBaseUrl = "retailServerBaseUrl (HTTPS Retail Server URL without a trailing slash; e.g. https://retail.contoso.com)"
         commerceChannelId = "commerceChannelId (Commerce channel record ID; e.g. 5637144592)"
-        posOrigin = "posOrigin (Cloud POS origin: scheme and host only; e.g. https://scuvon97iay25090713-cpos.su.retail.test.dynamics.com)"
+        posOrigin = "posOrigin (Cloud POS origin: scheme and host only; e.g. https://pos.contoso.com)"
     }
     foreach ($parameterName in $parameterPrompts.Keys) {
         do {
