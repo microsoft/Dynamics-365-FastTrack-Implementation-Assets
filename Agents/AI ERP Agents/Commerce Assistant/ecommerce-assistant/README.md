@@ -7,7 +7,7 @@ It reuses your **existing** Commerce Assistant backend, adds **one new API** and
 | | |
 | --- | --- |
 | ⏱ **Time** | About 45 minutes |
-| ✅ **You need** | An existing Commerce Assistant backend ([set it up first](../AzureResources/README.md)) · LCS access · Commerce headquarters access · Site Builder access · PowerShell 7.2+ and Azure CLI, already signed in |
+| ✅ **You need** | The Commerce Assistant backend: existing, or deployed in the same run ([backend guide](../AzureResources/README.md)) · LCS access · Commerce headquarters access · Site Builder access · PowerShell 7.2+ and Azure CLI, already signed in |
 | 🚫 **You don't need** | POS URLs, a publisher email or any new Azure resources |
 
 ## What changes
@@ -16,7 +16,7 @@ It reuses your **existing** Commerce Assistant backend, adds **one new API** and
 | --- | --- |
 | APIM API `commerce-assistant-ecommerce` (one `POST /chat`) | Every existing APIM API, including POS |
 | Shopper prompt saved as a new file `ecommerce/<hash>/…` in the existing private container | POS prompt, Storage, Foundry, Search and role assignments |
-| The `commerce-assistant` storefront module and one Site Builder fragment | The original `deploy.ps1` and `azuredeploy.json` |
+| The `commerce-assistant` storefront module and one Site Builder fragment | The POS chat API (unless you also pass POS values) |
 
 ## The 6 steps
 
@@ -36,7 +36,6 @@ It reuses your **existing** Commerce Assistant backend, adds **one new API** and
 3. Select **Enable MCP**. If the button says **Disable MCP**, it's already on.
 4. Copy the CSU's **Retail Server URL** host, for example `<csu-id>-rs.<region>.commerce.dynamics.com`.
 
-![LCS Commerce Scale Unit page with Enable MCP](docs/images/01-lcs-enable-mcp.png)
 
 > ⚠️ MCP can be on for only **one CSU per environment**. Pick the CSU your storefront uses.
 
@@ -58,7 +57,7 @@ More: [Commerce MCP on Microsoft Learn](https://learn.microsoft.com/en-us/dynami
 ## Step 2 — Fill in your values
 
 ```powershell
-cd ".\ecommerce-assistant\AzureResources"
+cd ".\AzureResources"
 Copy-Item .\ecommerce.config.example.json .\ecommerce.local.json
 ```
 
@@ -80,24 +79,27 @@ Edit `ecommerce.local.json`. Git ignores it, so your values stay local.
 
 Keep the other settings as they are in the example.
 
-![Existing backend resource group showing the resource names](docs/images/02-azure-resource-group.png)
 
 ---
 
 ## Step 3 — Deploy the API
 
-Run these one at a time from `ecommerce-assistant\AzureResources`:
+Run these one at a time from the shared `AzureResources` folder. It is the same `deploy.ps1` that deploys the POS assistant:
 
 ```powershell
 # 1. Check offline. No Azure calls.
-.\deploy.ps1 -ConfigFile .\ecommerce.local.json -PlanOnly
+.\deploy.ps1 -EcommerceConfigFile .\ecommerce.local.json -PlanOnly
 
 # 2. Preview in Azure. Nothing changes.
-.\deploy.ps1 -ConfigFile .\ecommerce.local.json -WhatIfDeployment
+.\deploy.ps1 -EcommerceConfigFile .\ecommerce.local.json -EcommerceWhatIf
 
 # 3. Deploy the add-on.
-.\deploy.ps1 -ConfigFile .\ecommerce.local.json
+.\deploy.ps1 -EcommerceConfigFile .\ecommerce.local.json
 ```
+
+> 🆕 **No backend yet?** Pass POS values too, and one run deploys both:
+> `.\deploy.ps1 -ParametersFile .\azuredeploy.parameters.json -EcommerceConfigFile .\ecommerce.local.json`
+> E-commerce resource names you leave blank are filled from that run.
 
 Copy the endpoint it prints:
 
@@ -110,11 +112,9 @@ Optional e-commerce API: https://<apim-name>.azure-api.net/commerce-assistant-ec
 - APIM > **APIs** shows **Ecommerce Chat Assistant** next to your existing API.
 - Its **chat** operation policy lists your storefront under **CORS > allowed origins**.
 
-![APIM APIs list with the new Ecommerce Chat Assistant API](docs/images/03-apim-ecommerce-api.png)
-![Chat operation policy with the storefront URL in CORS allowed origins](docs/images/04-apim-cors-origins.png)
 
 > 💡 **Adding another storefront later?** Rerun step 3 with **every** origin you need:
-> `.\deploy.ps1 -ConfigFile .\ecommerce.local.json -StorefrontOrigins @("https://www.contoso.com", "https://b2b.contoso.com")`
+> `.\deploy.ps1 -EcommerceConfigFile .\ecommerce.local.json -StorefrontOrigins @("https://www.contoso.com", "https://b2b.contoso.com")`
 
 ---
 
@@ -198,6 +198,6 @@ yarn msdyn365 validate ./
 | --- | --- |
 | Every config setting, prompt changes, updates and recovery | [Backend reference](docs/backend-reference.md) |
 | Shopper tokens, HQ jobs 1110/1070, cart context, test limits | [Shopper sign-in](docs/shopper-sign-in.md) |
-| Backend tests | `pwsh -NoProfile -File .\AzureResources\tests\Test-EcommerceCapability.ps1` |
+| Backend tests | `pwsh -NoProfile -File ..\AzureResources\tests\Test-EcommerceCapability.ps1` |
 
 This is a sample. Keep the included [license](LICENSE) and Microsoft source notices.

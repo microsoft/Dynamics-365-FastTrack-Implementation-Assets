@@ -16,21 +16,30 @@ The original installation and POS defaults are unchanged. This option adds `POST
 - Guest access is off in the example and must be explicitly approved/enabled both here and at Commerce. Guest session UUIDs are browser-held bearer secrets for conversation isolation, **not** authenticated customer identities. Generate a cryptographically random UUID per browser session, retain it for guest continuation, and never share it across shoppers or log it. Guests are also rate-limited by IP. Clear conversation IDs on sign-in/sign-out/channel changes; no guest-to-account history migration is implemented.
 - Review inherited APIM policies and existing Foundry/observability settings with the shared owner. They must not log prompts, request/response bodies, authorization headers, session IDs or tool arguments/results. Preflight rejects APIM service/API diagnostics configured to capture any bodies or headers; it never changes shared diagnostic settings. This does not inspect arbitrary inherited policy code or external telemetry pipelines. New policy traces contain correlation ID and HTTP status only.
 
-## Fresh installation versus an existing installation
+## One script for POS and e-commerce
 
-- **No backend yet?** First deploy the original Commerce Assistant backend with its own guide: [AzureResources/README.md](../../AzureResources/README.md). Save its outputs. E-commerce stays off.
-- **Backend already exists?** Skip the original installation entirely. Rerunning it republishes POS prompts, policies and named values; it is not an add-on command. Use only this folder's `deploy.ps1`.
+Use the shared `AzureResources/deploy.ps1`. It deploys only what you supply values for:
 
-This folder never calls the original `deploy.ps1` or `azuredeploy.json`, and never changes the POS `mcpServerUrl` default or the `mcp-server-url` named value.
+| You pass | It deploys |
+| --- | --- |
+| `-ParametersFile` (or answer the prompts) | The shared resources and the POS chat API, as before |
+| `-EcommerceConfigFile` | Only the e-commerce chat API, on the existing APIM |
+| Both | The shared resources first, then the e-commerce API on that same APIM |
+
+- **Existing backend?** Pass only `-EcommerceConfigFile`. Rerunning the shared deployment republishes POS prompts, policies and named values.
+- **New install?** Pass both. E-commerce resource names left blank or as a `<placeholder>` are filled from the resources that run created; explicit values win.
+- `-PlanOnly` and `-EcommerceWhatIf` preview the e-commerce API only. They never run the shared deployment.
+
+The e-commerce path never changes the POS `mcpServerUrl` default or the `mcp-server-url` named value.
 
 ## Configuration and offline inspection
 
-Run from `ecommerce-assistant/AzureResources`. Copy `ecommerce.config.example.json` to a private, untracked configuration file and replace every placeholder:
+Run from the shared `AzureResources` folder. Copy `ecommerce.config.example.json` to a private, untracked configuration file and replace every placeholder:
 
 ```powershell
 Copy-Item ".\ecommerce.config.example.json" ".\ecommerce.local.json"
 # Edit ecommerce.local.json locally; do not commit private deployment configuration.
-.\deploy.ps1 -ConfigFile ".\ecommerce.local.json" -PlanOnly
+.\deploy.ps1 -EcommerceConfigFile ".\ecommerce.local.json" -PlanOnly
 ```
 
 Required existing resource inputs: `subscriptionId`, `resourceGroup`, `apimServiceName`, `storageAccountName`, `assistantContainerName`, `foundryAccountName`, `foundryProjectName`, and `modelDeploymentName`. Also required: the channel-bound `mcpServerUrl`, `identityProfiles`, and boolean `enableGuestAccess`. `storefrontOrigins` is optional and defaults to no e-commerce CORS policy; see the browser-access procedure below before using a storefront. No new resource-name defaults or live target guesses are used.
@@ -47,10 +56,10 @@ To configure CORS now, or later using the same reviewed resource/authentication 
 # Use the browser's actual storefront Origin, not the Site Builder authoring URL.
 $origins = @("https://<storefront-host>")
 # Include EVERY origin that must remain allowed, not just a newly added origin.
-.\deploy.ps1 -ConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins -PlanOnly
-.\deploy.ps1 -ConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins -WhatIfDeployment
+.\deploy.ps1 -EcommerceConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins -PlanOnly
+.\deploy.ps1 -EcommerceConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins -EcommerceWhatIf
 # Azure writes: only after reviewing the plan and obtaining deployment approval.
-.\deploy.ps1 -ConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins
+.\deploy.ps1 -EcommerceConfigFile ".\ecommerce.local.json" -StorefrontOrigins $origins
 ```
 
 This is the existing **four-resource e-commerce deployment**, not a CORS-only patch: it also reapplies the configured API, schema, chat operation and policy, and checks/publishes the configured prompt. It does not redeploy the foundation or modify POS. Review the complete plan, retain the previous configuration, and either save the approved origins in the private JSON or supply them on future invocations. Otherwise a later deployment can restore a different JSON allowlist or remove this operation's CORS policy when no origins are configured.
@@ -158,7 +167,7 @@ Populate `identityProfiles` in the private configuration with the verified metad
 
 This is a fragment, not a complete deployment file. Do not copy another environment's metadata or add passwords/client secrets. The sample validates existing access tokens; it does not implement a password-grant sign-in flow. Preserve exact policy casing from the approved metadata, keep one unambiguous issuer/audience pair per profile, and verify a real signed-in request after a separately authorized deployment. Policy generation and mocked JWT tests are not live shopper validation.
 
-All policy sections are generated from the same e-commerce configuration. API ID/path and original POS/global settings remain unchanged. Use `-PlanOnly` for offline inspection, `-WhatIfDeployment` for an authorized Azure preview, and explicit apply only after approval; none of these switches performs login or changes the CLI's default subscription.
+All policy sections are generated from the same e-commerce configuration. API ID/path and original POS/global settings remain unchanged. Use `-PlanOnly` for offline inspection, `-EcommerceWhatIf` for an authorized Azure preview, and explicit apply only after approval; none of these switches performs login or changes the CLI's default subscription.
 
 The example sets `rateLimitCalls: 15` for guests (per IP) and
 `authenticatedRateLimitCalls: 100` for validated shoppers (per issuer/subject,
@@ -205,10 +214,10 @@ To select a separately reviewed prompt, keep its contents private:
 ```powershell
 # Edit the ignored ecommerce.prompt.local.txt yourself; do not copy private storage content automatically.
 # Set "promptPath": "ecommerce.prompt.local.txt" in ecommerce.local.json, then review:
-.\deploy.ps1 -ConfigFile ".\ecommerce.local.json" -PlanOnly
+.\deploy.ps1 -EcommerceConfigFile ".\ecommerce.local.json" -PlanOnly
 ```
 
-Changing the input does not authorize publishing that content. The included [e-commerce prompt](../AzureResources/ecommerce-assistant-instructions.txt) follows the tools exposed for the caller and the gateway's cart mode. With `discoverTools: true`, APIM omits `allowed_tools` for both guests and authenticated shoppers; `allowedTools` and `authenticatedTools` are not applied. The model discovers the fixed Commerce MCP endpoint's tools, and Commerce enforces caller authorization. APIM still validates supplied shopper tokens, fixes the channel and scopes conversation ownership.
+Changing the input does not authorize publishing that content. The included [e-commerce prompt](../../AzureResources/ecommerce-assistant-instructions.txt) follows the tools exposed for the caller and the gateway's cart mode. With `discoverTools: true`, APIM omits `allowed_tools` for both guests and authenticated shoppers; `allowedTools` and `authenticatedTools` are not applied. The model discovers the fixed Commerce MCP endpoint's tools, and Commerce enforces caller authorization. APIM still validates supplied shopper tokens, fixes the channel and scopes conversation ownership.
 
 If `discoverTools` is omitted or false, existing restrictive behavior is preserved: `allowedTools` selects only the two product tools; optional `authenticatedTools` selects product discovery, active-cart line operations and read-only own orders. Without `authenticatedTools`, authenticated access stays product-only. A richer storage prompt alone cannot override that policy. Verify customer-scoped authorization on the actual CSU in either mode; UI account fields never select an authorized customer.
 
@@ -220,13 +229,13 @@ The prompt hash covers the selected file's exact bytes, including UTF-8 BOM and 
 
 ```powershell
 # Azure reads/ARM what-if only; no prompt upload or resource creation:
-.\deploy.ps1 -ConfigFile ".\ecommerce.local.json" -WhatIfDeployment
+.\deploy.ps1 -EcommerceConfigFile ".\ecommerce.local.json" -EcommerceWhatIf
 
 # Only after target/permissions/security review and separate deployment authorization:
-.\deploy.ps1 -ConfigFile ".\ecommerce.local.json"
+.\deploy.ps1 -EcommerceConfigFile ".\ecommerce.local.json"
 ```
 
-`-PlanOnly` and `-WhatIfDeployment` are mutually exclusive. Azure what-if verifies existing resources, API namespace ownership and APIM diagnostic capture settings, then evaluates an **Incremental** deployment containing exactly four resources: the e-commerce API, request schema, POST operation and its policy. It cannot verify the as-yet-unpublished prompt or runtime permissions. Neither path invokes the full `azuredeploy.json` or updates any POS/global named value.
+`-PlanOnly` and `-EcommerceWhatIf` are mutually exclusive. Azure what-if verifies existing resources, API namespace ownership and APIM diagnostic capture settings, then evaluates an **Incremental** deployment containing exactly four resources: the e-commerce API, request schema, POST operation and its policy. It cannot verify the as-yet-unpublished prompt or runtime permissions. Neither path invokes the full `azuredeploy.json` or updates any POS/global named value.
 
 The request representation references an **API-local OpenAPI component schema**. `validate-content` uses that operation's default schema; it does not reference or create a service-global validation schema. An ARM validation/what-if success alone does not prove that APIM will compile a policy or enforce the request schema: verify deployment completion and positive/negative runtime cases.
 
@@ -236,7 +245,7 @@ The actual add-on step:
 2. Publishes the selected reviewed UTF-8 prompt (the checked-in `ecommerce-assistant-instructions.txt` by default) to `ecommerce/<SHA256>/assistant-instructions.txt` inside the existing container, with Entra data-plane authentication, `overwrite=false` and `If-None-Match: *`. An existing blob must match its content hash; otherwise deployment stops.
 3. Applies only the four API resources, with an isolated prompt cache key containing the API/resource scope and prompt hash. The policy embeds e-commerce configuration directly, avoiding writes to shared named values.
 
-Runtime JSON/prompt snapshots are created in a unique `.ecommerce-runtime-*` directory under `ecommerce-assistant/AzureResources` and removed in `finally`. No OS temporary directory is used by this add-on. Do not run deployment from a shared writable checkout or commit local configurations/runtime snapshots.
+Runtime JSON/prompt snapshots are created in a unique `.ecommerce-runtime-*` directory under `AzureResources` and removed in `finally`. No OS temporary directory is used by this add-on. Do not run deployment from a shared writable checkout or commit local configurations/runtime snapshots.
 
 ## Frontend contract and isolation
 
@@ -292,7 +301,7 @@ The actual policy is attached to **operation** `commerce-assistant-ecommerce/ope
 
 - Change only the separate checked-in e-commerce prompt/configuration, rerun offline inspection and obtain deployment approval. Content changes produce a new blob name/cache key; the original POS prompt/cache remain untouched. Prompt/tool/context-version changes invalidate old handles as do resource/project/channel changes, preventing cached product-only tool definitions from surviving an upgrade. Start a new chat.
 - Permission/resource/diagnostic preflight failures stop without attempting login, provisioning or role/diagnostic repair. Have the shared owner confirm prerequisites; do not rerun the full stack as a repair.
-- An upload failure stops before the API deployment. A deployment failure can leave a newly published **isolated** blob and partially applied e-commerce child resources; ARM deployment is not atomic. Keep prior configuration, prompt source and successful plan for recovery. After approval, restore the previous prompt/configuration and rerun this folder's `deploy.ps1`. Never delete or overwrite the POS API/prompt to recover this add-on.
+- An upload failure stops before the API deployment. A deployment failure can leave a newly published **isolated** blob and partially applied e-commerce child resources; ARM deployment is not atomic. Keep prior configuration, prompt source and successful plan for recovery. After approval, restore the previous prompt/configuration and rerun `deploy.ps1 -EcommerceConfigFile`. Never delete or overwrite the POS API/prompt to recover this add-on.
 - Disabling/removing this capability requires the owner to remove only `commerce-assistant-ecommerce` (including its API children). Unreferenced `ecommerce/<hash>/...` blobs can be cleaned separately after retention review. No automatic rollback or blob deletion is performed.
 
 ## Offline validation performed

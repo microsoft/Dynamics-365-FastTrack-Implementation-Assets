@@ -16,10 +16,40 @@ param(
     [string]$ResourceSuffix,
 
     [ValidateNotNullOrEmpty()]
-    [string]$Tenant
+    [string]$Tenant,
+
+    # Optional e-commerce chat API on the same APIM. Deployed only when this file is supplied.
+    [string]$EcommerceConfigFile,
+
+    [AllowEmptyCollection()]
+    [string[]]$StorefrontOrigins,
+
+    [switch]$PlanOnly,
+
+    [switch]$EcommerceWhatIf
 )
 
 $ErrorActionPreference = "Stop"
+
+# Deploy only what the caller supplied values for:
+# - Shared resources and POS chat API: -ParametersFile, or the interactive prompts when no e-commerce config is given.
+# - E-commerce chat API on the same APIM: -EcommerceConfigFile.
+# Both can run in one call; the e-commerce API is added after the shared resources.
+$deployEcommerce = -not [string]::IsNullOrWhiteSpace($EcommerceConfigFile)
+$deployFoundation = (-not [string]::IsNullOrWhiteSpace($ParametersFile)) -or -not $deployEcommerce
+if (-not $deployEcommerce -and ($PlanOnly -or $EcommerceWhatIf -or $PSBoundParameters.ContainsKey('StorefrontOrigins'))) {
+    throw "PlanOnly, EcommerceWhatIf and StorefrontOrigins apply to the e-commerce API. Supply -EcommerceConfigFile."
+}
+if ($deployEcommerce) {
+    . (Join-Path $PSScriptRoot "Deploy-EcommerceCapability.ps1")
+    $ecommerceArguments = @{ ConfigFile = $EcommerceConfigFile; PlanOnly = $PlanOnly; WhatIfDeployment = $EcommerceWhatIf }
+    if ($PSBoundParameters.ContainsKey('StorefrontOrigins')) { $ecommerceArguments.StorefrontOrigins = $StorefrontOrigins }
+    # Previews cover the e-commerce API only and never run the shared deployment.
+    if ($PlanOnly -or $EcommerceWhatIf -or -not $deployFoundation) {
+        Invoke-EcommerceCapability @ecommerceArguments
+        return
+    }
+}
 
 function Invoke-AzureCli {
     param(
@@ -539,3 +569,20 @@ for ($attempt = 1; $attempt -le $maximumAttempts; $attempt++) {
 
 Write-Output "Deployed $($promptBytes.Length) prompt bytes to the private assistant configuration blob."
 $outputs | ConvertTo-Json -Depth 10
+
+if ($deployEcommerce) {
+    # Fill any e-commerce value left blank (or as a <placeholder>) from the resources this run deployed.
+    $ecommerceArguments.Defaults = @{
+        subscriptionId = $subscriptionId
+        resourceGroup = $ResourceGroup
+        apimServiceName = $apimServiceName
+        storageAccountName = $storageAccountName
+        assistantContainerName = $runtimeParameters.parameters.assistantContainerName.value
+        foundryAccountName = $foundryAccountName
+        foundryProjectName = $runtimeParameters.parameters.foundryProjectName.value
+    }
+    if ($outputs.PSObject.Properties['modelDeploymentName']) {
+        $ecommerceArguments.Defaults.modelDeploymentName = $outputs.modelDeploymentName.value
+    }
+    Invoke-EcommerceCapability @ecommerceArguments
+}
