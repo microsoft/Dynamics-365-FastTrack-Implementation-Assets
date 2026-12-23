@@ -3,19 +3,6 @@
 Help store associates find products, compare options, and build a customer's order
 through conversation in **Cloud POS** or **Windows Store Commerce**.
 
-For an online storefront, the optional [OnlineSDK module](OnlineSDK/README.md)
-and [e-commerce API setup](AzureResources/docs/optional-ecommerce-capability.md)
-provide product discovery using a separate API on the same
-backend. The [shopper prompt](AzureResources/ecommerce-assistant-instructions.txt)
-is included. The example enables `discoverTools`, so Commerce MCP determines
-available tools and authorizes guest or authenticated calls without an APIM
-tool-name allowlist. The assistant manages a separate conversation cart and uses
-available shopping/checkout tools, requesting confirmation before placing an order
-or charging payment. Existing configurations without discovery retain their
-restricted tool settings.
-Authenticated storefront end-to-end behavior must be validated in your environment;
-a signed-in header alone is not evidence of a usable shopper access token.
-
 [Prepare the sample](#prepare-the-sample) | [Install in 3 steps](#install-in-3-steps) |
 [Use the assistant](docs/using-commerce-assistant.md) | [Disclaimer](#disclaimer)
 
@@ -154,7 +141,7 @@ holds the assistant instructions.
 | --- | --- |
 | [AzureResources](AzureResources/README.md) | Azure deployment template, deployment script, gateway policies, and assistant instructions. |
 | [AzureResources/docs](AzureResources/docs/README.md) | Guides for models, instructions, documents, and other Azure settings. |
-| [OnlineSDK](OnlineSDK/README.md) | Source-installed storefront chat module, tests, and shopper access-token setup. |
+| [ecommerce-assistant](ecommerce-assistant/README.md) | Optional online storefront chat module and its add-on API. |
 | [Extensions](Extensions/README.md) | POS and Commerce Runtime source with CSU and Windows installer projects. |
 | [Extensions/Build-ExtensionArtifacts.ps1](Extensions/Build-ExtensionArtifacts.ps1) | The single entry point for building the deployment packages. |
 | [docs/using-commerce-assistant.md](docs/using-commerce-assistant.md) | Associate scenarios, configuration, and troubleshooting. |

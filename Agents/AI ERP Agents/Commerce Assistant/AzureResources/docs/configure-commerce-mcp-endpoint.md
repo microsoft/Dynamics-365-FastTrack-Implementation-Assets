@@ -2,8 +2,6 @@
 
 The published sample targets C1/POS and defaults `mcpServerUrl` to `<retailServerBaseUrl>/mcp/store`. No endpoint override is needed for the default POS deployment. Commerce MCP must be enabled on the target Commerce Scale Unit (CSU).
 
-To add e-commerce **alongside** POS on shared resources, use the [optional e-commerce capability](optional-ecommerce-capability.md) instead of the overrides below. Do not change the existing POS MCP named value or redeploy the full stack just to add that API.
-
 ## Choose the endpoint
 
 | Scenario | Endpoint | Configuration |

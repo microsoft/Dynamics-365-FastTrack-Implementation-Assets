@@ -1,5 +1,4 @@
 ecommerce.local.json
 ecommerce.prompt.local.txt
-.commerce-assistant-*.local.json
 .ecommerce-runtime-*/
 tests/.work-*/

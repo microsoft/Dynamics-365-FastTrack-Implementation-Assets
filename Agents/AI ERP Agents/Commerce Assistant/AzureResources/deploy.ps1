@@ -16,53 +16,10 @@ param(
     [string]$ResourceSuffix,
 
     [ValidateNotNullOrEmpty()]
-    [string]$Tenant,
-
-    [ValidatePattern("^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")]
-    [string]$SubscriptionId,
-
-    [switch]$FoundationValidateOnly,
-
-    [switch]$FoundationWhatIf,
-
-    [switch]$EcommerceOnly,
-
-    [string]$EcommerceConfigFile,
-
-    [AllowEmptyCollection()]
-    [string[]]$StorefrontOrigins,
-
-    [switch]$PlanOnly,
-
-    [switch]$EcommerceWhatIf
+    [string]$Tenant
 )
 
 $ErrorActionPreference = "Stop"
-
-if ($EcommerceOnly) {
-    $originalDeploymentOptions = @("ResourceGroup", "ParametersFile", "PromptPath", "ResourceGroupLocation", "DeploymentName", "ResourceSuffix", "Tenant", "SubscriptionId", "FoundationValidateOnly", "FoundationWhatIf")
-    if (-not $EcommerceConfigFile -or $PSBoundParameters.Keys.Where({ $_ -in $originalDeploymentOptions }).Count) {
-        throw "EcommerceOnly requires EcommerceConfigFile and accepts only StorefrontOrigins, PlanOnly or EcommerceWhatIf. All existing resource inputs belong in the e-commerce configuration file."
-    }
-    . (Join-Path $PSScriptRoot "Deploy-EcommerceCapability.ps1")
-    $ecommerceArguments = @{
-        ConfigFile = $EcommerceConfigFile; PlanOnly = $PlanOnly; WhatIfDeployment = $EcommerceWhatIf
-    }
-    if ($PSBoundParameters.ContainsKey('StorefrontOrigins')) {
-        $ecommerceArguments.StorefrontOrigins = $StorefrontOrigins
-    }
-    Invoke-EcommerceCapability @ecommerceArguments
-    return
-}
-if ($EcommerceConfigFile -or $PlanOnly -or $EcommerceWhatIf -or $PSBoundParameters.ContainsKey('StorefrontOrigins')) {
-    throw "E-commerce options require EcommerceOnly. Use FoundationValidateOnly or FoundationWhatIf to preview the original foundation."
-}
-if ($FoundationValidateOnly -and $FoundationWhatIf) { throw "Choose FoundationValidateOnly or FoundationWhatIf, not both." }
-if (($FoundationValidateOnly -or $FoundationWhatIf) -and -not $SubscriptionId) { throw "Foundation preview requires an explicit SubscriptionId." }
-
-$explicitSubscription = -not [string]::IsNullOrWhiteSpace($SubscriptionId)
-$azureSubscriptionArguments = @()
-if ($explicitSubscription) { $azureSubscriptionArguments = @("--subscription", $SubscriptionId) }
 
 function Invoke-AzureCli {
     param(
@@ -70,7 +27,7 @@ function Invoke-AzureCli {
         [string[]]$Arguments
     )
 
-    $output = & az @Arguments @azureSubscriptionArguments
+    $output = & az @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw "Azure CLI command failed: az $($Arguments[0]) $($Arguments[1])"
     }
@@ -89,7 +46,7 @@ function Invoke-AzureDeploymentWithRetry {
     )
 
     for ($attempt = 1; $attempt -le $MaximumAttempts; $attempt++) {
-        $output = & az @Arguments @azureSubscriptionArguments 2>&1
+        $output = & az @Arguments 2>&1
         $exitCode = $LASTEXITCODE
         if ($exitCode -eq 0) {
             return $output
@@ -127,7 +84,7 @@ function Test-ResourceExists {
         --resource-type $ResourceType `
         --name $Name `
         --query id `
-        --output none @azureSubscriptionArguments 2>$null
+        --output none 2>$null
 
     return $LASTEXITCODE -eq 0
 }
@@ -349,9 +306,9 @@ else {
     $parameterDocument = [pscustomobject]@{ parameters = [ordered]@{} }
     $parameterPrompts = [ordered]@{
         apimPublisherEmail = "apimPublisherEmail (API Management publisher email; e.g. admin@contoso.com)"
-        retailServerBaseUrl = "retailServerBaseUrl (HTTPS Retail Server URL without a trailing slash; e.g. https://retail.contoso.com)"
+        retailServerBaseUrl = "retailServerBaseUrl (HTTPS Retail Server URL without a trailing slash; e.g. https://scuvon97iay25090713-rs.su.retail.test.dynamics.com)"
         commerceChannelId = "commerceChannelId (Commerce channel record ID; e.g. 5637144592)"
-        posOrigin = "posOrigin (Cloud POS origin: scheme and host only; e.g. https://pos.contoso.com)"
+        posOrigin = "posOrigin (Cloud POS origin: scheme and host only; e.g. https://scuvon97iay25090713-cpos.su.retail.test.dynamics.com)"
     }
     foreach ($parameterName in $parameterPrompts.Keys) {
         do {
@@ -416,43 +373,12 @@ if ([string]::IsNullOrWhiteSpace($ResourceGroup)) {
     $ResourceGroup = "$resourceNamePrefix-mcprg"
 }
 
-if ($explicitSubscription) {
-    $accountOutput = Invoke-AzureCli @("account", "show", "--query", "{id:id,tenantId:tenantId,state:state,userType:user.type}", "--output", "json")
-    $account = ($accountOutput -join [Environment]::NewLine) | ConvertFrom-Json
-    if ($account.id -ine $SubscriptionId -or $account.state -ne "Enabled" -or
-        ($Tenant -and $account.tenantId -ine $Tenant) -or $account.userType -ne "user") {
-        throw "The explicit subscription must be enabled in the expected tenant and authenticated as a user. No login or account/default change will be attempted."
-    }
-    $tokenOutput = Invoke-AzureCli @("account", "get-access-token", "--resource", "https://management.azure.com/", "--output", "json")
-    try {
-        $token = ($tokenOutput -join [Environment]::NewLine) | ConvertFrom-Json
-        $payload = $token.accessToken.Split('.')[1].Replace('-', '+').Replace('_', '/')
-        $payload = $payload.PadRight($payload.Length + ((4 - $payload.Length % 4) % 4), '=')
-        $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
-        $objectId = [Guid]::Empty
-        if ($token.tenant -ine $account.tenantId -or $claims.tid -ine $account.tenantId -or
-            -not [Guid]::TryParse([string]$claims.oid, [ref]$objectId) -or $objectId -eq [Guid]::Empty) {
-            throw "Cannot verify the publisher identity in the explicit subscription tenant."
-        }
-        $publisherPrincipalId = $objectId.ToString()
-    }
-    catch {
-        throw "Cannot verify the publisher identity in the explicit subscription tenant. No login or account/default change will be attempted."
-    }
-    finally {
-        $tokenOutput = $null
-        $token = $null
-        $claims = $null
-        $payload = $null
-    }
-}
-else {
 $requiresLogin = $false
 if ($Tenant) {
-    $activeTenantOutput = & az account show --query tenantId --output tsv @azureSubscriptionArguments 2>$null
+    $activeTenantOutput = & az account show --query tenantId --output tsv 2>$null
     $requiresLogin = $LASTEXITCODE -ne 0 -or ($activeTenantOutput -join "").Trim() -ne $Tenant
 }
-$null = & az account get-access-token --output none @azureSubscriptionArguments 2>$null
+$null = & az account get-access-token --output none 2>$null
 $requiresLogin = $requiresLogin -or $LASTEXITCODE -ne 0
 if ($requiresLogin) {
     Write-Host "Azure CLI sign-in is missing, expired, or for a different tenant. Starting az login."
@@ -469,14 +395,13 @@ if ($requiresLogin) {
     }
     Invoke-AzureCli @("account", "get-access-token", "--output", "none") | Out-Null
 }
-}
 
 $subscriptionIdOutput = Invoke-AzureCli @("account", "show", "--query", "id", "--output", "tsv")
 $subscriptionId = ($subscriptionIdOutput -join "").Trim()
 
-$null = & az group show --name $ResourceGroup --query id --output none @azureSubscriptionArguments 2>$null
+$null = & az group show --name $ResourceGroup --query id --output none 2>$null
 $resourceGroupExists = $LASTEXITCODE -eq 0
-if (-not $resourceGroupExists -and -not ($FoundationValidateOnly -or $FoundationWhatIf)) {
+if (-not $resourceGroupExists) {
     $resourceGroupOwner = [string]$parameterDocument.parameters.apimPublisherEmail.value
     if ([string]::IsNullOrWhiteSpace($resourceGroupOwner)) {
         throw "apimPublisherEmail is required to set the resource group's Owner tag."
@@ -517,16 +442,13 @@ $searchServiceName = Resolve-GlobalResourceName `
     -SubscriptionId $subscriptionId `
     -Suffix $collisionSuffix
 
-if (-not $explicitSubscription) {
-    $publisherPrincipalId = Invoke-AzureCli @(
-        "ad", "signed-in-user", "show",
-        "--query", "id",
-        "--output", "tsv"
-    )
-}
+$publisherPrincipalId = Invoke-AzureCli @(
+    "ad", "signed-in-user", "show",
+    "--query", "id",
+    "--output", "tsv"
+)
 
-$runtimeParametersPath = Join-Path $PSScriptRoot ".commerce-assistant-$([Guid]::NewGuid().ToString('N')).parameters.local.json"
-$previewTemplatePath = Join-Path $PSScriptRoot ".commerce-assistant-$([Guid]::NewGuid().ToString('N')).preview.local.json"
+$runtimeParametersPath = Join-Path ([System.IO.Path]::GetTempPath()) "commerce-assistant-$([Guid]::NewGuid().ToString('N')).parameters.json"
 $runtimeParameters = [ordered]@{
     '$schema' = "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#"
     contentVersion = "1.0.0.0"
@@ -554,44 +476,6 @@ if (-not $resolvedParametersFile) {
 try {
     $runtimeParametersJson = $runtimeParameters | ConvertTo-Json -Depth 5
     [System.IO.File]::WriteAllText($runtimeParametersPath, $runtimeParametersJson, [System.Text.UTF8Encoding]::new($false))
-    if ($FoundationValidateOnly -or $FoundationWhatIf) {
-        $merged = [ordered]@{}
-        foreach ($entry in $parameterDocument.parameters.PSObject.Properties) { $merged[$entry.Name] = $entry.Value }
-        if ($parameterDocument.parameters -is [System.Collections.IDictionary]) {
-            $merged.Clear()
-            foreach ($key in $parameterDocument.parameters.Keys) { $merged[$key] = $parameterDocument.parameters[$key] }
-        }
-        foreach ($key in $runtimeParameters.parameters.Keys) { $merged[$key] = $runtimeParameters.parameters[$key] }
-        $combinedParameters = @{ '$schema' = $runtimeParameters.'$schema'; contentVersion = '1.0.0.0'; parameters = $merged }
-        [IO.File]::WriteAllText($runtimeParametersPath, ($combinedParameters | ConvertTo-Json -Depth 50), [Text.UTF8Encoding]::new($false))
-        $previewAction = if ($FoundationValidateOnly) { "validate" } else { "what-if" }
-        if ($resourceGroupExists) {
-            $previewArguments = @("deployment", "group", $previewAction, "--resource-group", $ResourceGroup,
-                "--name", "$armDeploymentName-preview", "--template-file", $templatePath, "--parameters", "@$runtimeParametersPath", "--output", "json")
-        }
-        else {
-            $owner = [string]$parameterDocument.parameters.apimPublisherEmail.value
-            if ([string]::IsNullOrWhiteSpace($owner)) { throw "apimPublisherEmail is required for the proposed resource group's Owner tag." }
-            $wrapper = @{
-                '$schema' = 'https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#'
-                contentVersion = '1.0.0.0'
-                resources = @(
-                    @{ type = 'Microsoft.Resources/resourceGroups'; apiVersion = '2022-09-01'; name = $ResourceGroup
-                        location = $ResourceGroupLocation; tags = @{ Owner = $owner } },
-                    @{ type = 'Microsoft.Resources/deployments'; apiVersion = '2022-09-01'; name = $armDeploymentName
-                        resourceGroup = $ResourceGroup; dependsOn = @("[subscriptionResourceId('Microsoft.Resources/resourceGroups', '$ResourceGroup')]")
-                        properties = @{ mode = 'Incremental'; expressionEvaluationOptions = @{ scope = 'inner' }
-                            template = (Get-Content -LiteralPath $templatePath -Raw | ConvertFrom-Json); parameters = $merged } }
-                )
-            }
-            [IO.File]::WriteAllText($previewTemplatePath, ($wrapper | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))
-            $previewArguments = @("deployment", "sub", $previewAction, "--location", $ResourceGroupLocation,
-                "--name", "$armDeploymentName-preview", "--template-file", $previewTemplatePath, "--output", "json")
-        }
-        if ($FoundationWhatIf) { $previewArguments += "--no-pretty-print" }
-        Invoke-AzureCli $previewArguments
-        return
-    }
     $deploymentArguments = @(
         "deployment", "group", "create",
         "--name", $armDeploymentName,
@@ -613,7 +497,6 @@ try {
 }
 finally {
     Remove-Item -LiteralPath $runtimeParametersPath -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $previewTemplatePath -Force -ErrorAction SilentlyContinue
 }
 
 Set-FoundryIqResources `

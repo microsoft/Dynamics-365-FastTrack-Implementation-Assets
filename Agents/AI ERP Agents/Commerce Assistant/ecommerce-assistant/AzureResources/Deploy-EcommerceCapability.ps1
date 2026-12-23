@@ -347,7 +347,7 @@ function Assert-EcommerceExistingResources {
 function Invoke-EcommerceCapability {
     param([string]$ConfigFile, [switch]$PlanOnly, [switch]$WhatIfDeployment,
         [AllowEmptyCollection()][string[]]$StorefrontOrigins)
-    if ($PlanOnly -and $WhatIfDeployment) { throw 'Choose either offline PlanOnly or Azure EcommerceWhatIf, not both.' }
+    if ($PlanOnly -and $WhatIfDeployment) { throw 'Choose either offline PlanOnly or Azure WhatIfDeployment, not both.' }
     $config = Get-Content -LiteralPath $ConfigFile -Raw | ConvertFrom-Json -AsHashtable
     if ($PSBoundParameters.ContainsKey('StorefrontOrigins')) {
         $config.storefrontOrigins = @($StorefrontOrigins)

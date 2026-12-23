@@ -1,6 +1,7 @@
 #requires -Version 7.2
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$foundationRoot = Join-Path (Split-Path $root -Parent) '..' 'AzureResources'
 $work = Join-Path $PSScriptRoot ".work-$([Guid]::NewGuid().ToString('N'))"
 $script:passed = 0
 function Assert($Condition, [string]$Message) {
@@ -24,49 +25,6 @@ function global:az {
     $global:LASTEXITCODE = 0
     if ($global:EcommerceMock.Mode -eq 'deny') { throw 'Azure access forbidden in this offline test.' }
     $command = $a -join ' '
-    if ($global:EcommerceMock.Mode -eq 'foundation') {
-        $mock = $global:EcommerceMock
-        if ($command.StartsWith('account show ')) {
-            if ($a[[Array]::IndexOf($a, '--query') + 1] -eq 'id') { return $mock.Subscription }
-            return @{ id = $mock.Subscription; tenantId = $(if ($mock.WrongTenant) { 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' } else { $mock.Tenant }); state = 'Enabled'; userType = 'user' } | ConvertTo-Json
-        }
-        if ($command.StartsWith('account get-access-token ')) {
-            if ($mock.FailToken) { $global:LASTEXITCODE = 1; return }
-            $tid = if ($mock.WrongTokenTenant) { 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' } else { $mock.Tenant }
-            $claims = @{ tid = $tid; oid = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee' } | ConvertTo-Json -Compress
-            $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($claims)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-            return @{ tenant = $tid; accessToken = "mock.$payload.mock" } | ConvertTo-Json
-        }
-        if ($command.StartsWith('group show ')) {
-            if (-not $mock.Preview) { throw 'MOCK FOUNDATION PREWRITE STOP' }
-            if (-not $mock.GroupExists) { $global:LASTEXITCODE = 3 }
-            return
-        }
-        if ($mock.Preview) {
-            if ($command.StartsWith('resource show ')) { $global:LASTEXITCODE = 3; return }
-            if ($command -match '^(apim check-name|storage account check-name|rest --method post|search service check-name-availability) ') { return 'true' }
-            if ($command -match '^deployment (sub|group) (validate|what-if) ') {
-                $template = Get-Content -LiteralPath $a[[Array]::IndexOf($a, '--template-file') + 1] -Raw | ConvertFrom-Json
-                $original = Get-Content -LiteralPath (Join-Path $root 'azuredeploy.json') -Raw | ConvertFrom-Json
-                if (-not $mock.GroupExists) {
-                    Assert ($template.resources.Count -eq 2) 'New-RG preview wraps only the proposed RG and original group deployment'
-                    Assert (($template.resources[1].properties.template | ConvertTo-Json -Depth 100 -Compress) -eq
-                        ($original | ConvertTo-Json -Depth 100 -Compress)) 'Preview embeds the unchanged original ARM template'
-                    $parameters = $template.resources[1].properties.parameters
-                }
-                else {
-                    $parametersPath = $a[[Array]::IndexOf($a, '--parameters') + 1].TrimStart('@')
-                    $parameters = (Get-Content -LiteralPath $parametersPath -Raw | ConvertFrom-Json).parameters
-                }
-                Assert ($parameters.retailServerBaseUrl.value -eq 'https://retailtest01-rs.contoso.test') 'Preview preserves supplied original parameters'
-                Assert ($parameters.apimServiceName.value -eq 'retailtest01-test-apim' -and
-                    $parameters.promptPublisherPrincipalId.value -eq 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee' -and
-                    $parameters.commerceAssistantPolicy.value.StartsWith('<policies>')) 'Preview includes exact computed names, policies and verified publisher'
-                return '{"status":"Succeeded"}'
-            }
-        }
-        throw "Unexpected foundation preflight command: $command"
-    }
     if ($command.StartsWith('account show ')) {
         return @{ id = $global:EcommerceMock.Subscription; tenantId = $(if ($global:EcommerceMock.WrongTenant) { 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' } else { $global:EcommerceMock.Tenant }); state = 'Enabled' } | ConvertTo-Json
     }
@@ -125,98 +83,52 @@ try {
     }
     $configFile = Join-Path $work 'config.json'
     $config | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $configFile
-    $plan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -PlanOnly
+    $plan = & (Join-Path $root 'deploy.ps1') -ConfigFile $configFile -PlanOnly
     Assert ($global:EcommerceMock.Calls.Count -eq 0) 'PlanOnly performs no Azure calls, login or writes'
     Assert ($plan.Endpoint -eq 'https://shared-fasttrack-apim.azure-api.net/commerce-assistant-ecommerce/chat') 'Separate HTTPS frontend endpoint'
     Assert ($plan.BlobName -match '\Aecommerce/[a-f0-9]{64}/assistant-instructions.txt\z') 'Isolated content-addressed prompt'
     Assert ($plan.BlobUrl -match '/assistant-config/ecommerce/') 'Reuses existing private container'
     Assert (($plan.Template.resources.type | Sort-Object) -join ',' -eq
         'Microsoft.ApiManagement/service/apis,Microsoft.ApiManagement/service/apis/operations,Microsoft.ApiManagement/service/apis/operations/policies,Microsoft.ApiManagement/service/apis/schemas') 'No second stack, roles, global named values or infrastructure in plan'
-    $originalTemplate = Get-Content -LiteralPath (Join-Path $root 'azuredeploy.json') -Raw | ConvertFrom-Json
+    $originalTemplate = Get-Content -LiteralPath (Join-Path $foundationRoot 'azuredeploy.json') -Raw | ConvertFrom-Json
     Assert ($originalTemplate.parameters.mcpServerUrl.defaultValue -like "*/mcp/store*") 'POS default MCP endpoint remains store'
     Assert (-not $originalTemplate.parameters.anonymousEnabled.defaultValue) 'Original anonymous access stays disabled'
     Assert (-not ($originalTemplate.resources.name -match 'ecommerce')) 'Original template does not enable e-commerce'
-    Assert-Throws { & (Join-Path $root 'deploy.ps1') -EcommerceConfigFile $configFile } 'require EcommerceOnly'
-    Assert-Throws { & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -ResourceGroup 'wrong' } 'accepts only'
-    Assert-Throws { & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -PlanOnly -EcommerceWhatIf } 'not both'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') } 'ConfigFile is required'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -ConfigFile $configFile -ResourceGroup 'wrong' } 'ResourceGroup'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -ConfigFile $configFile -PlanOnly -WhatIfDeployment } 'not both'
     Assert ($global:EcommerceMock.Calls.Count -eq 0) 'Invalid mode combinations fail before Azure'
     $noOrigins = Copy-Config $config
     [void]$noOrigins.Remove('storefrontOrigins')
     $noOriginsFile = Join-Path $work 'no-origins.json'
     $noOrigins | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $noOriginsFile
-    $noOriginsPlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $noOriginsFile -PlanOnly
+    $noOriginsPlan = & (Join-Path $root 'deploy.ps1') -ConfigFile $noOriginsFile -PlanOnly
     Assert ($noOriginsPlan.StorefrontOrigins.Count -eq 0 -and
         -not ([xml]$noOriginsPlan.Policy).SelectSingleNode('//cors')) 'Omitted origins do not add a CORS policy or a wildcard'
     Assert (([xml]$noOriginsPlan.Policy).SelectNodes('//validate-jwt').Count -eq $config.identityProfiles.Count) 'Deferring CORS preserves shopper authentication'
     $overrideOrigins = @('https://store.contoso.test', 'https://other.contoso.test')
-    $overridePlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $noOriginsFile -StorefrontOrigins $overrideOrigins -PlanOnly
+    $overridePlan = & (Join-Path $root 'deploy.ps1') -ConfigFile $noOriginsFile -StorefrontOrigins $overrideOrigins -PlanOnly
     Assert ((([xml]$overridePlan.Policy).SelectNodes('//cors/allowed-origins/origin').InnerText -join ',') -ceq
         ($overrideOrigins -join ',')) 'Optional parameter configures the exact reviewed origins after initial setup'
-    $replacementPlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -StorefrontOrigins @('https://replacement.contoso.test') -PlanOnly
+    $replacementPlan = & (Join-Path $root 'deploy.ps1') -ConfigFile $configFile -StorefrontOrigins @('https://replacement.contoso.test') -PlanOnly
     Assert (($replacementPlan.StorefrontOrigins -join ',') -ceq 'https://replacement.contoso.test') 'Parameter takes precedence over JSON for this invocation'
     Assert (((Get-Content -LiteralPath $configFile -Raw | ConvertFrom-Json).storefrontOrigins -join ',') -ceq
         'https://store.contoso.test') 'Parameter does not rewrite the private configuration file'
-    $emptyOriginsPlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -StorefrontOrigins @() -PlanOnly
+    $emptyOriginsPlan = & (Join-Path $root 'deploy.ps1') -ConfigFile $configFile -StorefrontOrigins @() -PlanOnly
     Assert (-not ([xml]$emptyOriginsPlan.Policy).SelectSingleNode('//cors')) 'Explicit empty origins defer CORS without emitting invalid empty XML'
-    Assert-Throws { & (Join-Path $root 'deploy.ps1') -StorefrontOrigins @('https://store.contoso.test') } 'require EcommerceOnly'
-    Assert-Throws { & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $configFile -StorefrontOrigins @('*') -PlanOnly } 'HTTPS'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -StorefrontOrigins @('https://store.contoso.test') } 'ConfigFile is required'
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -ConfigFile $configFile -StorefrontOrigins @('*') -PlanOnly } 'HTTPS'
     foreach ($value in @(@{ Origins = $null }, @{ Origins = 'https://store.contoso.test' },
         @{ Origins = @(1..9 | ForEach-Object { "https://store$_.contoso.test" }) })) {
         $badOrigins = Copy-Config $config; $badOrigins.storefrontOrigins = $value.Origins
         Assert-Throws { New-EcommerceCapabilityPlan $badOrigins } 'storefrontOrigins'
     }
     Assert ($global:EcommerceMock.Calls.Count -eq 0) 'Optional CORS planning and invalid origins never contact Azure'
-    $legacyFile = Join-Path $work 'original-parameters.json'
-    @{ parameters = @{
-        retailServerBaseUrl = @{ value = 'https://retailtest01-rs.contoso.test' }
-        commerceChannelId = @{ value = '12345' }; posOrigin = @{ value = 'https://pos.contoso.test' }
-        apimPublisherEmail = @{ value = 'owner@contoso.test' }
-    } } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $legacyFile
-    Assert-Throws { & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile } 'Azure access forbidden'
-    Assert (($global:EcommerceMock.Calls[0] -join ' ') -eq 'account get-access-token --output none') 'Original command still follows its original deployment path, stopped at first mocked Azure call'
-    $global:EcommerceMock.Calls.Clear()
-    $global:EcommerceMock.Mode = 'foundation'
-    Assert-Throws {
-        & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -SubscriptionId $global:EcommerceMock.Subscription -Tenant $global:EcommerceMock.Tenant
-    } 'MOCK FOUNDATION PREWRITE STOP'
-    foreach ($call in $global:EcommerceMock.Calls) {
-        Assert ($call -contains '--subscription' -and
-            $call[[Array]::IndexOf($call, '--subscription') + 1] -eq $global:EcommerceMock.Subscription) 'Explicit foundation target is propagated to every executed Azure command'
-    }
-    Assert (-not @($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'login' -or ($_[0] -eq 'account' -and $_[1] -eq 'set') -or $_[0] -eq 'ad' }).Count) 'Explicit path never logs in, switches defaults or resolves publisher in the wrong Graph tenant'
-    foreach ($failure in @('WrongTenant', 'WrongTokenTenant', 'FailToken')) {
-        $global:EcommerceMock.Calls.Clear(); $global:EcommerceMock[$failure] = $true
-        Assert-Throws {
-            & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -SubscriptionId $global:EcommerceMock.Subscription -Tenant $global:EcommerceMock.Tenant
-        } 'explicit subscription|publisher identity|Azure CLI command failed'
-        Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -notin @('account') }).Count -eq 0) 'Wrong tenant/expired authentication fails before resource calls and without login'
-        $global:EcommerceMock[$failure] = $false
-    }
-    $global:EcommerceMock.Preview = $true
-    $existingFoundationArtifacts = @(Get-ChildItem -LiteralPath $root -Filter '.commerce-assistant-*.local.json' | Select-Object -ExpandProperty Name)
-    foreach ($exists in @($false, $true)) {
-        $global:EcommerceMock.GroupExists = $exists
-        foreach ($mode in @('FoundationValidateOnly', 'FoundationWhatIf')) {
-            $global:EcommerceMock.Calls.Clear()
-            $switches = @{ $mode = $true }
-            $null = & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -SubscriptionId $global:EcommerceMock.Subscription `
-                -Tenant $global:EcommerceMock.Tenant -ResourceSuffix test @switches
-            Assert (@($global:EcommerceMock.Calls | Where-Object { ($_[0] -eq 'group' -and $_[1] -eq 'create') -or
-                ($_[0] -eq 'deployment' -and $_[2] -eq 'create') -or ($_[0] -eq 'storage' -and $_[1] -eq 'blob') }).Count -eq 0) 'Foundation preview never creates a group/deployment or publishes prompts'
-            Assert (@(Get-ChildItem -LiteralPath $root -Filter '.commerce-assistant-*.local.json' | Where-Object Name -NotIn $existingFoundationArtifacts).Count -eq 0) 'Preview runtime artifacts are cleaned without touching another run'
-        }
-    }
-    Assert-Throws { & (Join-Path $root 'deploy.ps1') -FoundationValidateOnly } 'explicit SubscriptionId'
-    Assert-Throws { & (Join-Path $root 'deploy.ps1') -FoundationValidateOnly -FoundationWhatIf } 'not both'
-    $global:EcommerceMock.Preview = $false
-    $global:EcommerceMock.Mode = 'deny'; $global:EcommerceMock.Calls.Clear()
+    $foundationScript = Get-Content -LiteralPath (Join-Path $foundationRoot 'deploy.ps1') -Raw
+    Assert ($foundationScript -notmatch 'Ecommerce') 'The shared foundation deploy.ps1 contains no e-commerce code'
     $scriptText = Get-Content -LiteralPath (Join-Path $root 'deploy.ps1') -Raw
-    Assert ($scriptText.IndexOf('if ($EcommerceOnly)') -lt $scriptText.IndexOf('function Invoke-AzureCli')) 'E-commerce dispatch exits before original deployment code'
-    $ast = [Management.Automation.Language.Parser]::ParseInput($scriptText, [ref]$null, [ref]$null)
-    Assert (-not ($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'EcommerceOnly' }).DefaultValue) 'Optional capability defaults off'
-    $nativeAz = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'az' }, $true))
-    Assert ($nativeAz.Count -gt 0 -and @($nativeAz | Where-Object { $_.Extent.Text -notmatch '@azureSubscriptionArguments' }).Count -eq 0) 'All native foundation Azure invocations, including retries/existence checks, share explicit subscription propagation'
-    Assert ($scriptText -notmatch 'GetTempPath') 'Foundation runtime parameters stay in the checkout, not the OS temp directory'
+    Assert ($scriptText -notmatch '--template-file|deployment group create') 'Add-on entry point never deploys a template itself; it only calls the e-commerce module'
+    Assert ($scriptText -notmatch 'GetTempPath') 'Runtime files stay in the checkout, not the OS temp directory'
     foreach ($query in @('', '?channelId=0', '?channelId=01', '?channelId=%31', '?ChannelId=1',
         '?channelId=1&channelId=2', '?channelId=1&other=2', '?channelId=1#fragment')) {
         $bad = Copy-Config $config; $bad.mcpServerUrl = 'https://retail.contoso.test/mcp' + $query
@@ -261,7 +173,7 @@ try {
     $customConfigFile = Join-Path $work 'custom-config.json'
     Assert-Throws { New-EcommerceCapabilityPlan $customConfig -ConfigDirectory '\\synthetic.contoso.test\share' } 'local file|network share'
     $customConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $customConfigFile
-    $customPlan = & (Join-Path $root 'deploy.ps1') -EcommerceOnly -EcommerceConfigFile $customConfigFile -PlanOnly
+    $customPlan = & (Join-Path $root 'deploy.ps1') -ConfigFile $customConfigFile -PlanOnly
     Assert ($customPlan.PromptPath -eq $promptFile -and $customPlan.PromptHash -ne $plan.PromptHash -and
         $customPlan.BlobUrl -ne $plan.BlobUrl -and $customPlan.Policy.Contains($customPlan.BlobUrl)) 'Config-relative reviewed prompt selection changes only the isolated content-addressed prompt and policy binding'
     Assert ($customPlan.Template.resources[0].properties.displayName -eq 'Ecommerce Chat Assistant' -and
