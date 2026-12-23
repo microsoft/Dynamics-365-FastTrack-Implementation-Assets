@@ -1,5 +1,15 @@
 # Screenshots to add
 
+## Architecture diagram
+
+`01-ecommerce-deployment-components.png` is a generated architecture illustration,
+not a screenshot or evidence of a deployed environment. It shows the e-commerce
+module, shared Azure backend and Commerce-hosted MCP server without POS components.
+The B2C/B2B prompt labels describe separately configured prompts, not automatic
+creation of two APIs by the current deployment script.
+
+## Site Builder screenshots
+
 Site Builder screenshots used by the README. Crop to the relevant panel. Blur or cover every ID, host name and name listed under "Hide".
 
 | File | Capture | Hide |

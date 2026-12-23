@@ -10,23 +10,33 @@ import * as React from 'react';
 import { assistantStyles } from '../commerce-assistant.styles';
 
 const INLINE_MARKDOWN_PATTERN = /!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|\*\*(.+?)\*\*|https:\/\/[^\s<>]+/g;
-const PRODUCT_IMAGE_PATH_PATTERN = /^\/?Products\/[A-Za-z0-9 ._/-]+\.(?:png|jpe?g|webp|gif)$/i;
+const PRODUCT_IMAGE_PATH_PATTERN = /^\/?Products\/[A-Za-z0-9 ._/-]+\.(?:png|jpe?g|webp|gif|avif)$/i;
 
 const getProductImageUrl = (imagePath: string, apiSettings: ICommerceApiSettings): string | undefined => {
     let path = imagePath;
+    let settings = apiSettings;
     try {
+        if (apiSettings.baseImageUrl) {
+            const mediaUrl = new URL(apiSettings.baseImageUrl);
+            if (/\/imageFileData\/(?:search)?$/.test(mediaUrl.pathname)) {
+                mediaUrl.pathname = mediaUrl.pathname.replace(/\/imageFileData\/(?:search)?$/, '/imageFileData/search');
+                mediaUrl.search = '?fileName=/';
+                mediaUrl.hash = '';
+                settings = { ...apiSettings, baseImageUrl: mediaUrl.toString() };
+            }
+        }
         if (/^https:\/\//i.test(path)) {
-            if (!apiSettings.baseImageUrl) {
+            if (!settings.baseImageUrl) {
                 return undefined;
             }
             const imageUrl = new URL(path);
-            const mediaUrl = new URL(apiSettings.baseImageUrl);
+            const mediaUrl = new URL(settings.baseImageUrl);
             if (
                 imageUrl.origin !== mediaUrl.origin ||
                 imageUrl.pathname !== mediaUrl.pathname ||
                 imageUrl.username ||
                 imageUrl.password ||
-                !imageUrl.searchParams.has('fileName')
+                imageUrl.searchParams.getAll('fileName').length !== 1
             ) {
                 return undefined;
             }
@@ -44,7 +54,7 @@ const getProductImageUrl = (imagePath: string, apiSettings: ICommerceApiSettings
         return undefined;
     }
 
-    return generateImageUrl(normalizedPath, apiSettings);
+    return generateImageUrl(normalizedPath, settings);
 };
 
 const getLinkUrl = (value: string): string | undefined => {

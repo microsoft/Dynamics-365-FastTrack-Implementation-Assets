@@ -25,7 +25,7 @@ function Assert-EcommerceConfiguration {
         if (-not $Config.Contains($key) -or $null -eq $Config[$key]) { throw "Required configuration: $key." }
     }
     foreach ($key in $Config.Keys) {
-        if ($key -notin ($required + @('storefrontOrigins', 'tenantId', 'promptPath', 'maxRequestBytes', 'maxOutputTokens', 'rateLimitCalls', 'authenticatedRateLimitCalls', 'allowedTools', 'authenticatedTools', 'discoverTools'))) {
+        if ($key -notin ($required + @('storefrontOrigins', 'tenantId', 'promptPath', 'maxRequestBytes', 'maxOutputTokens', 'rateLimitCalls', 'authenticatedRateLimitCalls', 'allowedTools', 'authenticatedTools', 'discoverTools', 'apiId'))) {
             throw "Unknown e-commerce setting: $key."
         }
     }
@@ -47,6 +47,10 @@ function Assert-EcommerceConfiguration {
     if ($Config.enableGuestAccess -isnot [bool]) { throw 'enableGuestAccess must be boolean.' }
     if ($Config.Contains('discoverTools') -and $Config.discoverTools -isnot [bool]) {
         throw 'discoverTools must be boolean.'
+    }
+    if ($Config.Contains('apiId') -and ($Config.apiId -isnot [string] -or $Config.apiId.Length -gt 80 -or
+        $Config.apiId -cnotmatch '\Acommerce-assistant-ecommerce(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?\z')) {
+        throw 'apiId must be commerce-assistant-ecommerce or that prefix followed by lowercase hyphen-separated suffixes, at most 80 characters.'
     }
     if ($Config.Contains('tenantId') -and
         ($Config.tenantId -isnot [string] -or -not [Guid]::TryParseExact($Config.tenantId, 'D', [ref]$guid) -or $guid -eq [Guid]::Empty)) {
@@ -153,6 +157,7 @@ function New-EcommerceCapabilityPlan {
     Assert-EcommerceConfiguration $Config
     $origins = @()
     if ($Config.Contains('storefrontOrigins')) { $origins = @($Config.storefrontOrigins | Select-Object -Unique) }
+    $apiId = if ($Config.Contains('apiId')) { $Config.apiId } else { 'commerce-assistant-ecommerce' }
     $promptPath = Join-Path $PSScriptRoot 'ecommerce-assistant-instructions.txt'
     if ($Config.Contains('promptPath')) {
         $promptPath = if ([IO.Path]::IsPathFullyQualified($Config.promptPath)) { $Config.promptPath } else { Join-Path $ConfigDirectory $Config.promptPath }
@@ -172,7 +177,7 @@ function New-EcommerceCapabilityPlan {
     $authenticatedTools = if ($Config.Contains('authenticatedTools')) { @($Config.authenticatedTools) } else { $guestTools }
     $capabilities = (@($guestTools) -join ',') + '|' + (@($authenticatedTools) -join ',')
     if ($Config.discoverTools -eq $true) { $capabilities += '|mcp-tool-discovery-v1' }
-    $scopeSeed = "$($Config.subscriptionId.ToLowerInvariant())|$($Config.resourceGroup.ToLowerInvariant())|$($Config.apimServiceName.ToLowerInvariant())|commerce-assistant-ecommerce|$foundryUrl|$($Config.mcpServerUrl)|shopper-context-v2|$capabilities|$promptHash"
+    $scopeSeed = "$($Config.subscriptionId.ToLowerInvariant())|$($Config.resourceGroup.ToLowerInvariant())|$($Config.apimServiceName.ToLowerInvariant())|$apiId|$foundryUrl|$($Config.mcpServerUrl)|shopper-context-v3-approvals|$capabilities|$promptHash"
     $scope = (Get-EcommerceHash ([Text.Encoding]::UTF8.GetBytes($scopeSeed))).Substring(0, 32)
     $xmlText = { param($value) [Security.SecurityElement]::Escape([string]$value) }
     $validators = foreach ($profile in $Config.identityProfiles) {
@@ -230,13 +235,23 @@ function New-EcommerceCapabilityPlan {
         properties = @{
             message = @{ type = 'string'; minLength = 1; maxLength = 4000 }
             previous_response_id = @{ type = 'string'; maxLength = 200 }
+            approvals = @{
+                type = 'array'; minItems = 1; maxItems = 16
+                items = @{
+                    type = 'object'; required = @('id', 'approve'); additionalProperties = $false
+                    properties = @{
+                        id = @{ type = 'string'; pattern = '^[A-Za-z0-9_-]{1,200}$' }
+                        approve = @{ type = 'boolean' }
+                    }
+                }
+            }
             context = @{ type = 'object' }
         }
     }
-    $api = "$($Config.apimServiceName)/commerce-assistant-ecommerce"
-    $apiResourceId = "[resourceId('Microsoft.ApiManagement/service/apis', '$($Config.apimServiceName)', 'commerce-assistant-ecommerce')]"
-    $operationResourceId = "[resourceId('Microsoft.ApiManagement/service/apis/operations', '$($Config.apimServiceName)', 'commerce-assistant-ecommerce', 'chat')]"
-    $schemaResourceId = "[resourceId('Microsoft.ApiManagement/service/apis/schemas', '$($Config.apimServiceName)', 'commerce-assistant-ecommerce', 'commerce-ecommerce-chat-request')]"
+    $api = "$($Config.apimServiceName)/$apiId"
+    $apiResourceId = "[resourceId('Microsoft.ApiManagement/service/apis', '$($Config.apimServiceName)', '$apiId')]"
+    $operationResourceId = "[resourceId('Microsoft.ApiManagement/service/apis/operations', '$($Config.apimServiceName)', '$apiId', 'chat')]"
+    $schemaResourceId = "[resourceId('Microsoft.ApiManagement/service/apis/schemas', '$($Config.apimServiceName)', '$apiId', 'commerce-ecommerce-chat-request')]"
     $template = [ordered]@{
         '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#'
         contentVersion = '1.0.0.0'
@@ -246,7 +261,7 @@ function New-EcommerceCapabilityPlan {
                 properties = @{
                     displayName = 'Ecommerce Chat Assistant'
                     description = 'FastTrack optional e-commerce capability v1'
-                    path = 'commerce-assistant-ecommerce'; protocols = @('https')
+                    path = $apiId; protocols = @('https')
                     serviceUrl = $foundryUrl; subscriptionRequired = $false
                 }
             },
@@ -277,7 +292,8 @@ function New-EcommerceCapabilityPlan {
         Config = $Config; Template = $template; Policy = $policy; PromptPath = $promptPath
         PromptHash = $promptHash; BlobName = $blobName; BlobUrl = $blobUrl
         StorefrontOrigins = $origins
-        Endpoint = "https://$($Config.apimServiceName).azure-api.net/commerce-assistant-ecommerce/chat"
+        ApiId = $apiId
+        Endpoint = "https://$($Config.apimServiceName).azure-api.net/$apiId/chat"
     }
 }
 
@@ -318,15 +334,15 @@ function Assert-EcommerceExistingResources {
     $apis = (Invoke-EcommerceAz @('apim', 'api', 'list', '--resource-group', $config.resourceGroup,
         '--service-name', $config.apimServiceName, '--subscription', $config.subscriptionId, '--output', 'json') -join "`n") | ConvertFrom-Json
     foreach ($api in $apis) {
-        if (($api.name -eq 'commerce-assistant-ecommerce' -and $api.description -ne 'FastTrack optional e-commerce capability v1') -or
-            ($api.path -eq 'commerce-assistant-ecommerce' -and $api.name -ne 'commerce-assistant-ecommerce')) {
+        if (($api.name -eq $Plan.ApiId -and $api.description -ne 'FastTrack optional e-commerce capability v1') -or
+            ($api.path -eq $Plan.ApiId -and $api.name -ne $Plan.ApiId)) {
             throw 'E-commerce API ID/path is occupied by a different API. Nothing will be overwritten.'
         }
     }
     $apimId = $ids[0]
     $diagnosticScopes = @($apimId)
-    if (@($apis | Where-Object name -eq 'commerce-assistant-ecommerce').Count) {
-        $diagnosticScopes += "$apimId/apis/commerce-assistant-ecommerce"
+    if (@($apis | Where-Object name -eq $Plan.ApiId).Count) {
+        $diagnosticScopes += "$apimId/apis/$($Plan.ApiId)"
     }
     foreach ($scope in $diagnosticScopes) {
         $diagnostics = (Invoke-EcommerceAz @('rest', '--method', 'get', '--url',
@@ -344,7 +360,7 @@ function Assert-EcommerceExistingResources {
     }
 }
 
-function Invoke-EcommerceCapability {
+function Get-EcommerceCapabilityPlan {
     param([string]$ConfigFile, [switch]$PlanOnly, [switch]$WhatIfDeployment,
         [AllowEmptyCollection()][string[]]$StorefrontOrigins, [hashtable]$Defaults)
     if ($PlanOnly -and $WhatIfDeployment) { throw 'Choose either offline PlanOnly or Azure EcommerceWhatIf, not both.' }
@@ -360,7 +376,14 @@ function Invoke-EcommerceCapability {
     if ($PSBoundParameters.ContainsKey('StorefrontOrigins')) {
         $config.storefrontOrigins = @($StorefrontOrigins)
     }
-    $plan = New-EcommerceCapabilityPlan $config -ConfigDirectory (Split-Path (Resolve-Path -LiteralPath $ConfigFile).Path -Parent)
+    return New-EcommerceCapabilityPlan $config -ConfigDirectory (Split-Path (Resolve-Path -LiteralPath $ConfigFile).Path -Parent)
+}
+
+function Invoke-EcommerceCapability {
+    param([string]$ConfigFile, [switch]$PlanOnly, [switch]$WhatIfDeployment,
+        [AllowEmptyCollection()][string[]]$StorefrontOrigins, [hashtable]$Defaults)
+    $plan = Get-EcommerceCapabilityPlan @PSBoundParameters
+    $config = $plan.Config
     if ($PlanOnly) { return $plan }
     if (-not $plan.StorefrontOrigins.Count) {
         Write-Warning 'No storefront origins supplied: this deployment adds no e-commerce CORS policy. Configure approved origins before browser use; inherited APIM policies are unchanged.'
@@ -373,7 +396,7 @@ function Invoke-EcommerceCapability {
         $plan.Template | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $templatePath -Encoding utf8NoBOM
         $deploymentArguments = @('deployment', 'group', $(if ($WhatIfDeployment) { 'what-if' } else { 'create' }),
             '--subscription', $config.subscriptionId, '--resource-group', $config.resourceGroup,
-            '--name', 'commerce-assistant-ecommerce', '--mode', 'Incremental', '--template-file', $templatePath)
+            '--name', $plan.ApiId, '--mode', 'Incremental', '--template-file', $templatePath)
         if ($WhatIfDeployment) {
             $deploymentArguments += @('--no-pretty-print')
             Invoke-EcommerceAz $deploymentArguments

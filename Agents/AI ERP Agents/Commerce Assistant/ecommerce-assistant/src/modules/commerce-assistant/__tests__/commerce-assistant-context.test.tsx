@@ -265,7 +265,7 @@ describe('Commerce Assistant conversation context', () => {
             previous_response_id: 'reply-1',
             context: expect.objectContaining({ apiSettings: { channelId: '5637144608' } })
         });
-        expect(getCartState).toHaveBeenCalledTimes(5);
+        expect(getCartState).not.toHaveBeenCalled();
         expect(fetchMock.mock.calls[4][1]?.body).not.toMatch(/activeCart|ShippingAddress|TotalItems|getCartCookie/);
     });
 
@@ -278,7 +278,7 @@ describe('Commerce Assistant conversation context', () => {
             text: async () => (ok ? '{"id":"reply-1","output":[]}' : '{}')
         });
         const props = ({
-            config: { apimChatEndpoint: 'https://assistant.example.test/chat' },
+            config: { apimChatEndpoint: 'https://assistant.example.test/chat', useStorefrontCart: true },
             resources: { greetingText: 'Hello', genericErrorText: 'Error', cartRefreshErrorText: 'Check your cart before retrying.' },
             context: { request: { apiSettings: {}, user: { token: 'shopper-token' } }, actionContext: {} },
             telemetry: { error: jest.fn() },
@@ -358,7 +358,7 @@ describe('Commerce Assistant conversation context', () => {
         expect(renderer.root.findByType('span').children.join('')).toContain('4,000');
     });
 
-    it('resets an unavailable conversation and keeps the failed message ready to resend', async () => {
+    it('dismisses an expired continuation without preparing a transaction replay', async () => {
         fetchMock
             .mockResolvedValueOnce({ ok: true, text: async () => '{"id":"reply-1","output":[]}' })
             .mockResolvedValueOnce({
@@ -405,50 +405,54 @@ describe('Commerce Assistant conversation context', () => {
         await send('Follow-up question');
 
         expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('Your conversation was reset.');
-        expect(renderer.root.findByType('input').props.value).toBe('Follow-up question');
+        expect(renderer.root.findByType('input').props.value).toBe('');
 
         await act(async () => {
-            renderer.root.findByType('button').props.onClick();
+            renderer.root.findByType('input').props.onChange({ target: { value: 'Check the order before I repeat anything' } });
         });
+        await act(async () => renderer.root.findByType('button').props.onClick());
 
         expect(fetchMock).toHaveBeenCalledTimes(3);
         expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string).previous_response_id).toBe('reply-1');
         const restartedRequest = JSON.parse(fetchMock.mock.calls[2][1]?.body as string);
-        expect(restartedRequest).toMatchObject({ message: 'Follow-up question' });
+        expect(restartedRequest).toMatchObject({ message: 'Check the order before I repeat anything' });
         expect(restartedRequest.previous_response_id).toBeUndefined();
     });
 
-    it.each([undefined, 'shopper-token'])('reads SDK cart only when authenticated, never raw cookies, for token %s', async token => {
-        const props = ({
-            config: { apimChatEndpoint: 'https://assistant.example.test/chat' },
-            resources: { greetingText: 'Hello', genericErrorText: 'Error' },
-            context: {
-                request: {
-                    apiSettings: {},
-                    user: { token, isAuthenticated: !!token },
-                    cookies: { getCartCookie: jest.fn(() => 't:cart-1') },
-                    telemetryData: { activeCart: { TotalItems: 2 } }
-                }
-            },
-            renderView: (viewProps: ICommerceAssistantViewProps) => <div>{viewProps.composer}</div>
-        } as unknown) as ICommerceAssistantProps<ICommerceAssistantData>;
-        let renderer: TestRenderer.ReactTestRenderer;
-        await act(async () => {
-            renderer = TestRenderer.create(<CommerceAssistant {...props} />);
-        });
-        await act(async () => {
-            renderer.root.findByType('input').props.onChange({ target: { value: 'Hello' } });
-        });
-        await act(async () => {
-            renderer.root.findByType('button').props.onClick();
-        });
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(getCartState).toHaveBeenCalledTimes(token ? 1 : 0);
-        expect(props.context.request.cookies.getCartCookie).not.toHaveBeenCalled();
-        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual(
-            token ? { message: 'Hello', context: { storefront: { IsAuthenticated: true } } } : { message: 'Hello' }
-        );
-    });
+    it.each([undefined, 'shopper-token'])(
+        'reads SDK cart only in authenticated shared-cart mode, never raw cookies, for token %s',
+        async token => {
+            const props = ({
+                config: { apimChatEndpoint: 'https://assistant.example.test/chat', useStorefrontCart: true },
+                resources: { greetingText: 'Hello', genericErrorText: 'Error' },
+                context: {
+                    request: {
+                        apiSettings: {},
+                        user: { token, isAuthenticated: !!token },
+                        cookies: { getCartCookie: jest.fn(() => 't:cart-1') },
+                        telemetryData: { activeCart: { TotalItems: 2 } }
+                    }
+                },
+                renderView: (viewProps: ICommerceAssistantViewProps) => <div>{viewProps.composer}</div>
+            } as unknown) as ICommerceAssistantProps<ICommerceAssistantData>;
+            let renderer: TestRenderer.ReactTestRenderer;
+            await act(async () => {
+                renderer = TestRenderer.create(<CommerceAssistant {...props} />);
+            });
+            await act(async () => {
+                renderer.root.findByType('input').props.onChange({ target: { value: 'Hello' } });
+            });
+            await act(async () => {
+                renderer.root.findByType('button').props.onClick();
+            });
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(getCartState).toHaveBeenCalledTimes(token ? 1 : 0);
+            expect(props.context.request.cookies.getCartCookie).not.toHaveBeenCalled();
+            expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual(
+                token ? { message: 'Hello', context: { storefront: { IsAuthenticated: true } } } : { message: 'Hello' }
+            );
+        }
+    );
 
     it('discards a pending response after the shopper changes', async () => {
         let resolveResponse: (value: Partial<Response>) => void = () => undefined;
@@ -489,7 +493,11 @@ describe('Commerce Assistant conversation context', () => {
             );
         });
         await act(async () => {
-            resolveResponse({ ok: true, text: async () => '{"id":"old-reply","output_text":"Previous shopper reply"}' });
+            resolveResponse({
+                ok: true,
+                text: async () =>
+                    '{"id":"old-reply","output":[{"type":"message","role":"assistant","content":[{"text":"Previous shopper reply"}]}]}'
+            });
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(JSON.stringify(renderer.toJSON())).not.toContain('Previous shopper reply');
@@ -530,7 +538,7 @@ describe('Commerce Assistant conversation context', () => {
             renderer.root.findByType('button').props.onClick();
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(getCartState).toHaveBeenCalledTimes(1);
+        expect(getCartState).not.toHaveBeenCalled();
         expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>).Authorization).toBe('Bearer second-token');
         expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
             message: 'Hello',

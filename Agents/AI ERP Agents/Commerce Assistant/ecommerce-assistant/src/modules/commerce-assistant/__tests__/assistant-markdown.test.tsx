@@ -90,12 +90,26 @@ describe('commerce assistant markdown rendering', () => {
         expect(markup).not.toContain('width=200');
     });
 
+    it.each(['', 'search', 'search?fileName=/'])('normalizes the CMS media base %s and permits AVIF', suffix => {
+        const base = 'https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/';
+        const settings = { baseImageUrl: `${base}${suffix}` } as ICommerceApiSettings;
+        const markup = renderToStaticMarkup(
+            <>{renderAssistantText(`![Coat](${base}search?fileName=%2FProducts%2Fcoat.avif&width=200)`, settings)}</>
+        );
+        expect(markup).toContain('<img');
+        expect(markup).toContain('imageFileData/search?fileName=');
+        expect(markup).toContain('coat.avif');
+        expect(markup).not.toContain('width=200');
+        expect(markup).not.toContain('searchProducts');
+    });
+
     it.each([
         'Products/%2e%2e/private.png',
         '//Products/coat.png',
         'https://images.example.test/other?fileName=Products/coat.png',
         'https://images.example.test/cms/image?fileName=Products/../private.png',
         'https://images.example.test/cms/image?fileName=https://attacker.example/pixel.png',
+        'https://images.example.test/cms/image?fileName=Products/coat.png&fileName=Products/other.png',
         'https://user:password@images.example.test/cms/image?fileName=Products/coat.png'
     ])('rejects unsafe image path %s', path => {
         const markup = renderToStaticMarkup(<>{renderAssistantText(`![Coat](${path})`, apiSettings)}</>);

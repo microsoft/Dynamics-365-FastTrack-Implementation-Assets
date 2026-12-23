@@ -117,6 +117,113 @@ describe('Commerce Assistant gateway authentication', () => {
         } as Partial<AssistantGatewayError>);
     });
 
+    it.each(['Channel context does not match.', { message: 'Channel context does not match.' }])(
+        'normalizes string and envelope APIM errors: %p',
+        async error => {
+            fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => JSON.stringify({ error }) });
+            await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Hello')).rejects.toMatchObject({
+                message: 'Channel context does not match.',
+                status: 400
+            });
+        }
+    );
+
+    it.each([undefined, 'shopper-token'])(
+        'sends exact structured decisions with the public continuation as %s',
+        async authorizationToken => {
+            const approvals = [
+                { id: 'approval-1', approve: false },
+                { id: 'approval-2', approve: false }
+            ];
+            await sendAssistantMessageAsync(
+                { endpointUrl: ENDPOINT, authorizationToken, guestSessionId: 'guest-session' },
+                '',
+                'public-id',
+                approvals
+            );
+            expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
+                message: '',
+                previous_response_id: 'public-id',
+                approvals
+            });
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    it('keeps approval-only output instead of inventing an empty-reply error', async () => {
+        const approval = {
+            type: 'mcp_approval_request',
+            id: 'approval-1',
+            name: 'create_payment_link',
+            arguments: '{"cartId":"cart-1","amount":42}',
+            server_label: 'commerce-ecommerce'
+        };
+        fetchMock.mockResolvedValue({
+            ok: true,
+            text: async () => JSON.stringify({ id: 'public-id', status: 'completed', output: [approval] })
+        });
+        await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Pay')).resolves.toEqual({
+            responseId: 'public-id',
+            status: 'completed',
+            text: '',
+            approvals: [approval]
+        });
+    });
+
+    it.each(['incomplete', 'failed', 'queued'])('preserves continuation, but never offers approvals for status %s', async status => {
+        fetchMock.mockResolvedValue({
+            ok: true,
+            text: async () =>
+                JSON.stringify({
+                    id: 'reconcile-id',
+                    status,
+                    incomplete_details: { reason: 'max_output_tokens' },
+                    output: [
+                        { type: 'mcp_approval_request', id: 'a', name: 'place_order', arguments: '{}', server_label: 'commerce-ecommerce' }
+                    ]
+                })
+        });
+        await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Checkout')).resolves.toEqual({
+            responseId: 'reconcile-id',
+            status: status === 'incomplete' ? 'incomplete' : 'failed',
+            text: '',
+            approvals: []
+        });
+    });
+
+    it.each(['other-server', 'commerce-ecommerce'])('fails closed on malformed or duplicate approvals from %s', async server_label => {
+        const approval = { type: 'mcp_approval_request', id: 'a', name: 'place_order', arguments: '{}', server_label };
+        fetchMock.mockResolvedValue({
+            ok: true,
+            text: async () => JSON.stringify({ id: 'public-id', status: 'completed', output: [approval, approval] })
+        });
+        await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Checkout')).resolves.toMatchObject({
+            responseId: 'public-id',
+            status: 'failed',
+            approvals: []
+        });
+    });
+
+    it('renders only assistant messages, not internal tool content', async () => {
+        fetchMock.mockResolvedValue({
+            ok: true,
+            text: async () =>
+                JSON.stringify({
+                    id: 'public-id',
+                    output: [
+                        { type: 'mcp_call', content: 'internal tool result' },
+                        { type: 'message', role: 'user', content: 'not assistant output' },
+                        { type: 'message', role: 'assistant', content: [{ text: 'Safe reply' }] }
+                    ]
+                })
+        });
+        await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Hello')).resolves.toMatchObject({
+            text: 'Safe reply',
+            status: undefined,
+            approvals: []
+        });
+    });
+
     it.each([undefined, 'shopper-access-token'])('sends only policy-consumed body fields with token %s', async authorizationToken => {
         const options = {
             endpointUrl: ENDPOINT,
@@ -174,17 +281,18 @@ describe('Commerce Assistant gateway authentication', () => {
         });
     });
 
-    it.each([IMAGE_BASE_URL, 'https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/'])(
-        'preserves an APIM-supported Commerce CMS image base %s',
-        async baseImageUrl => {
-            await sendAssistantMessageAsync({ endpointUrl: ENDPOINT, context: { apiSettings: { baseImageUrl } } }, 'Hello');
+    it.each([
+        IMAGE_BASE_URL,
+        'https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/',
+        'https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/search'
+    ])('preserves an APIM-supported Commerce CMS image base %s', async baseImageUrl => {
+        await sendAssistantMessageAsync({ endpointUrl: ENDPOINT, context: { apiSettings: { baseImageUrl } } }, 'Hello');
 
-            expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
-                message: 'Hello',
-                context: { apiSettings: { baseImageUrl } }
-            });
-        }
-    );
+        expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
+            message: 'Hello',
+            context: { apiSettings: { baseImageUrl } }
+        });
+    });
 
     it.each([
         undefined,

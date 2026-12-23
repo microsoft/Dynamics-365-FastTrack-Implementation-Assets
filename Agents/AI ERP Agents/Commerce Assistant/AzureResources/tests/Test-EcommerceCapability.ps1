@@ -16,7 +16,7 @@ function Assert-Throws([scriptblock]$Action, [string]$Pattern) {
 }
 function Copy-Config($Config) { return ($Config | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable) }
 
-$global:EcommerceMock = @{ Calls = [Collections.Generic.List[object]]::new(); Mode = 'deny'; BlobExists = 'false'; MatchingPrompt = $false; Collision = $false; LogBody = $false; FailDeployment = $false
+$global:EcommerceMock = @{ Calls = [Collections.Generic.List[object]]::new(); RuntimeDirectories = [Collections.Generic.HashSet[string]]::new(); Mode = 'deny'; BlobExists = 'false'; MatchingPrompt = $false; Collision = $false; LogBody = $false; FailDeployment = $false
     Subscription = '11111111-2222-4333-8444-555555555555'; Tenant = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'; WrongTenant = $false; WrongTokenTenant = $false; FailToken = $false; Preview = $false; GroupExists = $false }
 function global:az {
     $a = @($args)
@@ -25,8 +25,16 @@ function global:az {
     if ($global:EcommerceMock.Mode -eq 'deny') { throw 'Azure access forbidden in this offline test.' }
     $command = $a -join ' '
     if ($command.StartsWith('account show ')) {
+        if ($a -contains '--query') {
+            $query = $a[[Array]::IndexOf($a, '--query') + 1]
+            if ($query -eq 'id') { return $global:EcommerceMock.Subscription }
+            if ($query -eq 'tenantId') { return $global:EcommerceMock.Tenant }
+        }
         return @{ id = $global:EcommerceMock.Subscription; tenantId = $(if ($global:EcommerceMock.WrongTenant) { 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' } else { $global:EcommerceMock.Tenant }); state = 'Enabled' } | ConvertTo-Json
     }
+    if ($command.StartsWith('account get-access-token ')) { return 'mock-token' }
+    if ($command.StartsWith('group show ')) { return }
+    if ($command.StartsWith('ad signed-in-user show ')) { return '22222222-2222-4222-8222-222222222222' }
     if ($command.StartsWith('resource show ')) {
         return '{"identity":{"principalId":"mock-apim-identity"},"properties":{"publicAccess":"None"}}'
     }
@@ -50,7 +58,20 @@ function global:az {
     if ($command.StartsWith('storage blob upload ')) { return }
     if ($command.StartsWith('deployment group ')) {
         $template = Get-Content -LiteralPath $a[[Array]::IndexOf($a, '--template-file') + 1] -Raw | ConvertFrom-Json
+        if ($global:EcommerceMock.Mode -eq 'foundation' -and @($template.resources).Count -ne 4) {
+            return @{
+                assistantBlobUrl = @{ value = 'https://retailtest01stg.blob.core.windows.net/assistant-config/assistant-instructions.txt' }
+                searchServiceEndpoint = @{ value = 'https://retailtest01-search.search.windows.net' }
+                foundryOpenAIEndpoint = @{ value = 'https://retailtest01-foundry.openai.azure.com' }
+                foundryIqKnowledgeSourceName = @{ value = 'mock-source' }
+                foundryIqKnowledgeBaseName = @{ value = 'mock-base' }
+                embeddingDeploymentName = @{ value = 'text-embedding-3-large' }
+                embeddingModelName = @{ value = 'text-embedding-3-large' }
+            } | ConvertTo-Json -Depth 10
+        }
         Assert (@($template.resources).Count -eq 4) 'Mock deployment contains only four API resources'
+        [void]$global:EcommerceMock.RuntimeDirectories.Add((Split-Path $a[[Array]::IndexOf($a, '--template-file') + 1] -Parent))
+        $global:EcommerceMock.DeployedEcommercePolicy = ($template.resources | Where-Object type -eq 'Microsoft.ApiManagement/service/apis/operations/policies').properties.value
         if ($global:EcommerceMock.FailDeployment) { $global:LASTEXITCODE = 1; return }
         return '{"properties":{"provisioningState":"Succeeded"}}'
     }
@@ -134,6 +155,19 @@ try {
     Assert-Throws { & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -EcommerceConfigFile $configFile } 'Azure access forbidden'
     Assert (($global:EcommerceMock.Calls[0] -join ' ') -eq 'account get-access-token --output none') 'Combined run deploys the shared resources first'
     $global:EcommerceMock.Calls.Clear()
+    foreach ($invalid in @('malformed', 'identity', 'mcp', 'prompt')) {
+        $invalidFile = Join-Path $work "invalid-combined-$invalid.json"
+        $invalidConfig = Copy-Config $config
+        switch ($invalid) {
+            'identity' { [void]$invalidConfig.identityProfiles[0].Remove('requiredScope') }
+            'mcp' { $invalidConfig.mcpServerUrl = 'https://retail.contoso.test/mcp' }
+            'prompt' { $invalidConfig.promptPath = Join-Path $work 'does-not-exist.txt' }
+        }
+        if ($invalid -eq 'malformed') { [IO.File]::WriteAllText($invalidFile, '{broken') }
+        else { $invalidConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $invalidFile }
+        Assert-Throws { & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -EcommerceConfigFile $invalidFile } 'JSON|requiredScope|endpoint|Could not find'
+        Assert ($global:EcommerceMock.Calls.Count -eq 0) "Invalid combined $invalid fails before login, foundation writes or e-commerce writes"
+    }
     $previewPlan = & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -EcommerceConfigFile $configFile -PlanOnly
     Assert ($global:EcommerceMock.Calls.Count -eq 0 -and $previewPlan.Endpoint -like '*/commerce-assistant-ecommerce/chat') 'E-commerce preview never runs the shared deployment'
     $partial = Copy-Config $config; [void]$partial.Remove('apimServiceName'); $partial.storageAccountName = '<existing-private-storage-name>'
@@ -145,6 +179,35 @@ try {
     $keptPlan = Invoke-EcommerceCapability -ConfigFile $configFile -PlanOnly -Defaults @{ apimServiceName = 'foundation-apim' }
     Assert ($keptPlan.Endpoint -like 'https://shared-fasttrack-apim.*') 'Explicit e-commerce values win over shared-resource defaults'
     Assert ($global:EcommerceMock.Calls.Count -eq 0) 'Default filling stays offline'
+    function global:Invoke-RestMethod { param($Method, $Uri, $Headers, $ContentType, $Body) }
+    $global:EcommerceMock.Mode = 'foundation'
+    foreach ($modelSource in @('template-default', 'explicit-foundation')) {
+        $foundation = Get-Content -LiteralPath $legacyFile -Raw | ConvertFrom-Json -AsHashtable
+        $expectedModel = $originalTemplate.parameters.modelDeploymentName.defaultValue
+        if ($modelSource -eq 'explicit-foundation') {
+            $expectedModel = 'custom-foundation-model'
+            $foundation.parameters.modelDeploymentName = @{ value = $expectedModel }
+        }
+        $foundationFile = Join-Path $work "foundation-$modelSource.json"
+        $foundation | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $foundationFile
+        $combinedConfig = Copy-Config $config
+        $combinedConfig.modelDeploymentName = '<foundation-model>'
+        $combinedFile = Join-Path $work "combined-$modelSource.json"
+        $combinedConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $combinedFile
+        $global:EcommerceMock.Calls.Clear()
+        & (Join-Path $root 'deploy.ps1') -ParametersFile $foundationFile -EcommerceConfigFile $combinedFile | Out-Null
+        Assert ($global:EcommerceMock.DeployedEcommercePolicy.Contains('["model"] = "' + $expectedModel + '"')) "Actual combined entry point fills $modelSource model without a nonexistent ARM output"
+        Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'deployment' -and $_[2] -eq 'create' }).Count -eq 2) 'Combined entry point executes one mocked foundation and one mocked add-on deployment'
+    }
+    $tenantMismatch = Copy-Config $config; $tenantMismatch.tenantId = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    $tenantMismatchFile = Join-Path $work 'combined-wrong-tenant.json'
+    $tenantMismatch | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $tenantMismatchFile
+    $global:EcommerceMock.Calls.Clear()
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -EcommerceConfigFile $tenantMismatchFile } 'expected tenantId'
+    Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -in @('deployment', 'storage', 'resource', 'group') }).Count -eq 0) 'Combined explicit tenant mismatch fails before any foundation or prompt writes'
+    Remove-Item Function:\Invoke-RestMethod
+    $global:EcommerceMock.Mode = 'deny'
+    $global:EcommerceMock.Calls.Clear()
     foreach ($query in @('', '?channelId=0', '?channelId=01', '?channelId=%31', '?ChannelId=1',
         '?channelId=1&channelId=2', '?channelId=1&other=2', '?channelId=1#fragment')) {
         $bad = Copy-Config $config; $bad.mcpServerUrl = 'https://retail.contoso.test/mcp' + $query
@@ -220,6 +283,18 @@ try {
     $discoveryConfig.discoverTools = $true
     $discoveryPlan = New-EcommerceCapabilityPlan $discoveryConfig
     $discoveryPolicy = [xml]$discoveryPlan.Policy
+    $namedConsumer = Copy-Config $discoveryConfig
+    $namedConsumer.apiId = 'commerce-assistant-ecommerce-b2c'
+    $namedConsumerPlan = New-EcommerceCapabilityPlan $namedConsumer
+    Assert ($namedConsumerPlan.Endpoint.EndsWith('/commerce-assistant-ecommerce-b2c/chat') -and
+        $namedConsumerPlan.Template.resources[0].properties.path -ceq $namedConsumer.apiId -and
+        @($namedConsumerPlan.Template.resources | Where-Object { -not $_.name.StartsWith("$($config.apimServiceName)/$($namedConsumer.apiId)") }).Count -eq 0) 'A separate configured API owns its endpoint and all four child resources'
+    Assert (([xml]$namedConsumerPlan.Policy).SelectSingleNode('//rate-limit-by-key').'counter-key' -cne
+        $discoveryPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key') 'API ID participates in conversation and rate-limit isolation even with identical channels/prompts'
+    foreach ($invalidId in @('', 'commerce-assistant', 'Commerce-assistant-ecommerce-b2b', 'commerce-assistant-ecommerce-', 'commerce-assistant-ecommerce-a/b', 'commerce-assistant-ecommerce-a--b', ('commerce-assistant-ecommerce-' + ('a' * 81)), 123)) {
+        $bad = Copy-Config $config; $bad.apiId = $invalidId
+        Assert-Throws { New-EcommerceCapabilityPlan $bad } 'apiId'
+    }
     Assert ($discoveryPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key' -ne $shoppingPolicy.SelectSingleNode('//rate-limit-by-key').'counter-key') 'Switching tool discovery invalidates continuations carrying old restricted tools'
     $legacyConfig = Copy-Config $shoppingConfig; $legacyConfig.discoverTools = $false
     Assert ((New-EcommerceCapabilityPlan $legacyConfig).Policy -ceq $shoppingPlan.Policy) 'Explicitly disabling discovery preserves the existing restricted configuration'
@@ -246,10 +321,13 @@ try {
     $schema = $apiSchema.properties.document.components.schemas[$representation.typeName] | ConvertTo-Json -Depth 20
     Assert ($representation.schemaId -eq ($apiSchema.name -split '/')[-1] -and
         $representation.contentType -eq 'application/json' -and $schema -ne 'null') 'Operation request resolves the API-local schema used by default content validation, without a shared service schema'
-    foreach ($json in @('{"message":"hello"}', '{"message":"hello","previous_response_id":"resp_abc","context":{"channelId":"12345"}}')) {
+    foreach ($json in @('{"message":"hello"}', '{"message":"hello","previous_response_id":"resp_abc","context":{"channelId":"12345"}}',
+        '{"message":"Approve","previous_response_id":"resp_abc","approvals":[{"id":"mcpr_order","approve":true}]}')) {
         Assert (Test-Json -Json $json -Schema $schema) 'Frontend request passes schema'
     }
-    foreach ($json in @('{"message":42}', '{"message":"x","input":"injected"}', '{"message":"x","attachments":[]}', '{"message":"x","context":[]}', '{"previous_response_id":"resp_a"}')) {
+    foreach ($json in @('{"message":42}', '{"message":"x","input":"injected"}', '{"message":"x","attachments":[]}', '{"message":"x","context":[]}', '{"previous_response_id":"resp_a"}',
+        '{"message":"x","approvals":[{"id":"mcpr_order","approve":"true"}]}',
+        '{"message":"x","approvals":[{"id":"mcpr_order","approve":true,"arguments":"changed"}]}')) {
         Assert (-not (Test-Json -Json $json -Schema $schema -ErrorAction SilentlyContinue)) 'Unsupported request is rejected'
     }
 
@@ -321,6 +399,8 @@ public static class ${typeName}Extensions {
         $fixture = [Activator]::CreateInstance($fixtureType)
         $fixture.Request.Body.Json = '{"message":"find a bike","context":{"apiSettings":{"channelId":"12345"}}}'
         $fixture.Request.Headers['X-Commerce-Assistant-Session'] = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+        $fixture.Variables['completionStatus'] = 'completed'
+        $fixture.Variables['toolApprovalRequests'] = '[]'
         return $fixture
     }
     $script:PolicyCache = @{}
@@ -377,6 +457,7 @@ public static class ${typeName}Extensions {
                     }
                 }
                 'set-body' { $Fixture.Request.Body.Json = Evaluate $Fixture $node.InnerText }
+                'set-status' { $Fixture.Response.StatusCode = [int]$node.GetAttribute('code') }
                 'set-header' { Apply-Headers $Fixture $Fixture.Request.Headers @($node) }
             }
         }
@@ -479,29 +560,31 @@ public static class ${typeName}Extensions {
     function Set-CachedContinuation($Metadata) {
         $script:PolicyCache["ecommerce-continuation|$($Metadata.commerce_identity)|resp_abc"] = @{
             foundryId = 'resp_backend'; identity = $Metadata.commerce_identity; channel = $Metadata.commerce_channel
-            instructions = 'trusted e-commerce instructions'; promptHash = $plan.PromptHash
+            approvalIds = @()
         } | ConvertTo-Json
     }
     Set-CachedContinuation $metadata
     foreach ($scenario in @('same', 'other-session', 'other-channel', 'other-api', 'sign-in-transition', 'missing', 'unavailable')) {
+        Set-CachedContinuation $metadata
         $fixture = New-Fixture
         $fixture.Request.Body.Json = '{"message":"continue","previous_response_id":"resp_abc"}'
-        $fixture.Previous.StatusCode = 200
-        $previousMetadata = Copy-Config $metadata
+        $cacheKey = "ecommerce-continuation|$($metadata.commerce_identity)|resp_abc"
+        $entry = $script:PolicyCache[$cacheKey] | ConvertFrom-Json -AsHashtable
         switch ($scenario) {
             'other-session' { $fixture.Request.Headers['X-Commerce-Assistant-Session'] = 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' }
-            'other-channel' { $previousMetadata.commerce_channel = '67890' }
-            'other-api' { $previousMetadata.commerce_identity = 'different-api|' + $previousMetadata.commerce_identity }
+            'other-channel' { $entry.channel = '67890' }
+            'other-api' { $entry.identity = 'different-api|' + $entry.identity }
             'sign-in-transition' { $fixture.Request.Headers['Authorization'] = 'Bearer shopper' }
-            'missing' { $previousMetadata = @{} }
-            'unavailable' { $fixture.Previous.StatusCode = 404 }
+            'missing' { [void]$entry.Remove('identity') }
+            'unavailable' { $entry.foundryId = '' }
         }
-        $fixture.Previous.Body.Json = @{ metadata = $previousMetadata } | ConvertTo-Json
+        $script:PolicyCache[$cacheKey] = $entry | ConvertTo-Json -Depth 10
         $status = Run-Inbound $fixture $inbound
         Assert ($status -eq $(if ($scenario -eq 'same') { 0 } else { 409 })) "Ownership check: $scenario (status $status)"
         if ($scenario -eq 'same') {
             Assert (($fixture.Request.Body.Json | ConvertFrom-Json).previous_response_id -eq 'resp_backend') 'Only server cache can resolve opaque IDs to Foundry continuation IDs'
         }
+        Assert ($policy.SelectNodes('//send-request[@response-variable-name="previousResponse"]').Count -eq 0) 'Server-owned opaque mappings eliminate the redundant Foundry response GET and its transient-failure conversation resets'
     }
     $fixture = New-Fixture; $fixture.Request.Body.Json = '{"message":"continue","previous_response_id":"resp_backend"}'
     Assert ((Run-Inbound $fixture $inbound) -eq 409) 'Raw Foundry IDs or evicted opaque IDs cannot bypass continuation cache ownership'
@@ -642,6 +725,7 @@ public static class ${typeName}Extensions {
     $continuationValue = $cachedContinuation | ConvertFrom-Json
     Assert ($continuationKey -eq "ecommerce-continuation|$($fixture.Variables['callerKey'])|$publicId" -and
         $continuationValue.foundryId -eq 'resp_result' -and $continuationValue.channel -eq '12345') 'Opaque response mapping is scoped to caller/API/channel and held only in server cache'
+    Assert (-not $continuationValue.PSObject.Properties['instructions']) 'Each public handle caches only a small binding, not another full prompt copy'
     $relay = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
     Assert ($relay -notmatch 'mcp_call|secret|evil\.test|%2e|resp_result') 'Relay strips raw Foundry IDs, tool payload/metadata and unsafe product images'
     $response = $relay | ConvertFrom-Json
@@ -660,6 +744,69 @@ public static class ${typeName}Extensions {
     $next.Previous.Body.Json = @{ metadata = @{ commerce_identity = $fixture.Variables['callerKey']; commerce_channel = '12345' } } | ConvertTo-Json
     Assert ((Run-Inbound $next $inbound) -eq 0 -and
         ($next.Request.Body.Json | ConvertFrom-Json).previous_response_id -eq 'resp_result') 'Generated public handle round-trips through cache and Foundry ownership check without exposing raw ID'
+
+    foreach ($completion in @('completed', 'incomplete', 'failed', 'unexpected')) {
+        $fixture = New-Fixture
+        [void](Run-Inbound $fixture $inbound)
+        $fixture.Variables['publicResponseId'] = 'resp_public'
+        $fixture.Response.Body.Json = @{
+            id = 'resp_result'; status = $completion
+            incomplete_details = @{ reason = 'max_output_tokens'; secret = 'do-not-relay' }
+            error = @{ message = 'do-not-relay' }
+            output = @(@{ type = 'mcp_approval_request'; id = 'mcpr_order'; name = 'create_payment_link'
+                server_label = 'commerce-ecommerce'; arguments = '{"cartId":"cart-1","channelId":12345}'; extra = 'do-not-relay' })
+        } | ConvertTo-Json -Depth 20
+        foreach ($variable in @('completionStatus', 'toolApprovalRequests')) {
+            $fixture.Variables[$variable] = Evaluate $fixture $policy.SelectSingleNode("/policies/outbound//set-variable[@name='$variable']").GetAttribute('value')
+        }
+        $relay = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
+        $relayed = $relay | ConvertFrom-Json
+        Assert ($relayed.status -eq $(if ($completion -in @('completed', 'incomplete')) { $completion } else { 'failed' }) -and
+            $relayed.id -eq 'resp_public' -and $relay -notmatch 'do-not-relay|resp_result') "Sanitized $completion outcome retains its public continuation without raw backend errors"
+        Assert (@($relayed.output | Where-Object type -eq 'mcp_approval_request').Count -eq $(if ($completion -eq 'completed') { 1 } else { 0 })) 'Only complete responses can offer actionable approval requests'
+        if ($completion -eq 'incomplete') { Assert ($relayed.incomplete_details.reason -eq 'max_output_tokens') 'Incomplete token-budget reason survives without internal details' }
+        if ($completion -eq 'completed') {
+            $fixture.Variables['foundryResponseId'] = 'resp_result'
+            $script:PolicyCache[$continuationKey] = Evaluate $fixture $continuationStore.GetAttribute('value')
+            foreach ($decision in @($true, $false)) {
+                $next = New-Fixture
+                $next.Request.Body.Json = @{ message = 'Tool decision'; previous_response_id = $publicId
+                    approvals = @(@{ id = 'mcpr_order'; approve = $decision }) } | ConvertTo-Json -Depth 10
+                Assert ((Run-Inbound $next $inbound) -eq 0) 'A guest can explicitly approve or reject the exact pending action without a shopper token'
+                $decisionBody = $next.Request.Body.Json | ConvertFrom-Json
+                Assert ($decisionBody.previous_response_id -eq 'resp_result' -and
+                    $decisionBody.input[0].type -eq 'mcp_approval_response' -and
+                    $decisionBody.input[0].approval_request_id -eq 'mcpr_order' -and
+                    $decisionBody.input[0].approve -eq $decision -and
+                    $decisionBody.tools[0].require_approval.never.tool_names -notcontains 'create_payment_link') 'Structured decisions are bound to the cached response and never turn off write-tool approval'
+            }
+            foreach ($badDecision in @(
+                @(),
+                @(@{ id = 'mcpr_foreign'; approve = $true }),
+                @(@{ id = 'mcpr_order'; approve = $true }, @{ id = 'mcpr_order'; approve = $true })
+            )) {
+                $next = New-Fixture
+                $request = @{ message = 'Try to bypass'; previous_response_id = $publicId }
+                if ($badDecision.Count) { $request.approvals = @($badDecision) }
+                $next.Request.Body.Json = $request | ConvertTo-Json -Depth 10
+                Assert ((Run-Inbound $next $inbound) -eq 400) 'Missing, foreign and duplicate approvals cannot bypass the pending action decision'
+            }
+            $next = New-Fixture
+            $next.Request.Body.Json = '{"message":"Approve","approvals":[{"id":"mcpr_order","approve":true}]}'
+            Assert ((Run-Inbound $next $inbound) -eq 400) 'An approval without its server-owned continuation is rejected'
+            $next = New-Fixture
+            $next.Request.Headers['X-Commerce-Assistant-Session'] = [Guid]::NewGuid().ToString()
+            $next.Request.Body.Json = @{ message = 'Approve'; previous_response_id = $publicId
+                approvals = @(@{ id = 'mcpr_order'; approve = $true }) } | ConvertTo-Json -Depth 10
+            Assert ((Run-Inbound $next $inbound) -eq 409) 'A different guest cannot approve an action from another conversation'
+        }
+    }
+    foreach ($backendStatus in @(401, 403, 404, 409, 429, 500)) {
+        $fixture = New-Fixture
+        $fixture.Response.StatusCode = $backendStatus
+        [void](Run-Inbound $fixture @($policy.SelectSingleNode('/policies/outbound/choose')))
+        Assert ($fixture.Response.StatusCode -eq $(if ($backendStatus -eq 429) { 429 } else { 502 })) "Backend $backendStatus cannot masquerade as shopper 401 or expired-conversation 409"
+    }
 
     $global:EcommerceMock.Mode = 'mock'
     $global:EcommerceMock.WrongTenant = $true
@@ -690,11 +837,12 @@ public static class ${typeName}Extensions {
     Assert-Throws { Invoke-EcommerceCapability -ConfigFile $configFile } 'diagnostics record'
     $global:EcommerceMock.LogBody = $false; $global:EcommerceMock.FailDeployment = $true
     Assert-Throws { Invoke-EcommerceCapability -ConfigFile $configFile } 'Azure CLI failed'
-    Assert (@(Get-ChildItem -LiteralPath $root -Directory -Filter '.ecommerce-runtime-*').Count -eq 0) 'Runtime artifacts are cleaned after failures'
+    Assert (@($global:EcommerceMock.RuntimeDirectories | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0) 'This test run cleans its own runtime artifacts after failures without touching concurrent deployments'
     Write-Output "PASS: $script:passed offline assertions; all Azure, identity verification and Foundry responses mocked. No live validation."
 }
 finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item Function:\az -ErrorAction SilentlyContinue
+    Remove-Item Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
     Remove-Variable EcommerceMock -Scope Global -ErrorAction SilentlyContinue
 }

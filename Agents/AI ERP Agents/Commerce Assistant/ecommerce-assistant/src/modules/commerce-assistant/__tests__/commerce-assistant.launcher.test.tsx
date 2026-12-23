@@ -5,6 +5,7 @@
 
 import { mount, shallow } from 'enzyme';
 import * as React from 'react';
+import { act } from 'react-dom/test-utils';
 
 import CommerceAssistant, { ICommerceAssistantViewProps } from '../commerce-assistant';
 import { ICommerceAssistantData } from '../commerce-assistant.data';
@@ -47,7 +48,7 @@ describe('commerce assistant launcher', () => {
     it.each([
         ['https://example.com/chat', '.ms-commerce-assistant__input'],
         ['', '.ms-commerce-assistant__close']
-    ])('moves and restores focus when toggled with endpoint %s', (endpoint, expectedFocus) => {
+    ])('moves and restores focus when toggled with endpoint %s', async (endpoint, expectedFocus) => {
         const container = document.createElement('div');
         document.body.appendChild(container);
         const props = ({
@@ -67,6 +68,8 @@ describe('commerce assistant launcher', () => {
             )
         } as unknown) as ICommerceAssistantProps<ICommerceAssistantData>;
         const wrapper = mount(<CommerceAssistant {...props} />, { attachTo: container });
+        await act(async () => Promise.resolve());
+        wrapper.update();
 
         wrapper.find('.ms-commerce-assistant__launcher').simulate('click');
         expect(document.activeElement).toBe(wrapper.find(expectedFocus).getDOMNode());

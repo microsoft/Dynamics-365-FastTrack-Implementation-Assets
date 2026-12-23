@@ -64,6 +64,12 @@
 			"type": "boolean",
 			"default": false
 		},
+		"useStorefrontCart": {
+			"friendlyName": "Synchronize the storefront cart",
+			"description": "Enable only with a restrictive shared-cart backend. Leave disabled for dynamic discovery, where the assistant manages its own cart and guest checkout through MCP.",
+			"type": "boolean",
+			"default": false
+		},
 		"className": {
 			"friendlyName": "Custom CSS class name",
 			"description": "Provide a custom css class name defined in the theme pack to target the CSS for this module",
@@ -131,12 +137,40 @@
 			"value": "The assistant is unavailable right now. Please try again."
 		},
 		"conversationUnavailableText": {
-			"comment": "Message shown when the existing conversation is unavailable and has been reset",
-			"value": "Your conversation is no longer available. It has been reset. Send your message again to start a new conversation."
+			"comment": "Message shown when a continuation expires; do not encourage replaying a transaction",
+			"value": "This conversation can no longer be continued. Earlier actions may have completed. Check the assistant-managed cart, order or payment before repeating an action. Your transcript has been kept for reference."
 		},
 		"cartRefreshErrorText": {
-			"comment": "Warns against repeating a cart mutation when its outcome or cart refresh is uncertain",
-			"value": "The assistant or cart refresh could not be completed. Check your cart before repeating a cart change."
+			"comment": "A reply was received but the optional shared storefront cart refresh failed",
+			"value": "The storefront cart could not be refreshed. Check its current contents before making another cart change."
+		},
+		"uncertainOutcomeText": {
+			"comment": "A lost response may follow a completed mutation; no automatic retry is safe",
+			"value": "The result could not be confirmed. An action may already have completed. Ask the assistant to check the assistant-managed cart or order, and check any payment, before repeating an action. Do not submit the same order or payment again."
+		},
+		"requestRejectedText": {
+			"comment": "Known pre-execution gateway rejection, distinct from an uncertain transaction",
+			"value": "This request was rejected before execution. Check your sign-in and the store configuration. No actions from this request were performed."
+		},
+		"incompleteResponseText": {
+			"comment": "A failed or incomplete response can still contain completed actions; keep its continuation",
+			"value": "The assistant did not finish this request. Some actions may already have completed. This conversation has been kept so you can check the assistant-managed cart, order or payment before repeating anything. No pending actions from this response can be approved."
+		},
+		"approvalTitle": {
+			"comment": "Accessible title for the current response's tool approval group",
+			"value": "Review requested actions"
+		},
+		"approvalConfirmationText": {
+			"comment": "Shopper confirmation explicitly binds approval to all exact tool arguments shown",
+			"value": "Review every tool and its full details below, including items, quantities, amounts, delivery and payment details. Approve all only if you authorize every listed action with these exact values. Actions may change your cart, place an order or initiate payment. Reject all to decline. Typing yes does not approve actions."
+		},
+		"approveAllText": {
+			"comment": "Explicit structured approval for every currently displayed tool call",
+			"value": "Approve all listed actions"
+		},
+		"rejectAllText": {
+			"comment": "Explicit structured rejection for every currently displayed tool call",
+			"value": "Reject all listed actions"
 		},
 		"notConfiguredText": {
 			"comment": "Message shown to authors when the APIM endpoint is missing or invalid",

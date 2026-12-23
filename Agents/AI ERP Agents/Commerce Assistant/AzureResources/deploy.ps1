@@ -403,6 +403,27 @@ if ([string]::IsNullOrWhiteSpace($ResourceGroup)) {
     $ResourceGroup = "$resourceNamePrefix-mcprg"
 }
 
+if ($deployEcommerce) {
+    $foundationTemplate = Get-Content -LiteralPath $templatePath -Raw | ConvertFrom-Json
+    $foundationModelDeploymentName = $parameterDocument.parameters.modelDeploymentName.value
+    if ($null -eq $foundationModelDeploymentName) {
+        $foundationModelDeploymentName = $foundationTemplate.parameters.modelDeploymentName.defaultValue
+    }
+    $ecommerceArguments.Defaults = @{
+        subscriptionId = '00000000-0000-4000-8000-000000000001'
+        resourceGroup = $ResourceGroup
+        apimServiceName = "$resourceNamePrefix-apim"
+        storageAccountName = $storageAccountBaseName
+        assistantContainerName = if ([string]::IsNullOrWhiteSpace($ResourceSuffix)) { 'assistant-config' } else { "assistant-config-$ResourceSuffix" }
+        foundryAccountName = "$resourceNamePrefix-foundry"
+        foundryProjectName = "$resourceNamePrefix-assistant"
+        modelDeploymentName = $foundationModelDeploymentName
+    }
+    # Validate local inputs before login, resource creation or policy/prompt publication.
+    # Only the as-yet-unselected foundation subscription and resolved names are provisional.
+    $ecommerceValidationPlan = Get-EcommerceCapabilityPlan @ecommerceArguments
+}
+
 $requiresLogin = $false
 if ($Tenant) {
     $activeTenantOutput = & az account show --query tenantId --output tsv 2>$null
@@ -428,6 +449,18 @@ if ($requiresLogin) {
 
 $subscriptionIdOutput = Invoke-AzureCli @("account", "show", "--query", "id", "--output", "tsv")
 $subscriptionId = ($subscriptionIdOutput -join "").Trim()
+
+if ($deployEcommerce) {
+    $ecommerceArguments.Defaults.subscriptionId = $subscriptionId
+    $ecommerceValidationPlan = Get-EcommerceCapabilityPlan @ecommerceArguments
+    if ($ecommerceValidationPlan.Config.Contains('tenantId')) {
+        $ecommerceAccount = ((Invoke-AzureCli @('account', 'show', '--subscription',
+            $ecommerceValidationPlan.Config.subscriptionId, '--output', 'json')) -join "`n") | ConvertFrom-Json
+        if ($ecommerceAccount.tenantId -ine $ecommerceValidationPlan.Config.tenantId -or $ecommerceAccount.state -ne 'Enabled') {
+            throw 'The enabled e-commerce subscription does not match the explicitly expected tenantId.'
+        }
+    }
+}
 
 $null = & az group show --name $ResourceGroup --query id --output none 2>$null
 $resourceGroupExists = $LASTEXITCODE -eq 0
@@ -580,9 +613,7 @@ if ($deployEcommerce) {
         assistantContainerName = $runtimeParameters.parameters.assistantContainerName.value
         foundryAccountName = $foundryAccountName
         foundryProjectName = $runtimeParameters.parameters.foundryProjectName.value
-    }
-    if ($outputs.PSObject.Properties['modelDeploymentName']) {
-        $ecommerceArguments.Defaults.modelDeploymentName = $outputs.modelDeploymentName.value
+        modelDeploymentName = $foundationModelDeploymentName
     }
     Invoke-EcommerceCapability @ecommerceArguments
 }

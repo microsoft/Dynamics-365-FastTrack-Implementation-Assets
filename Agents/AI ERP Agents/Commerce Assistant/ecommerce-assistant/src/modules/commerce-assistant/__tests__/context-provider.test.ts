@@ -4,7 +4,7 @@
  */
 
 import { IRequestContext } from '@msdyn365-commerce/core-internal/dist/types/interfaces/context/IRequestContext';
-import { getAssistantContext } from '../services/context-provider';
+import { getAssistantContext, getAssistantConversationContextKey, getAssistantShopperIdentity } from '../services/context-provider';
 
 const request = ({
     apiSettings: {
@@ -80,6 +80,29 @@ const jsonContext = (value: IRequestContext, hasShopperToken: boolean): object =
     JSON.parse(JSON.stringify(getAssistantContext(value, hasShopperToken)));
 
 describe('Commerce Assistant context provider', () => {
+    it('keeps page navigation out of reset keys, while retaining store/domain isolation', () => {
+        const key = getAssistantConversationContextKey(request);
+        expect(
+            getAssistantConversationContextKey({
+                ...request,
+                canonicalUrl: 'https://store.example.test/order-confirmation',
+                urlTokens: { pageType: 'OrderConfirmation' }
+            })
+        ).toBe(key);
+        expect(getAssistantConversationContextKey({ ...request, canonicalDomain: 'other.example.test' })).not.toBe(key);
+        expect(getAssistantConversationContextKey({ ...request, apiSettings: { ...request.apiSettings, channelId: 123 } })).not.toBe(key);
+    });
+
+    it('uses issuer and subject for local continuity, never token expiry or signature bytes', () => {
+        const token = (iss: string, sub: string, exp: number): string => `header.${btoa(JSON.stringify({ iss, sub, exp }))}.signature`;
+        const key = getAssistantShopperIdentity(token('issuer', 'shopper', 1));
+        expect(getAssistantShopperIdentity(token('issuer', 'shopper', 2))).toBe(key);
+        expect(getAssistantShopperIdentity(token('other-issuer', 'shopper', 1))).not.toBe(key);
+        expect(getAssistantShopperIdentity(token('issuer', 'other-shopper', 1))).not.toBe(key);
+        expect(getAssistantShopperIdentity()).not.toBe(key);
+        expect(getAssistantShopperIdentity('opaque-1')).not.toBe(getAssistantShopperIdentity('opaque-2'));
+    });
+
     it('selects store and customer fields without cart data, credentials or raw sensitive data', () => {
         const context = jsonContext(request, true);
         expect(context).toEqual({

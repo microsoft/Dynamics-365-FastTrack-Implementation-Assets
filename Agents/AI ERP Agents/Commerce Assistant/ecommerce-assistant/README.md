@@ -18,6 +18,25 @@ It reuses your **existing** Commerce Assistant backend, adds **one new API** and
 | Shopper prompt saved as a new file `ecommerce/<hash>/…` in the existing private container | POS prompt, Storage, Foundry, Search and role assignments |
 | The `commerce-assistant` storefront module and one Site Builder fragment | The POS chat API (unless you also pass POS values) |
 
+## Deployment components
+
+![Ecommerce assistant module calling API Management and Microsoft Foundry, with private instructions in Blob Storage and Commerce MCP tools hosted in the Commerce environment](docs/images/01-ecommerce-deployment-components.png)
+
+The **ecommerce-assistant module** calls APIM, which validates supplied shopper access
+tokens and calls Foundry using managed identity. Foundry invokes the **Commerce MCP
+server hosted in your Commerce environment**. The validated shopper token is included
+only in that fixed MCP tool configuration; it is not the credential used to call
+Foundry. Approved guest requests omit the MCP authorization header.
+
+APIM reads the assistant instructions from private Blob Storage. This diagram shows
+the e-commerce chat flow only, not a POS integration or a separate MCP hosting service.
+Each API configuration selects its own storefront channel and prompt. Use distinct
+`apiId` values, such as `commerce-assistant-ecommerce-b2c` and
+`commerce-assistant-ecommerce-other-store`, to deploy separate storefront APIs
+on the same APIM with the same MCP host. A separately reviewed `promptPath`
+can select different instructions. Commerce determines guest/customer tool
+availability; review the target channel's actual permissions before enabling discovery.
+
 ## The 6 steps
 
 1. [Turn on MCP in LCS](#step-1--turn-on-commerce-mcp-in-lcs)
@@ -115,6 +134,11 @@ Optional e-commerce API: https://<apim-name>.azure-api.net/commerce-assistant-ec
 
 > 💡 **Adding another storefront later?** Rerun step 3 with **every** origin you need:
 > `.\deploy.ps1 -EcommerceConfigFile .\ecommerce.local.json -StorefrontOrigins @("https://www.contoso.com", "https://b2b.contoso.com")`
+>
+> Those storefronts must use the **same configured Commerce endpoint and online channel**.
+> A different storefront channel needs a separate configuration with a distinct
+> `apiId`. Rerunning the same API ID updates that API; adding CORS origins alone
+> does not create another API or change its storefront channel guard.
 
 ---
 
@@ -136,6 +160,8 @@ First make sure the `commerce-assistant` module is in your deployed e-commerce p
 **✅ Done when** the chat button shows on every page that uses the header.
 
 > 🔁 Each site is separate (for example B2C and B2B). Repeat Steps 4 and 5 for each one.
+> Reuse an endpoint only for sites on its configured channel; use a separate
+> channel-bound backend for sites on a different channel.
 
 ---
 
@@ -161,6 +187,16 @@ More: [Manage CSP on Microsoft Learn](https://learn.microsoft.com/en-us/dynamics
 1. Open the **live storefront** (not the Site Builder preview).
 2. Select the chat button and ask: *"Show me jackets."*
 3. You should see products.
+4. For a tool action requiring approval, inspect its name and arguments in the
+   confirmation controls and explicitly approve or reject it. Product browsing
+   does not need approval for the reviewed read-only tools.
+
+Discovery mode uses an **assistant-managed cart**; the module does not need to
+pass a cart ID. A hosted payment link is not proof of order placement. After
+external checkout, use the actual confirmation number from the confirmation
+page/email if no receipt reached the chat. Guest order lookup also requires the
+order email requested by Commerce; signed-in order lookup uses the validated
+shopper token and the tools available for that shopper.
 
 | What you see | What to do |
 | --- | --- |

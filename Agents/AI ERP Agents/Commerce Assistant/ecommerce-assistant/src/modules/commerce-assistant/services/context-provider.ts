@@ -96,7 +96,7 @@ export const getAssistantRequestContext = (
     const imageBase = asString(context?.apiSettings?.baseImageUrl);
     const baseImageUrl =
         imageBase &&
-        /^https:\/\/images-[a-z0-9-]+\.cms\.commerce\.dynamics\.com\/cms\/api\/[A-Za-z0-9_-]+\/imageFileData\/(?:search\?fileName=\/)?$/.test(
+        /^https:\/\/images-[a-z0-9-]+\.cms\.commerce\.dynamics\.com\/cms\/api\/[A-Za-z0-9_-]+\/imageFileData\/(?:search(?:\?fileName=\/)?)?$/.test(
             imageBase
         )
             ? imageBase
@@ -230,10 +230,33 @@ export const getAssistantContext = (request: IRequestContext, hasShopperToken: b
     };
 };
 
-export const getAssistantConversationContextKey = (request: IRequestContext, hasShopperToken: boolean): string => {
+export const getAssistantConversationContextKey = (request: IRequestContext): string => {
     // Keep local reset detection separate from the gateway's request-context allowlist.
-    const context = getAssistantContext(request, hasShopperToken);
+    // Shopper identity is checked separately; profile hydration/renewal is not a store change.
+    const context = getAssistantContext(request, false);
     delete context.currentPage;
     delete context.currentProduct;
+    delete context.canonicalUrl;
     return JSON.stringify(context);
+};
+
+// This is only a local reset key, never authentication or authorization.
+export const getAssistantShopperIdentity = (token?: string): string => {
+    if (!token) {
+        return 'guest';
+    }
+
+    try {
+        const encoded = token
+            .split('.')[1]
+            .replace(/-/g, '+')
+            .replace(/_/g, '/');
+        const claims = JSON.parse(atob(encoded + '='.repeat((4 - (encoded.length % 4)) % 4))) as { iss?: unknown; sub?: unknown };
+        if (typeof claims.iss === 'string' && claims.iss && typeof claims.sub === 'string' && claims.sub) {
+            return JSON.stringify([claims.iss, claims.sub]);
+        }
+    } catch {
+        // An opaque/malformed token cannot prove continuity; isolate conservatively.
+    }
+    return `opaque:${token}`;
 };
