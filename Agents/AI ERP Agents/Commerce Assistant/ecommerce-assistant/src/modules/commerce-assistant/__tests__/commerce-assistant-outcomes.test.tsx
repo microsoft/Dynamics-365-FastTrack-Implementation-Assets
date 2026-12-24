@@ -14,6 +14,7 @@ import { readConversationSession, writeConversationSession } from '../services/c
 
 jest.mock('@msdyn365-commerce/global-state', () => ({ getCartState: jest.fn() }));
 jest.mock('../services/conversation-session', () => ({
+    ...jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session'),
     getConversationStorageKeyAsync: async (scope: string) => scope,
     readConversationSession: jest.fn(),
     writeConversationSession: jest.fn()
@@ -174,13 +175,15 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         });
         const renderer = await mount(propsFor(token('shopper'), true));
         await send(renderer, 'Place the order');
-        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.requestRejectedText);
+        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(
+            status === 429 || status === 503 ? resources.genericErrorText : resources.requestRejectedText
+        );
         expect(refreshCart).not.toHaveBeenCalled();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(false);
     });
 
-    it.each([400, 401, 403, 422, 429, 503])('keeps HTTP %s without pre-execution proof uncertain', async status => {
+    it.each([400, 401, 403, 409, 422, 429, 503])('keeps HTTP %s without pre-execution proof uncertain', async status => {
         fetchMock.mockResolvedValue({ ok: false, status, text: async () => '{"error":"Request failed"}' });
         const renderer = await mount(propsFor(token('shopper')));
         await send(renderer, 'Place the order');
@@ -189,18 +192,61 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('resets an obsolete conversation without replaying the shopper confirmation', async () => {
+    it('retains a proven pre-execution 409 continuation for explicit recovery without automatic replay', async () => {
         const renderer = await mount(propsFor());
         await send(renderer, 'Checkout');
-        fetchMock.mockResolvedValue({ ok: false, status: 409, text: async () => '{"error":"Expired conversation"}' });
+        const guestSession = fetchMock.mock.calls[0][1].headers['X-Commerce-Assistant-Session'];
+        fetchMock.mockResolvedValue({
+            ok: false,
+            status: 409,
+            text: async () => '{"error":{"code":"gateway_pre_execution_rejected","message":"Conversation unavailable"}}'
+        });
         await send(renderer, 'Yes, those details are correct');
         expect(renderer.root.findAllByType('pre')).toHaveLength(0);
-        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.conversationUnavailableText);
+        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.genericErrorText);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
         fetchMock.mockResolvedValue(response('new', [message('No transaction replayed')], 'completed'));
         await send(renderer, 'Check the outcome without repeating checkout');
-        expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBeUndefined();
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBe('public-1');
+        expect(fetchMock.mock.calls[2][1].headers['X-Commerce-Assistant-Session']).toBe(guestSession);
         expect(JSON.parse(fetchMock.mock.calls[2][1].body).approvals).toBeUndefined();
         expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('allows explicit New chat after a proven stale continuation without replaying an action', async () => {
+        const renderer = await mount(propsFor());
+        await send(renderer, 'Checkout');
+        fetchMock.mockResolvedValue({
+            ok: false,
+            status: 409,
+            text: async () => '{"error":{"code":"gateway_pre_execution_rejected","message":"Conversation unavailable"}}'
+        });
+        await send(renderer, 'Check the outcome');
+        await act(async () => renderer.root.findByProps({ className: 'ms-commerce-assistant__new-chat' }).props.onClick());
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        fetchMock.mockResolvedValue(response('fresh', [message('New conversation')], 'completed'));
+        await send(renderer, 'Find boots');
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBeUndefined();
+    });
+
+    it('makes the scrollable transcript keyboard focusable', async () => {
+        const renderer = await mount(propsFor());
+        expect(renderer.root.findByProps({ role: 'log' }).props.tabIndex).toBe(0);
+    });
+
+    it.each([false, true])('does not create new uncertainty during an abandoned SDK cart lookup (prior=%s)', async prior => {
+        let finish: (value: object) => void = () => undefined;
+        (getCartState as jest.Mock).mockImplementation(() => new Promise(resolve => (finish = resolve)));
+        (readConversationSession as jest.Mock).mockReturnValue({ uncertain: prior });
+        const renderer = await mount(propsFor(token('shopper'), true));
+        await send(renderer, 'Place the order');
+        const localized = propsFor(token('shopper'), true);
+        localized.context.request.locale = 'fr-FR';
+        await act(async () => renderer.update(<CommerceAssistant {...localized} />));
+        await act(async () => finish({ cart: { Id: 'shared-cart' } }));
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(prior ? 1 : 0);
+        expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1]?.uncertain === true).toBe(prior);
     });
 
     it.each(['locale', 'currency', 'guest-locale', 'guest-currency', 'shopper', 'store', 'endpoint'])(
@@ -263,7 +309,9 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         [undefined, 'locale'],
         [undefined, 'currency'],
         [token('shopper'), 'locale'],
-        [token('shopper'), 'currency']
+        [token('shopper'), 'currency'],
+        [undefined, 'navigation'],
+        [token('shopper'), 'navigation']
     ])('restores only the warning across a full-page %s / %s change', async (credential, change) => {
         const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
         (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
@@ -276,8 +324,14 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         const next = propsFor(credential);
         if (change === 'locale') {
             next.context.request.locale = 'fr-FR';
-        } else {
+        } else if (change === 'currency') {
             next.context.request.channel = ({ Currency: 'EUR' } as unknown) as typeof next.context.request.channel;
+        } else {
+            Object.assign(next.context.request, {
+                textDirection: 'rtl',
+                sitePath: '/fr',
+                app: { routes: { cart: { destinationUrl: '/fr/cart' } } }
+            });
         }
         const second = await mount(next);
         expect(second.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.uncertainOutcomeText);
@@ -298,6 +352,7 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
             text: async () => '{"error":{"code":"gateway_pre_execution_rejected","message":"Request rejected"}}'
         });
         await send(first, 'Check order status without placing another order');
+        expect(first.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
         const snapshot = (writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1];
         expect(snapshot.uncertain).toBe(true);
         await act(async () => first.unmount());
@@ -331,7 +386,7 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
     });
 
     it.each([undefined, token('shopper')])(
-        'restores only opaque handles after a checkout-page remount for %s',
+        'restores the displayed turn with its matching handles after a checkout-page remount for %s',
         async authorizationToken => {
             fetchMock.mockResolvedValue(
                 response('checkout-public-id', [message('Hosted checkout link, not an order receipt')], 'completed')
@@ -341,12 +396,14 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
             await send(first, 'Get checkout link');
             const snapshot = (writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1];
             expect(snapshot.responseId).toBe('checkout-public-id');
-            expect(JSON.stringify(snapshot)).not.toMatch(/Hosted checkout|shopper|payment|amount|token|arguments/i);
+            expect(snapshot.lastAssistantTurn.text).toBe('Hosted checkout link, not an order receipt');
+            expect(JSON.stringify(snapshot)).not.toMatch(/shopper|payment|amount|token|arguments/i);
             await act(async () => first.unmount());
             (readConversationSession as jest.Mock).mockReturnValue(snapshot);
             const nextProps = propsFor(authorizationToken);
             nextProps.context.request.canonicalUrl = 'https://store.example.test/order-confirmation';
             const second = await mount(nextProps);
+            expect(JSON.stringify(second.toJSON())).toContain('Hosted checkout link, not an order receipt');
             await send(second, 'What is my order status?');
             expect(JSON.parse(fetchMock.mock.calls[1][1].body).previous_response_id).toBe('checkout-public-id');
             if (!authorizationToken) {
@@ -354,6 +411,22 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
             }
         }
     );
+
+    it('restores a pending catalog choice visibly before enabling a same-scope continuation', async () => {
+        const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+        (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+        (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+        fetchMock.mockResolvedValue(response('chooser', [message('Choose a catalog:\n1. First Catalog\n2. Second Catalog')], 'completed'));
+        const props = propsFor(token('shopper'));
+        const first = await mount(props);
+        await send(first, 'Reorder');
+        await act(async () => first.unmount());
+        const second = await mount(props);
+        expect(JSON.stringify(second.toJSON())).toContain('Second Catalog');
+        expect(second.root.findByType('input').props.disabled).toBe(false);
+        await send(second, '2');
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body).previous_response_id).toBe('chooser');
+    });
 
     it('never renders or persists technical controls returned by an obsolete gateway', async () => {
         fetchMock.mockResolvedValue(

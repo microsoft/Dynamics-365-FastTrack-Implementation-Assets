@@ -3,11 +3,20 @@
  * All rights reserved. See LICENSE in the project root for license information.
  */
 
+export interface IAssistantTurn {
+    responseId: string;
+    text: string;
+    expiresAt: number;
+}
+
 export interface IAssistantSession {
     responseId?: string;
     guestSessionId?: string;
     uncertain?: boolean;
+    lastAssistantTurn?: IAssistantTurn;
 }
+
+export const ASSISTANT_TURN_TTL_MS: number = 60 * 60 * 1000;
 
 const ACTIVE_SESSION_KEY = 'commerce-assistant:active';
 const ACTIVE_OUTCOME_KEY = 'commerce-assistant:active-outcome';
@@ -20,8 +29,30 @@ const activateSession = (key: string, activeKey: string = ACTIVE_SESSION_KEY): v
     window.sessionStorage.setItem(activeKey, key);
 };
 
-// Tab-scoped continuity only. Never store transcripts, tokens, tool arguments or receipts.
+// One bounded displayed assistant turn accompanies its matching handle, never a full transcript or raw SDK state.
+// Tab-scoped restoration expires after one hour; tokens and tool arguments are never selected for storage.
 // The backend remains authoritative for the opaque continuation's shopper/channel binding.
+export const getRestorableAssistantTurn = (session?: IAssistantSession): IAssistantTurn | undefined => {
+    const turn = session?.lastAssistantTurn;
+    const now = Date.now();
+    if (
+        typeof session?.responseId !== 'string' ||
+        !session.responseId ||
+        session.responseId.length > 2048 ||
+        !turn ||
+        turn.responseId !== session.responseId ||
+        typeof turn.text !== 'string' ||
+        !turn.text.trim() ||
+        turn.text.length > 32768 ||
+        !Number.isSafeInteger(turn.expiresAt) ||
+        turn.expiresAt <= now ||
+        turn.expiresAt > now + ASSISTANT_TURN_TTL_MS
+    ) {
+        return undefined;
+    }
+    return { responseId: turn.responseId, text: turn.text, expiresAt: turn.expiresAt };
+};
+
 export const getConversationStorageKeyAsync = async (scope: string): Promise<string | undefined> => {
     try {
         const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(scope));
@@ -48,8 +79,14 @@ export const readConversationSession = (key?: string, outcomeKey?: string): IAss
             return uncertain ? { uncertain: true } : undefined;
         }
         const session = JSON.parse(value) as IAssistantSession;
+        const lastAssistantTurn = getRestorableAssistantTurn(session);
+        if (!lastAssistantTurn && key) {
+            // Legacy, expired or malformed state cannot restore a chooser without its visible choices.
+            window.sessionStorage.removeItem(key);
+        }
         return {
-            responseId: typeof session.responseId === 'string' && session.responseId.length <= 2048 ? session.responseId : undefined,
+            responseId: lastAssistantTurn?.responseId,
+            lastAssistantTurn,
             guestSessionId:
                 typeof session.guestSessionId === 'string' && /^[a-f0-9-]{36}$/.test(session.guestSessionId)
                     ? session.guestSessionId
@@ -77,10 +114,16 @@ export const writeConversationSession = (key: string | undefined, session?: IAss
         }
         if (session) {
             activateSession(key);
+            const lastAssistantTurn = getRestorableAssistantTurn(session);
             // Explicit projection prevents accidentally persisting new sensitive state fields.
             window.sessionStorage.setItem(
                 key,
-                JSON.stringify({ responseId: session.responseId, guestSessionId: session.guestSessionId, uncertain: session.uncertain })
+                JSON.stringify({
+                    responseId: lastAssistantTurn?.responseId,
+                    lastAssistantTurn,
+                    guestSessionId: session.guestSessionId,
+                    uncertain: session.uncertain
+                })
             );
         } else {
             window.sessionStorage.removeItem(key);

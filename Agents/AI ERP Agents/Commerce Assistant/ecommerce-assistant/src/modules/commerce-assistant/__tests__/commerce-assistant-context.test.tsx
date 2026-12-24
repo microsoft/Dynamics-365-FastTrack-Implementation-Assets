@@ -145,11 +145,16 @@ describe('Commerce Assistant conversation context', () => {
         });
         await act(async () => {
             renderer.root.findByType('input').props.onChange({ target: { value: 'New draft' } });
-            finish({ ok: false, status: 409, statusText: 'Conflict', text: async () => '{}' });
+            finish({
+                ok: false,
+                status: 409,
+                statusText: 'Conflict',
+                text: async () => '{"error":{"code":"gateway_pre_execution_rejected","message":"Conversation unavailable"}}'
+            });
         });
         expect(renderer.root.findByType('input').props.value).toBe('New draft');
         expect(JSON.stringify(renderer.toJSON())).toContain('Failed question');
-        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('Conversation reset.');
+        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('Error');
     });
 
     it('restores allowlisted storefront context and starts a new conversation when the store changes', async () => {
@@ -358,7 +363,7 @@ describe('Commerce Assistant conversation context', () => {
         expect(renderer.root.findByType('span').children.join('')).toContain('4,000');
     });
 
-    it('dismisses an expired continuation without preparing a transaction replay', async () => {
+    it('keeps an unproven 409 uncertain without discarding its continuation or automatically replaying', async () => {
         fetchMock
             .mockResolvedValueOnce({ ok: true, text: async () => '{"id":"reply-1","output":[]}' })
             .mockResolvedValueOnce({
@@ -374,6 +379,7 @@ describe('Commerce Assistant conversation context', () => {
             resources: {
                 greetingText: 'Hello',
                 genericErrorText: 'Error',
+                uncertainOutcomeText: 'Previous action unknown.',
                 inputLimitText: 'Maximum 4,000 characters per message.',
                 conversationUnavailableText: 'Your conversation was reset. Send your message again.'
             },
@@ -404,7 +410,7 @@ describe('Commerce Assistant conversation context', () => {
         await send('First question');
         await send('Follow-up question');
 
-        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('Your conversation was reset.');
+        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('Previous action unknown.');
         expect(renderer.root.findByType('input').props.value).toBe('');
 
         await act(async () => {
@@ -416,7 +422,7 @@ describe('Commerce Assistant conversation context', () => {
         expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string).previous_response_id).toBe('reply-1');
         const restartedRequest = JSON.parse(fetchMock.mock.calls[2][1]?.body as string);
         expect(restartedRequest).toMatchObject({ message: 'Check the order before I repeat anything' });
-        expect(restartedRequest.previous_response_id).toBeUndefined();
+        expect(restartedRequest.previous_response_id).toBe('reply-1');
     });
 
     it.each([undefined, 'shopper-token'])(

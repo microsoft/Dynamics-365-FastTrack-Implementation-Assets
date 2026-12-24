@@ -108,9 +108,14 @@ Edit `ecommerce.local.json`. Git ignores it, so your values stay local.
 | `mcpServerUrl` | The URL from Step 1 |
 | `storefrontOrigins` | Your **storefront** address, scheme and host only, e.g. `["https://www.contoso.com"]`. Not the Site Builder URL. No path, no trailing `/`. |
 | `enableGuestAccess` | `true` lets signed-out shoppers chat |
+| `discoverTools` | Keep `true` for full native tool discovery; required for business mode. |
 | `identityProfiles` | Verified shopper access-token settings (Azure AD B2C or External ID). See [Shopper sign-in](#shopper-sign-in). |
 
 Keep the other settings as they are in the example.
+
+With discovery enabled, `authenticatedTools` is **not an enforced allowlist**.
+Consumer guest `allowedTools` is also ignored; business guests retain the fixed
+public-product subset. Use restrictive mode only for consumer tool allowlisting.
 
 ### Shopper sign-in
 
@@ -251,13 +256,18 @@ The assistant-managed cart is separate from the storefront mini-cart. If an
 action's outcome is uncertain, check the actual cart/order before retrying.
 A lost first response is not durably recoverable by this sample.
 
+Tab-scoped browser storage retains matching handles and one assistant turn
+(at most 32,768 characters, restorable for one hour), not tokens, raw SDK context
+or full chat history. Legacy, invalid or expired records start fresh rather than
+restore hidden catalog choices.
+
 | What you see | What to do |
 | --- | --- |
 | CSP error in the browser console | Do Step 5 for **this** site |
 | CORS error | `storefrontOrigins` must match the storefront address exactly. Fix it and rerun Step 3. |
 | `401` | The shopper token was rejected. Check `identityProfiles` and [Shopper sign-in](#shopper-sign-in). |
 | Signed-out shoppers get no answer | Set `enableGuestAccess` to `true` and rerun Step 3 |
-| `409` | Start a new chat |
+| `409` | For a proven pre-execution cache miss, wait briefly and retry with the retained conversation. If it persists, use **New chat**. Never replay an uncertain action automatically. |
 | `429` | Honor `Retry-After`. Check uncertain cart/order outcomes before retrying an action. |
 | No chat button | Check the header fragment is published and the package is deployed |
 

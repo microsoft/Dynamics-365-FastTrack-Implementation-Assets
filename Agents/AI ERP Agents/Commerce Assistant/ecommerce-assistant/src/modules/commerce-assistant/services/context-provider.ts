@@ -250,6 +250,9 @@ export const getAssistantConversationContextKey = (request: IRequestContext, ign
     if (ignoreLocaleCurrency) {
         delete context.locale;
         delete context.currency;
+        delete context.textDirection;
+        delete context.sitePath;
+        delete context.routes;
     }
     return JSON.stringify(context);
 };

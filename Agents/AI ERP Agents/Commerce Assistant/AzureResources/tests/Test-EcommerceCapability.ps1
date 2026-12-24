@@ -316,6 +316,41 @@ try {
     $businessConfig.apiId = 'commerce-assistant-ecommerce-b2b'
     $businessConfig.shopperMode = 'business'
     $businessPlan = New-EcommerceCapabilityPlan $businessConfig
+    foreach ($discoverySetting in @('false', 'omitted')) {
+        $badBusiness = Copy-Config $businessConfig
+        if ($discoverySetting -eq 'false') { $badBusiness.discoverTools = $false } else { $badBusiness.Remove('discoverTools') }
+        $callsBeforeInvalidPlan = $global:EcommerceMock.Calls.Count
+        Assert-Throws { New-EcommerceCapabilityPlan $badBusiness } 'business requires discoverTools = true'
+        $badBusinessFile = Join-Path $work "business-discovery-$discoverySetting.json"
+        $badBusiness | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $badBusinessFile
+        Assert-Throws { Invoke-EcommerceCapability -ConfigFile $badBusinessFile -PlanOnly } 'business requires discoverTools = true'
+        Assert-Throws { Invoke-EcommerceCapability -ConfigFile $badBusinessFile } 'business requires discoverTools = true'
+        Assert ($global:EcommerceMock.Calls.Count -eq $callsBeforeInvalidPlan) 'Invalid business discovery configuration is rejected during offline planning, before any Azure reads or writes'
+    }
+    foreach ($warningCase in @(
+        @{ Mode = 'consumer'; Discovery = $true; Lists = @('authenticatedTools'); Ignored = @('authenticatedTools') },
+        @{ Mode = 'consumer'; Discovery = $true; Lists = @('allowedTools'); Ignored = @('allowedTools') },
+        @{ Mode = 'consumer'; Discovery = $true; Lists = @('authenticatedTools', 'allowedTools'); Ignored = @('authenticatedTools', 'allowedTools') },
+        @{ Mode = 'consumer'; Discovery = $true; Lists = @(); Ignored = @() },
+        @{ Mode = 'business'; Discovery = $true; Lists = @('authenticatedTools', 'allowedTools'); Ignored = @('authenticatedTools') },
+        @{ Mode = 'consumer'; Discovery = $false; Lists = @('authenticatedTools', 'allowedTools'); Ignored = @() }
+    )) {
+        $warningConfig = Copy-Config $config
+        $warningConfig.shopperMode = $warningCase.Mode
+        $warningConfig.discoverTools = $warningCase.Discovery
+        foreach ($list in $warningCase.Lists) { $warningConfig[$list] = @('get_product_by_id') }
+        $callsBeforeWarningPlan = $global:EcommerceMock.Calls.Count
+        $planningOutput = @(New-EcommerceCapabilityPlan $warningConfig 3>&1)
+        $planningWarnings = @($planningOutput | Where-Object { $_ -is [Management.Automation.WarningRecord] })
+        $warningPlan = $planningOutput | Where-Object { $_ -isnot [Management.Automation.WarningRecord] }
+        Assert ($planningWarnings.Count -eq $warningCase.Ignored.Count) "Offline $($warningCase.Mode) discovery=$($warningCase.Discovery) planning warns once per ignored provided list ($($planningWarnings.Count) actual, $($warningCase.Ignored.Count) expected)"
+        foreach ($list in $warningCase.Ignored) {
+            Assert (@($planningWarnings | Where-Object { "$_" -match "$list is ignored" -and
+                "$_" -match 'Native MCP discovery imports the full tool inventory' -and
+                "$_" -match 'Commerce still authorizes each action' }).Count -eq 1) "Planning warning explains that $list is not a discovery allowlist or an entitlement grant"
+        }
+        Assert ($warningPlan.Policy -and $global:EcommerceMock.Calls.Count -eq $callsBeforeWarningPlan) 'Ignored-list warnings do not prevent valid offline planning or cause Azure calls'
+    }
     $exampleBusiness = Get-Content -LiteralPath (Join-Path $root 'ecommerce.config.example.json') -Raw | ConvertFrom-Json -AsHashtable
     foreach ($key in $config.Keys) {
         if ($exampleBusiness[$key] -is [string] -and $exampleBusiness[$key].Contains('<')) { $exampleBusiness[$key] = $config[$key] }
@@ -977,6 +1012,31 @@ public static class ${typeName}Extensions {
         Assert ((Run-Inbound $unselectedFixture $businessInbound) -eq 0 -and
             ($unselectedFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'Ambiguous names, invalid indices, invented catalogs and outlet switches do not release product/cart tools'
     }
+    foreach ($ambiguousChoice in @('First Catalog', 'select First Catalog', 'use First Catalog', 'catalog 22', 'select catalog 22', 'use catalog 22')) {
+        $ambiguousFixture = New-Fixture
+        $ambiguousFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $ambiguousFixture.Request.Body.Json = @{ message = $ambiguousChoice; previous_response_id = 'resp_catalogchoice' } | ConvertTo-Json
+        Assert ((Run-Inbound $ambiguousFixture $businessInbound) -eq 0 -and
+            ($ambiguousFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'An ambiguous active name/ID keeps dependent tools gated'
+        $ambiguousState = $ambiguousFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+        Assert ($ambiguousState.showChoices -and $ambiguousState.awaitingChoice -and
+            $ambiguousState.options.Count -eq 3 -and -not $ambiguousState.selected) 'Duplicate catalog names or IDs across outlets retain all contextual options for redisplay'
+        $ambiguousFixture.Response.Body.Json = '{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Which outlet do you mean?"}]}]}'
+        $ambiguousFixture.Variables['businessCatalogState'] = Evaluate $ambiguousFixture $catalogStateExpression
+        $ambiguousFixture.Variables['publicResponseId'] = 'resp_ambiguouscatalog'
+        $ambiguousFixture.Variables['foundryResponseId'] = 'resp_ambiguous'
+        $ambiguousReply = (Evaluate $ambiguousFixture $businessRelayExpression) | ConvertFrom-Json
+        Assert (($ambiguousFixture.Variables['businessCatalogState'] | ConvertFrom-Json).awaitingChoice -and
+            $ambiguousReply.output[0].content[0].text -match '1\. First Catalog.*12345' -and
+            $ambiguousReply.output[0].content[0].text -match '3\. First Catalog.*67890') 'A completed clarification with no rediscovery re-renders the contextual chooser and keeps it active'
+        $script:PolicyCache[(Evaluate $ambiguousFixture $businessStore.GetAttribute('key'))] = Evaluate $ambiguousFixture $businessStore.GetAttribute('value')
+        $disambiguatedFixture = New-Fixture
+        $disambiguatedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $disambiguatedFixture.Request.Body.Json = '{"message":"3","previous_response_id":"resp_ambiguouscatalog"}'
+        Assert ((Run-Inbound $disambiguatedFixture $businessInbound) -eq 0 -and
+            -not ($disambiguatedFixture.Request.Body.Json | ConvertFrom-Json).PSObject.Properties['tool_choice'] -and
+            ($disambiguatedFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected.channelId -eq '67890') 'The redisplayed index selects the intended outlet without another entitlement/catalog request'
+    }
     $selectedFixture.Variables['publicResponseId'] = 'resp_selectedcatalog'
     $selectedFixture.Variables['foundryResponseId'] = 'resp_selected'
     $script:PolicyCache[(Evaluate $selectedFixture $businessStore.GetAttribute('key'))] = Evaluate $selectedFixture $businessStore.GetAttribute('value')
@@ -984,7 +1044,10 @@ public static class ${typeName}Extensions {
         'Switch to the New York outlet', 'Use the Berlin channel', 'Switch to the Berlin catalog',
         'Use catalog 22', 'Switch to the Berlin outlet and reorder my last purchase',
         'Please use catalog 22 and reorder my last purchase', 'Find my last purchase, then use catalog 22 to reorder',
-        'Show my last order; switch to the Berlin outlet and reorder it', 'Use the Berlin channel, then find boots')) {
+        'Show my last order; switch to the Berlin outlet and reorder it', 'Use the Berlin channel, then find boots',
+        'I want to switch to the Berlin outlet', 'Use outlet Berlin', 'Select Berlin outlet',
+        'We need to use outlet Berlin', 'I would like to select Berlin outlet', 'Please select Berlin outlet',
+        'Use outlet New York', 'Use outlet Berlin and reorder my last purchase')) {
         $switchedFixture = New-Fixture
         $switchedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $switchedFixture.Request.Body.Json = @{ message = $switchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1008,6 +1071,44 @@ public static class ${typeName}Extensions {
             ($staleChoiceFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools' -and
             -not ($staleChoiceFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected) 'An old catalog name cannot undo a named switch before fresh discovery and choice'
     }
+    $refreshedCatalogCall = @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'completed'
+        arguments = '{"channelId":67890}'; output = '{"catalogs":[{"catalogId":99,"name":"Fresh Berlin Catalog"}]}' }
+    foreach ($distributorRefresh in @(
+        $null,
+        @{ type = 'mcp_call'; server_label = 'other-server'; name = 'get_distributors'; status = 'completed'; output = '{"distributors":[{"channelId":67890}]}' },
+        @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_distributors'; status = 'failed'; output = '{"distributors":[{"channelId":67890}]}' },
+        @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_distributors'; status = 'completed'; error = @{ code = 'denied' }; output = '{"distributors":[{"channelId":67890}]}' }
+    )) {
+        $refreshFixture = New-Fixture
+        $refreshFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $refreshFixture.Request.Body.Json = '{"message":"Switch to the Berlin outlet","previous_response_id":"resp_selectedcatalog"}'
+        Assert ((Run-Inbound $refreshFixture $businessInbound) -eq 0 -and
+            ($refreshFixture.Variables['businessCatalogState'] | ConvertFrom-Json).channels.Count -eq 0) 'An outlet switch clears learned distributor eligibility before any subsequent tool result is considered'
+        $refreshOutput = @($refreshedCatalogCall)
+        if ($null -ne $distributorRefresh) { $refreshOutput = @($distributorRefresh, $refreshedCatalogCall) }
+        $refreshFixture.Response.Body.Json = @{ output = $refreshOutput } | ConvertTo-Json -Depth 20
+        $refreshFixture.Variables['businessCatalogState'] = Evaluate $refreshFixture $catalogStateExpression
+        $refreshState = $refreshFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+        Assert ($refreshState.channels.Count -eq 1 -and $refreshState.channels[0] -eq '12345' -and
+            $refreshState.options.Count -eq 0 -and -not $refreshState.selected -and -not $refreshState.awaitingChoice) 'Old learned-channel catalog results cannot recreate choices without fresh successful discovery from the Commerce server'
+    }
+    $refreshFixture.Response.Body.Json = @{ output = @(
+        @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_distributors'; status = 'completed'; output = '{"distributors":[{"channelId":67890}]}' },
+        $refreshedCatalogCall
+    ) } | ConvertTo-Json -Depth 20
+    $refreshFixture.Variables['businessCatalogState'] = Evaluate $refreshFixture $catalogStateExpression
+    $refreshState = $refreshFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+    Assert ($refreshState.channels -contains '67890' -and $refreshState.options.Count -eq 1 -and
+        $refreshState.awaitingChoice -and -not $refreshState.selected) 'Fresh successful Commerce distributor/catalog discovery restores multi-outlet choices, not automatic readiness'
+    $refreshFixture.Variables['publicResponseId'] = 'resp_refreshedcatalog'
+    $refreshFixture.Variables['foundryResponseId'] = 'resp_refreshed'
+    $script:PolicyCache[(Evaluate $refreshFixture $businessStore.GetAttribute('key'))] = Evaluate $refreshFixture $businessStore.GetAttribute('value')
+    $freshChoiceFixture = New-Fixture
+    $freshChoiceFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $freshChoiceFixture.Request.Body.Json = '{"message":"Fresh Berlin Catalog","previous_response_id":"resp_refreshedcatalog"}'
+    Assert ((Run-Inbound $freshChoiceFixture $businessInbound) -eq 0 -and
+        -not ($freshChoiceFixture.Request.Body.Json | ConvertFrom-Json).PSObject.Properties['tool_choice'] -and
+        ($freshChoiceFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected.channelId -eq '67890') 'A fresh explicit catalog choice releases dependent tools for the newly discovered outlet'
     $catalogsFixture = New-Fixture
     $catalogsFixture.Request.Headers['Authorization'] = 'Bearer shopper'
     $catalogsFixture.Request.Body.Json = '{"message":"Show available catalogs","previous_response_id":"resp_selectedcatalog"}'
@@ -1017,7 +1118,11 @@ public static class ${typeName}Extensions {
         'Change my cart quantity to 2', 'Change the quantity of my catalog item to 2', 'Select a shirt from this catalog', 'Use my current catalog to find boots',
         'Switch to the blue shirt', 'Use the blue color', 'Switch to the red shirt in my catalog', 'Use the red shirt from this catalog',
         'Show my order history for the Berlin outlet', 'Did I use catalog 22 for my last order?',
-        'Find the shirt I used at the Berlin outlet', 'Do not use catalog 22; show my order history')) {
+        'Find the shirt I used at the Berlin outlet', 'Do not use catalog 22; show my order history',
+        'I do not want to switch to the Berlin outlet', "Don't switch to the Berlin outlet",
+        'Do not use outlet Berlin', 'Do not select Berlin outlet', 'Did I use outlet Berlin for my last order?',
+        'Did I select Berlin outlet for my last order?', 'I wanted to switch to the Berlin outlet yesterday',
+        'I want to switch to the blue shirt', 'Select a blue shirt from this catalog')) {
         $sameContextFixture = New-Fixture
         $sameContextFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $sameContextFixture.Request.Body.Json = @{ message = $sameContextQuestion; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json

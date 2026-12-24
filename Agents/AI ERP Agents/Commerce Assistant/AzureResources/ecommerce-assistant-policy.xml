@@ -120,10 +120,12 @@
       state["selectionRecorded"] = false;
       var message = ((string)context.Variables["message"] ?? "").Trim().TrimEnd(new [] { (char)63, (char)46, (char)33 }).Trim();
       JToken chosen = null;
+      var ambiguousChoice = false;
       var numericChoice = System.Text.RegularExpressions.Regex.IsMatch(message, @"\A[0-9]+\z");
-      var contextCommandStart = @"(?:\A|[;.!?]\s*|,\s*(?:(?:and|then|but)\s+)?|\b(?:and(?:\s+then)?|then|but)\s+)(?:please\s+)?";
-      var namedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:(?:switch|change)\s+to|use)\s+(?:(?:the|my|our)\s+)?(?:(?!(?:from|in|for|with|my|our|this|that|current|selected)\b)[\p{L}\p{N}][\p{L}\p{M}\p{N}\x27._&amp;-]*\s+)+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?=\s*(?:\z|[,;.!?]|\b(?:and|then|but|to)\b))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-      var identifiedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:(?:switch|change)\s+(?:to\s+)?|(?:use|choose|select)\s+)(?:(?:the|my|our)\s+)?(?:outlet|organi[sz]ation|distributor|channel|catalog(?:ue)?)\s+[0-9]+\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+      var contextCommandStart = @"(?:\A|[;.!?]\s*|,\s*(?:(?:and|then|but)\s+)?|\b(?:and(?:\s+then)?|then|but)\s+)(?:please\s+)?(?:(?:I|we)\s+(?:want|need|would\s+like)\s+to\s+)?";
+      var contextNameWord = @"(?!(?:to|from|in|for|with|my|our|this|that|current|selected|items?|products?|lines?)\b)[\p{L}\p{N}][\p{L}\p{M}\p{N}\x27._&amp;-]*";
+      var namedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:(?:switch|change)\s+to|use|choose|select)\s+(?:(?:the|my|our)\s+)?(?:" + contextNameWord + @"\s+)+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?=\s*(?:\z|[,;.!?]|\b(?:and|then|but|to)\b))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+      var identifiedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:(?:switch|change)\s+(?:to\s+)?|(?:use|choose|select)\s+)(?:(?:the|my|our)\s+)?(?:outlet|organi[sz]ation|distributor|channel|catalog(?:ue)?)\s+(?:[0-9]+\b|" + contextNameWord + @"(?:\s+" + contextNameWord + @")*(?=\s*(?:\z|[,;.!?]|\b(?:and|then|but|to)\b)))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
       if ((bool?)state["awaitingChoice"] == true) {
         if (numericChoice) {
           int index;
@@ -137,17 +139,19 @@
             || string.Equals(message, "select catalog " + (string)option["catalogId"], StringComparison.OrdinalIgnoreCase)
             || string.Equals(message, "use catalog " + (string)option["catalogId"], StringComparison.OrdinalIgnoreCase)).ToArray();
           if (candidates.Length == 1) { chosen = candidates[0]; }
+          ambiguousChoice = candidates.Length &gt; 1;
         }
       }
       if (chosen != null) {
         state["selected"] = chosen.DeepClone();
         state["awaitingChoice"] = false;
         state["selectionRecorded"] = true;
-      } else if ((bool?)state["awaitingChoice"] == true &amp;&amp; numericChoice) {
+      } else if ((bool?)state["awaitingChoice"] == true &amp;&amp; (numericChoice || ambiguousChoice)) {
         state["showChoices"] = true;
       } else if (!(bool)context.Variables["toolInventoryOnly"] &amp;&amp; (namedContextSwitch || identifiedContextSwitch || System.Text.RegularExpressions.Regex.IsMatch(message, @"\b(?:switch|change|choose|select)\s+(?:(?:to|from|a|an|the|my|our|another|different|other|new|business|current|selected|eligible|authorized)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?!\s+(?:items?|products?|lines?)\b)|\buse\s+(?:another|different|the\s+other|a\s+new)\s+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b|\A(?:please\s+)?(?:show|list|display)(?:\s+me)?\s+(?:(?:all|the|my|our|available|eligible|current|other)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)(?:\s+(?:again|options|choices))?\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) {
         state["selected"] = null;
         state["options"] = new JArray();
+        state["channels"] = new JArray();
         state["awaitingChoice"] = false;
       }
       return state.ToString(Newtonsoft.Json.Formatting.None);

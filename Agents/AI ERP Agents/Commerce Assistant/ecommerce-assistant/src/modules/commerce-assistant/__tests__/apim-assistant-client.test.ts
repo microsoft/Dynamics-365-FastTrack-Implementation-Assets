@@ -117,7 +117,7 @@ describe('Commerce Assistant gateway authentication', () => {
         } as Partial<AssistantGatewayError>);
     });
 
-    it.each([400, 401, 429, 503])('preserves the gateway pre-execution proof for HTTP %s', async status => {
+    it.each([400, 401, 409, 429, 503])('preserves the gateway pre-execution proof for HTTP %s', async status => {
         fetchMock.mockResolvedValue({
             ok: false,
             status,

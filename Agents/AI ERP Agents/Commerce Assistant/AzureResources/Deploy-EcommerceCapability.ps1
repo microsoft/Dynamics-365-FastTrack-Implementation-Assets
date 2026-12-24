@@ -55,6 +55,9 @@ function Assert-EcommerceConfiguration {
     if ($Config.Contains('shopperMode') -and ($Config.shopperMode -isnot [string] -or $Config.shopperMode -cnotin @('consumer', 'business'))) {
         throw 'shopperMode must be consumer or business.'
     }
+    if ($Config.shopperMode -ceq 'business' -and $Config.discoverTools -ne $true) {
+        throw 'shopperMode business requires discoverTools = true for outlet/catalog selection.'
+    }
     if ($Config.Contains('tenantId') -and
         ($Config.tenantId -isnot [string] -or -not [Guid]::TryParseExact($Config.tenantId, 'D', [ref]$guid) -or $guid -eq [Guid]::Empty)) {
         throw 'tenantId must be the expected subscription tenant GUID.'
@@ -164,6 +167,14 @@ function New-EcommerceCapabilityPlan {
     if ($Config.Contains('storefrontOrigins')) { $origins = @($Config.storefrontOrigins | Select-Object -Unique) }
     $apiId = if ($Config.Contains('apiId')) { $Config.apiId } else { 'commerce-assistant-ecommerce' }
     $businessMode = $Config.shopperMode -ceq 'business'
+    if ($Config.discoverTools -eq $true) {
+        if ($Config.Contains('authenticatedTools')) {
+            Write-Warning 'discoverTools=true: authenticatedTools is ignored for authenticated shoppers. Native MCP discovery imports the full tool inventory; Commerce still authorizes each action.'
+        }
+        if (-not $businessMode -and $Config.Contains('allowedTools')) {
+            Write-Warning 'discoverTools=true in consumer mode: allowedTools is ignored, including for guests when enabled. Native MCP discovery imports the full tool inventory; Commerce still authorizes each action.'
+        }
+    }
     $promptPath = Join-Path $PSScriptRoot $(if ($businessMode) { 'ecommerce-b2b-assistant-instructions.txt' } else { 'ecommerce-assistant-instructions.txt' })
     if ($Config.Contains('promptPath')) {
         $promptPath = if ([IO.Path]::IsPathFullyQualified($Config.promptPath)) { $Config.promptPath } else { Join-Path $ConfigDirectory $Config.promptPath }

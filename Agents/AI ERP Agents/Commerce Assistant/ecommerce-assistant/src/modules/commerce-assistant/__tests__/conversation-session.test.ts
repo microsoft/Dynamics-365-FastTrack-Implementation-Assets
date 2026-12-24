@@ -40,9 +40,15 @@ describe('Commerce assistant tab session continuity', () => {
         }
     });
 
-    it('projects only opaque handles, not tokens, transcript, approvals or payment details', () => {
+    it('projects a single displayed assistant turn with opaque handles, never raw SDK data or tool details', () => {
+        const lastAssistantTurn = {
+            responseId: 'public-id',
+            text: 'Choose a catalog: 1. First, 2. Second',
+            expiresAt: Date.now() + 3600000
+        };
         writeConversationSession('key', ({
             responseId: 'public-id',
+            lastAssistantTurn,
             guestSessionId: '00000000-0000-4000-8000-000000000000',
             uncertain: true,
             token: 'never-persist',
@@ -53,12 +59,36 @@ describe('Commerce assistant tab session continuity', () => {
         expect(json).not.toMatch(/never-persist|payment|amount|entries|approvals/);
         expect(readConversationSession('key')).toEqual({
             responseId: 'public-id',
+            lastAssistantTurn,
             guestSessionId: '00000000-0000-4000-8000-000000000000',
             uncertain: true
         });
         writeConversationSession('key');
         expect(readConversationSession('key')).toBeUndefined();
     });
+
+    it.each(['legacy', 'expired', 'mismatched', 'oversized', 'malformed', 'too-far-future'])(
+        'does not restore a hidden-choice continuation from a %s record',
+        kind => {
+            const lastAssistantTurn = {
+                responseId: kind === 'mismatched' ? 'other' : 'public-id',
+                text: kind === 'oversized' ? 'x'.repeat(32769) : 'Choose a catalog: 1. First, 2. Second',
+                expiresAt: kind === 'expired' ? Date.now() - 1 : Date.now() + (kind === 'too-far-future' ? 7200000 : 3600000)
+            };
+            window.sessionStorage.setItem(
+                'key',
+                JSON.stringify({
+                    responseId: 'public-id',
+                    lastAssistantTurn: kind === 'legacy' ? undefined : kind === 'malformed' ? 'invalid' : lastAssistantTurn,
+                    uncertain: true
+                })
+            );
+            const restored = readConversationSession('key');
+            expect(restored?.responseId).toBeUndefined();
+            expect((restored as IAssistantSession & { lastAssistantTurn?: object })?.lastAssistantTurn).toBeUndefined();
+            expect(restored?.uncertain).toBe(true);
+        }
+    );
 
     it('does not resurrect a previous shopper/store session after a different scope has mounted', async () => {
         const first = await getConversationStorageKeyAsync('first-shopper-store');

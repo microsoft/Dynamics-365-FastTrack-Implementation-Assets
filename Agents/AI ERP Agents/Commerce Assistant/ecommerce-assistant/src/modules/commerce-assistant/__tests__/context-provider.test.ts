@@ -141,6 +141,24 @@ describe('Commerce Assistant context provider', () => {
         expect(getAssistantShopperIdentity('opaque-1')).not.toBe(getAssistantShopperIdentity('opaque-2'));
     });
 
+    it('keeps outcome scope stable across localized direction, path and routes without changing normal reset isolation', () => {
+        const localized = {
+            ...request,
+            locale: 'fr-FR',
+            textDirection: 'rtl',
+            sitePath: '/fr',
+            app: { routes: { cart: { destinationUrl: '/fr/cart' } } }
+        };
+        expect(getAssistantConversationContextKey(localized, true)).toBe(getAssistantConversationContextKey(request, true));
+        expect(getAssistantConversationContextKey(localized)).not.toBe(getAssistantConversationContextKey(request));
+        expect(getAssistantConversationContextKey({ ...localized, canonicalDomain: 'other.example.test' }, true)).not.toBe(
+            getAssistantConversationContextKey(request, true)
+        );
+        expect(
+            getAssistantConversationContextKey({ ...localized, apiSettings: { ...request.apiSettings, channelId: 456 } }, true)
+        ).not.toBe(getAssistantConversationContextKey(request, true));
+    });
+
     it('selects store and customer fields without cart data, credentials or raw sensitive data', () => {
         const context = jsonContext(request, true);
         expect(context).toEqual({
