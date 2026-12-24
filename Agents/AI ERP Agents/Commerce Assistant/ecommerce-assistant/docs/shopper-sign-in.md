@@ -51,14 +51,16 @@ projects these fields and derives authentication from validated JWTs, never UI f
 Tokens remain in the Authorization header; raw SDK objects, cookies, addresses,
 payment data and telemetry cart snapshots are not model context.
 
-For authenticated turns, `getCartState` retrieves or creates the SDK's real active
-cart. Only its ID is included. In the backward-compatible restrictive backend mode,
-APIM omits cart tools if that ID is unavailable.
-The module refreshes the same SDK cart after each authenticated turn, including
+In the backward-compatible restrictive backend mode, enable **Synchronize the
+storefront cart** (`useStorefrontCart: true`, off by default). For authenticated
+turns, `getCartState` then retrieves or creates the SDK's real active cart. Only
+its ID is included; APIM omits cart tools if that ID is unavailable.
+With that setting enabled, the module refreshes the same SDK cart after each authenticated turn, including
 uncertain gateway failures, without automatically replaying a mutation. If refresh
 fails, check the normal cart before repeating a change. Older module packages do
 not send this context/cart ID and require replacement only for shared storefront-cart integration.
-With backend `discoverTools: true`, no module replacement or browser cart ID is
+Leave **Synchronize the storefront cart** off with backend `discoverTools: true`.
+No module replacement or browser cart ID is
 required: the assistant manages a separate cart through Commerce tools. That cart
 is not automatically synchronized into the storefront mini-cart. The backend also
 accepts recognized fields from older modules' flat context shape.

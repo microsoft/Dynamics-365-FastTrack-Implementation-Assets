@@ -83,6 +83,10 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
     private _contextKey: string;
 
+    private _outcomeScopeKey: string;
+
+    private _uncertainOutcome: boolean = false;
+
     private _conversationVersion: number = 0;
 
     private _nextEntryId: number = 0;
@@ -100,6 +104,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         this._shopperToken = this._getAuthorizationToken();
         this._shopperIdentity = getAssistantShopperIdentity(this._shopperToken);
         this._contextKey = getAssistantConversationContextKey(props.context.request);
+        this._outcomeScopeKey = getAssistantConversationContextKey(props.context.request, true);
         this.state = {
             isOpen: props.config.openByDefault === true,
             inputValue: '',
@@ -117,6 +122,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         const shopperToken = this._getAuthorizationToken();
         const shopperIdentity = getAssistantShopperIdentity(shopperToken);
         const contextKey = getAssistantConversationContextKey(this.props.context.request);
+        const outcomeScopeKey = getAssistantConversationContextKey(this.props.context.request, true);
         this._shopperToken = shopperToken;
         if (
             shopperIdentity !== this._shopperIdentity ||
@@ -124,8 +130,16 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             prevProps.config.apimChatEndpoint !== this.props.config.apimChatEndpoint ||
             prevProps.config.useStorefrontCart !== this.props.config.useStorefrontCart
         ) {
+            this._uncertainOutcome =
+                this._uncertainOutcome &&
+                !!shopperToken &&
+                shopperIdentity === this._shopperIdentity &&
+                outcomeScopeKey === this._outcomeScopeKey &&
+                prevProps.config.apimChatEndpoint === this.props.config.apimChatEndpoint &&
+                prevProps.config.useStorefrontCart === this.props.config.useStorefrontCart;
             this._shopperIdentity = shopperIdentity;
             this._contextKey = contextKey;
+            this._outcomeScopeKey = outcomeScopeKey;
             this._guestSessionId = undefined;
             this._previousResponseId = undefined;
             this._conversationVersion++;
@@ -183,7 +197,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             inputValue: '',
             isSending: false,
             isRestoring: true,
-            errorMessage: undefined,
+            errorMessage: this._uncertainOutcome ? this.props.resources.uncertainOutcomeText : undefined,
             entries: [{ id: this._nextEntryId++, role: 'assistant', text: this.props.resources.greetingText }]
         });
     }
@@ -203,9 +217,10 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         }
         this._storageKey = key;
         if (reset) {
-            writeConversationSession(key);
+            writeConversationSession(key, this._uncertainOutcome ? { uncertain: true } : undefined);
         } else {
             const session = readConversationSession(key);
+            this._uncertainOutcome = session?.uncertain === true;
             this._previousResponseId = session?.responseId;
             this._guestSessionId = this._shopperToken ? undefined : session?.guestSessionId;
             if (session?.uncertain) {
@@ -426,12 +441,14 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         const { config, resources } = this.props;
         const conversationVersion = this._conversationVersion;
         const turnVersion = ++this._turnVersion;
+        const priorUncertainty = this._uncertainOutcome;
         let cartState: ICartState | undefined;
 
         try {
             if (!this._shopperToken && this._guestSessionId === undefined) {
                 this._guestSessionId = createGuestSessionId();
             }
+            this._uncertainOutcome = true;
             writeConversationSession(this._storageKey, {
                 responseId: this._previousResponseId,
                 guestSessionId: this._guestSessionId,
@@ -468,10 +485,11 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             this._previousResponseId = reply.responseId ?? this._previousResponseId;
             this._requestInFlight = false;
             const incomplete = reply.status === 'incomplete' || reply.status === 'failed';
+            this._uncertainOutcome = incomplete || !reply.text;
             writeConversationSession(this._storageKey, {
                 responseId: this._previousResponseId,
                 guestSessionId: this._guestSessionId,
-                uncertain: incomplete || !reply.text
+                uncertain: this._uncertainOutcome
             });
             this.setState(previous => ({
                 entries: [
@@ -495,7 +513,8 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             if (error instanceof AssistantGatewayError && error.status === 409) {
                 this._previousResponseId = undefined;
                 this._guestSessionId = undefined;
-                writeConversationSession(this._storageKey);
+                this._uncertainOutcome = priorUncertainty;
+                writeConversationSession(this._storageKey, priorUncertainty ? { uncertain: true } : undefined);
                 this.setState({
                     isSending: false,
                     errorMessage: resources.conversationUnavailableText
@@ -505,10 +524,11 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
             const rejected = error instanceof AssistantGatewayError && [400, 401, 403, 422].includes(error.status);
             if (rejected) {
+                this._uncertainOutcome = priorUncertainty;
                 writeConversationSession(this._storageKey, {
                     responseId: this._previousResponseId,
                     guestSessionId: this._guestSessionId,
-                    uncertain: false
+                    uncertain: priorUncertainty
                 });
             }
             this.setState({

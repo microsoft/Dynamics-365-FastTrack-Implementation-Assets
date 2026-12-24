@@ -110,6 +110,20 @@ try {
     Assert ($plan.BlobUrl -match '/assistant-config/ecommerce/') 'Reuses existing private container'
     Assert (($plan.Template.resources.type | Sort-Object) -join ',' -eq
         'Microsoft.ApiManagement/service/apis,Microsoft.ApiManagement/service/apis/operations,Microsoft.ApiManagement/service/apis/operations/policies,Microsoft.ApiManagement/service/apis/schemas') 'No second stack, roles, global named values or infrastructure in plan'
+    Assert ($plan.DeploymentName -ceq $plan.ApiId) 'Existing short API deployment names remain unchanged'
+    foreach ($length in @(64, 65, 80)) {
+        $longIdConfig = Copy-Config $config
+        $longIdConfig.apiId = 'commerce-assistant-ecommerce-' + ('a' * ($length - ('commerce-assistant-ecommerce-').Length))
+        $longIdPlan = New-EcommerceCapabilityPlan $longIdConfig
+        Assert ($longIdPlan.DeploymentName.Length -le 64 -and
+            $longIdPlan.Template.resources[0].properties.path -ceq $longIdConfig.apiId) "A $length-character API keeps its full route with a bounded ARM deployment name"
+        Assert ($longIdPlan.DeploymentName -ceq (New-EcommerceCapabilityPlan $longIdConfig).DeploymentName) 'Deployment name is stable for the same API'
+    }
+    $differentLongId = Copy-Config $longIdConfig
+    $differentLongId.apiId = $longIdConfig.apiId.Substring(0, 79) + 'b'
+    Assert ($longIdPlan.DeploymentName -cne (New-EcommerceCapabilityPlan $differentLongId).DeploymentName) 'Long API IDs sharing a prefix retain distinct deployment names'
+    $longIdConfigFile = Join-Path $work 'long-api-id.json'
+    $longIdConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $longIdConfigFile
     $originalTemplate = Get-Content -LiteralPath (Join-Path $root 'azuredeploy.json') -Raw | ConvertFrom-Json
     Assert ($originalTemplate.parameters.mcpServerUrl.defaultValue -like "*/mcp/store*") 'POS default MCP endpoint remains store'
     Assert (-not $originalTemplate.parameters.anonymousEnabled.defaultValue) 'Original anonymous access stays disabled'
@@ -1052,6 +1066,12 @@ public static class ${typeName}Extensions {
     $uploadIndex = [Array]::FindIndex($commands, [Predicate[string]] { param($c) $c.StartsWith('storage blob upload') })
     $deployIndex = [Array]::FindIndex($commands, [Predicate[string]] { param($c) $c.StartsWith('deployment group create') })
     Assert ($uploadIndex -ge 0 -and $uploadIndex -lt $deployIndex) 'Isolated prompt is published before its API policy'
+    foreach ($mode in @('what-if', 'create')) {
+        $global:EcommerceMock.Calls.Clear()
+        Invoke-EcommerceCapability -ConfigFile $longIdConfigFile -WhatIfDeployment:($mode -eq 'what-if') | Out-Null
+        $deployment = @($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'deployment' -and $_[2] -eq $mode })[0]
+        Assert ($deployment[[Array]::IndexOf($deployment, '--name') + 1] -ceq $longIdPlan.DeploymentName) "An 80-character API $mode uses its bounded deployment name"
+    }
     $global:EcommerceMock.BlobExists = 'true'
     Assert-Throws { Invoke-EcommerceCapability -ConfigFile $configFile } 'does not match its hash'
     $global:EcommerceMock.MatchingPrompt = $true; $global:EcommerceMock.Calls.Clear()

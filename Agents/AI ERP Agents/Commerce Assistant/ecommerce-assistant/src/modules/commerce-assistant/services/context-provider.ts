@@ -157,7 +157,7 @@ const getInternalPath = (value: unknown): string | undefined => {
     return value.split(/[?#]/)[0];
 };
 
-const getRoutes = (value: unknown): IAssistantContext['routes'] => {
+const getRoutes = (value: unknown, declared: boolean = false): IAssistantContext['routes'] => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
         return undefined;
     }
@@ -166,77 +166,91 @@ const getRoutes = (value: unknown): IAssistantContext['routes'] => {
     const routes: IAssistantContext['routes'] = {};
     for (const name of ASSISTANT_ROUTES) {
         const route = source[name];
-        if (route && typeof route === 'object' && !Array.isArray(route)) {
-            const path = getInternalPath((route as Record<string, unknown>).destinationUrl);
-            if (path) {
-                routes[name] = path;
-            }
+        const path = getInternalPath(
+            declared
+                ? route
+                : route && typeof route === 'object' && !Array.isArray(route)
+                ? (route as Record<string, unknown>).destinationUrl
+                : undefined
+        );
+        if (path) {
+            routes[name] = path;
         }
     }
 
     return Object.keys(routes).length ? routes : undefined;
 };
 
-export const getAssistantContext = (request: IRequestContext, hasShopperToken: boolean): IAssistantContext => {
-    const user = request.user;
-    const tokens = request.urlTokens;
-    const pageUrl = getBaseUrl(request.url?.requestUrl?.toString());
-    const pageType = asString(tokens?.pageType);
-    const productId = pageType === 'Product' ? asIdentifier(tokens?.recordId) : undefined;
-    const itemId = pageType === 'Product' ? asString(tokens?.itemId) : undefined;
-    const name = pageType === 'Product' ? asString(tokens?.productName) : undefined;
+const getStoreContext = (request: IRequestContext, storefront?: IAssistantContext): IAssistantContext => {
     return {
-        channelId: asIdentifier(request.apiSettings?.channelId),
-        channelRecordId: asIdentifier(request.channel?.RecordId),
-        channelNaturalId: asString(request.channel?.ChannelNaturalId),
-        channelCustomerType: asString(request.apiSettings?.channelCustomerType),
-        eCommerceChannelId: asString(request.apiSettings?.eCommerceChannelId),
-        catalogId: asIdentifier(request.apiSettings?.catalogId),
-        eCommerceOperatingUnitNumber: request.apiSettings?.oun,
-        eCommerceBaseUrl: getBaseUrl(request.apiSettings?.baseUrl),
-        eCommerceDataAreaId: request.channel?.InventLocationDataAreaId,
-        baseImageUrl: getBaseUrl(request.apiSettings?.baseImageUrl),
-        currency: request.channel?.Currency,
-        locale: request.locale,
-        market: request.market,
-        countryRegionId: request.channel?.CountryRegionId,
-        channelCountryRegionISOCode: asString(request.channel?.ChannelCountryRegionISOCode),
-        defaultLanguageId: request.channel?.DefaultLanguageId,
-        timeZoneInfoId: asString(request.channel?.TimeZoneInfoId),
-        textDirection: asString(request.textDirection),
-        sitePath: asString(request.sitePath),
-        canonicalDomain: asString(request.canonicalDomain),
-        canonicalUrl: getBaseUrl(request.canonicalUrl),
-        ...(hasShopperToken
-            ? {
-                  AccountNumber: asIdentifier(user?.customerAccountNumber),
-                  Name: asString(user?.name),
-                  FirstName: asString(user?.firstName),
-                  LastName: asString(user?.lastName),
-                  EmailAddress: asString(user?.emailAddress),
-                  SignInName: asString(user?.signinName),
-                  UserCatalogId: asIdentifier(user?.catalogId),
-                  ContactPersonId: asIdentifier(user?.contactPersonId),
-                  IsAuthenticated: asBoolean(user?.isAuthenticated),
-                  IsSignedIn: asBoolean(user?.isSignedIn),
-                  IsB2b: asBoolean(user?.isB2b),
-                  IsB2bContact: asBoolean(user?.isB2bContact),
-                  IsB2bAdmin: asBoolean(user?.isB2bAdmin)
-              }
-            : {}),
-        routes: getRoutes(request.app?.routes),
+        channelId: asIdentifier(request.apiSettings?.channelId ?? storefront?.channelId),
+        channelRecordId: asIdentifier(request.channel?.RecordId ?? storefront?.channelRecordId),
+        channelNaturalId: asString(request.channel?.ChannelNaturalId ?? storefront?.channelNaturalId),
+        channelCustomerType: asString(request.apiSettings?.channelCustomerType ?? storefront?.channelCustomerType),
+        eCommerceChannelId: asString(request.apiSettings?.eCommerceChannelId ?? storefront?.eCommerceChannelId),
+        catalogId: asIdentifier(request.apiSettings?.catalogId ?? storefront?.catalogId),
+        eCommerceOperatingUnitNumber: asString(request.apiSettings?.oun ?? storefront?.eCommerceOperatingUnitNumber),
+        eCommerceBaseUrl: getBaseUrl(request.apiSettings?.baseUrl ?? storefront?.eCommerceBaseUrl),
+        eCommerceDataAreaId: asString(request.channel?.InventLocationDataAreaId ?? storefront?.eCommerceDataAreaId),
+        baseImageUrl: getBaseUrl(request.apiSettings?.baseImageUrl ?? storefront?.baseImageUrl),
+        currency: asString(request.channel?.Currency ?? storefront?.currency),
+        locale: asString(request.locale ?? storefront?.locale),
+        market: asString(request.market ?? storefront?.market),
+        countryRegionId: asString(request.channel?.CountryRegionId ?? storefront?.countryRegionId),
+        channelCountryRegionISOCode: asString(request.channel?.ChannelCountryRegionISOCode ?? storefront?.channelCountryRegionISOCode),
+        defaultLanguageId: asString(request.channel?.DefaultLanguageId ?? storefront?.defaultLanguageId),
+        timeZoneInfoId: asString(request.channel?.TimeZoneInfoId ?? storefront?.timeZoneInfoId),
+        textDirection: asString(request.textDirection ?? storefront?.textDirection),
+        sitePath: asString(request.sitePath ?? storefront?.sitePath),
+        canonicalDomain: asString(request.canonicalDomain ?? storefront?.canonicalDomain),
+        canonicalUrl: getBaseUrl(request.canonicalUrl ?? storefront?.canonicalUrl)
+    };
+};
+
+const getProfileContext = (user: IRequestContext['user'], storefront?: IAssistantContext): IAssistantContext => ({
+    AccountNumber: asIdentifier(user?.customerAccountNumber ?? storefront?.AccountNumber),
+    Name: asString(user?.name ?? storefront?.Name),
+    FirstName: asString(user?.firstName ?? storefront?.FirstName),
+    LastName: asString(user?.lastName ?? storefront?.LastName),
+    EmailAddress: asString(user?.emailAddress ?? storefront?.EmailAddress),
+    SignInName: asString(user?.signinName ?? storefront?.SignInName),
+    UserCatalogId: asIdentifier(user?.catalogId ?? storefront?.UserCatalogId),
+    ContactPersonId: asIdentifier(user?.contactPersonId ?? storefront?.ContactPersonId),
+    IsAuthenticated: asBoolean(user?.isAuthenticated ?? storefront?.IsAuthenticated),
+    IsSignedIn: asBoolean(user?.isSignedIn ?? storefront?.IsSignedIn),
+    IsB2b: asBoolean(user?.isB2b ?? storefront?.IsB2b),
+    IsB2bContact: asBoolean(user?.isB2bContact ?? storefront?.IsB2bContact),
+    IsB2bAdmin: asBoolean(user?.isB2bAdmin ?? storefront?.IsB2bAdmin)
+});
+
+export const getAssistantContext = (request: IRequestContext, hasShopperToken: boolean): IAssistantContext => {
+    const storefront = (request as IAssistantRequestContext).storefront;
+    const tokens = request.urlTokens;
+    const pageUrl = getBaseUrl(request.url?.requestUrl?.toString() ?? storefront?.currentPage?.url);
+    const pageType = asString(tokens?.pageType ?? storefront?.currentPage?.pageType);
+    const productId = asIdentifier(tokens ? (pageType === 'Product' ? tokens.recordId : undefined) : storefront?.currentProduct?.productId);
+    const itemId = asString(tokens ? (pageType === 'Product' ? tokens.itemId : undefined) : storefront?.currentProduct?.itemId);
+    const name = asString(tokens ? (pageType === 'Product' ? tokens.productName : undefined) : storefront?.currentProduct?.name);
+    return {
+        ...getStoreContext(request, storefront),
+        ...(hasShopperToken ? getProfileContext(request.user, storefront) : {}),
+        routes: getRoutes(request.app?.routes) ?? getRoutes(storefront?.routes, true),
         currentPage: pageUrl || pageType ? { url: pageUrl, pageType } : undefined,
         currentProduct: productId || itemId || name ? { productId, itemId, name } : undefined
     };
 };
 
-export const getAssistantConversationContextKey = (request: IRequestContext): string => {
+export const getAssistantConversationContextKey = (request: IRequestContext, ignoreLocaleCurrency: boolean = false): string => {
     // Keep local reset detection separate from the gateway's request-context allowlist.
     // Shopper identity is checked separately; profile hydration/renewal is not a store change.
     const context = getAssistantContext(request, false);
     delete context.currentPage;
     delete context.currentProduct;
     delete context.canonicalUrl;
+    if (ignoreLocaleCurrency) {
+        delete context.locale;
+        delete context.currency;
+    }
     return JSON.stringify(context);
 };
 

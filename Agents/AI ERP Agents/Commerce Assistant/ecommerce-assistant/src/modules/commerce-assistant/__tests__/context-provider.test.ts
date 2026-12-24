@@ -4,7 +4,13 @@
  */
 
 import { IRequestContext } from '@msdyn365-commerce/core-internal/dist/types/interfaces/context/IRequestContext';
-import { getAssistantContext, getAssistantConversationContextKey, getAssistantShopperIdentity } from '../services/context-provider';
+import {
+    getAssistantContext,
+    getAssistantConversationContextKey,
+    getAssistantRequestContext,
+    getAssistantShopperIdentity,
+    IAssistantRequestContext
+} from '../services/context-provider';
 
 const request = ({
     apiSettings: {
@@ -80,6 +86,38 @@ const jsonContext = (value: IRequestContext, hasShopperToken: boolean): object =
     JSON.parse(JSON.stringify(getAssistantContext(value, hasShopperToken)));
 
 describe('Commerce Assistant context provider', () => {
+    it.each([false, true])('projects declared nested context with shopper-token hint %s', hasShopperToken => {
+        const nested = {
+            storefront: {
+                locale: 'fr-FR',
+                currency: 'EUR',
+                channelCustomerType: 'B2B',
+                currentProduct: { productId: '123', itemId: 'sku', name: 'Coat', secret: 'product-secret' },
+                currentPage: { url: 'https://store.example.test/product?secret=value#fragment', pageType: 'Product' },
+                routes: { cart: '/cart?secret=value', checkout: '//external.example.test', secret: '/secret' },
+                FirstName: 'Alex',
+                IsAuthenticated: true,
+                IsB2b: true,
+                IsB2bAdmin: 'true',
+                token: 'token-secret'
+            }
+        };
+        const context = getAssistantRequestContext((nested as unknown) as IAssistantRequestContext, hasShopperToken);
+        expect(JSON.parse(JSON.stringify(context))).toEqual({
+            storefront: {
+                locale: 'fr-FR',
+                currency: 'EUR',
+                channelCustomerType: 'B2B',
+                currentProduct: { productId: '123', itemId: 'sku', name: 'Coat' },
+                currentPage: { url: 'https://store.example.test/product', pageType: 'Product' },
+                routes: { cart: '/cart' },
+                ...(hasShopperToken ? { FirstName: 'Alex', IsAuthenticated: true, IsB2b: true } : {})
+            }
+        });
+        expect(JSON.stringify(context)).not.toMatch(/secret|token/i);
+        expect(getAssistantRequestContext({ storefront: { locale: 'fr-FR' } })).toEqual({ storefront: { locale: 'fr-FR' } });
+    });
+
     it('keeps page navigation out of reset keys, while retaining store/domain isolation', () => {
         const key = getAssistantConversationContextKey(request);
         expect(

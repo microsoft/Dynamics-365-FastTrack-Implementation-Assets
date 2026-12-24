@@ -296,6 +296,9 @@ function New-EcommerceCapabilityPlan {
         PromptHash = $promptHash; BlobName = $blobName; BlobUrl = $blobUrl
         StorefrontOrigins = $origins
         ApiId = $apiId
+        DeploymentName = if ($apiId.Length -le 64) { $apiId } else {
+            $apiId.Substring(0, 47) + '-' + (Get-EcommerceHash ([Text.Encoding]::UTF8.GetBytes($apiId))).Substring(0, 16)
+        }
         Endpoint = "https://$($Config.apimServiceName).azure-api.net/$apiId/chat"
     }
 }
@@ -399,7 +402,7 @@ function Invoke-EcommerceCapability {
         $plan.Template | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $templatePath -Encoding utf8NoBOM
         $deploymentArguments = @('deployment', 'group', $(if ($WhatIfDeployment) { 'what-if' } else { 'create' }),
             '--subscription', $config.subscriptionId, '--resource-group', $config.resourceGroup,
-            '--name', $plan.ApiId, '--mode', 'Incremental', '--template-file', $templatePath)
+            '--name', $plan.DeploymentName, '--mode', 'Incremental', '--template-file', $templatePath)
         if ($WhatIfDeployment) {
             $deploymentArguments += @('--no-pretty-print')
             Invoke-EcommerceAz $deploymentArguments

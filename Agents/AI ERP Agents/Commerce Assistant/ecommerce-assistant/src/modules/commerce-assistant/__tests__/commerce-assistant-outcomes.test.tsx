@@ -189,6 +189,60 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
+    it.each(['locale', 'currency', 'shopper', 'store', 'endpoint'])(
+        'isolates a pending outcome warning across a %s reset',
+        async change => {
+            let finish: (value: Partial<Response>) => void = () => undefined;
+            fetchMock.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
+            const renderer = await mount(propsFor(token('shopper')));
+            await send(renderer, 'Place the order');
+            const next = propsFor(token(change === 'shopper' ? 'other' : 'shopper'));
+            if (change === 'locale') {
+                next.context.request.locale = 'fr-FR';
+            }
+            if (change === 'currency') {
+                next.context.request.channel = ({ Currency: 'EUR' } as unknown) as typeof next.context.request.channel;
+            }
+            if (change === 'store') {
+                next.context.request.apiSettings.channelId = 456;
+            }
+            if (change === 'endpoint') {
+                next.config.apimChatEndpoint = 'https://other.example.test/chat';
+            }
+            await act(async () => renderer.update(<CommerceAssistant {...next} />));
+            const preserve = change === 'locale' || change === 'currency';
+            expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(preserve ? 1 : 0);
+            if (preserve) {
+                expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.uncertainOutcomeText);
+                expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1]).toEqual({ uncertain: true });
+            }
+            expect(JSON.stringify(renderer.toJSON())).not.toContain('Place the order');
+            await act(async () => finish(response('obsolete', [message('Old order result')], 'completed')));
+            expect(JSON.stringify(renderer.toJSON())).not.toContain('Old order result');
+            fetchMock.mockResolvedValue(response('checked', [message('Checked without replay')], 'completed'));
+            await send(renderer, 'Check order status without placing another order');
+            expect(JSON.parse(fetchMock.mock.calls[1][1].body).previous_response_id).toBeUndefined();
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(false);
+        }
+    );
+
+    it.each([400, 401, 403, 422])('preserves earlier uncertainty after HTTP %s and a remount', async status => {
+        fetchMock.mockRejectedValueOnce(new Error('network lost'));
+        const props = propsFor(token('shopper'));
+        const first = await mount(props);
+        await send(first, 'Place the order');
+        fetchMock.mockResolvedValue({ ok: false, status, text: async () => '{"error":"Request rejected"}' });
+        await send(first, 'Check order status without placing another order');
+        const snapshot = (writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1];
+        expect(snapshot.uncertain).toBe(true);
+        await act(async () => first.unmount());
+        (readConversationSession as jest.Mock).mockReturnValue(snapshot);
+        const second = await mount(props);
+        expect(second.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.uncertainOutcomeText);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
     it('displays the reply and unlocks chat before SDK refresh, ignoring late refresh failures after a newer turn', async () => {
         let finish: (value: object) => void = () => undefined;
         const refreshCart = jest
