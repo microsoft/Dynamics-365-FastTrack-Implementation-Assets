@@ -21,11 +21,11 @@
       <when condition='@((bool)context.Variables["hasShopperToken"])'>
         <choose>
           __AUTH_PROFILES__
-          <otherwise><return-response><set-status code="401" reason="Unauthorized" /><set-body>{"error":"A configured shopper access token is required."}</set-body></return-response></otherwise>
+          <otherwise><return-response><set-status code="401" reason="Unauthorized" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"A configured shopper access token is required."}}</set-body></return-response></otherwise>
         </choose>
         <choose>
           <when condition='@(string.IsNullOrWhiteSpace(((Jwt)context.Variables["customerJwt"]).Subject))'>
-            <return-response><set-status code="401" reason="Unauthorized" /></return-response>
+            <return-response><set-status code="401" reason="Unauthorized" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"A shopper subject is required."}}</set-body></return-response>
           </when>
         </choose>
         <set-variable name="callerKey" value='@{
@@ -37,14 +37,14 @@
       <otherwise>
         <choose>
           <when condition='@(!__GUEST_ENABLED__)'>
-            <return-response><set-status code="401" reason="Unauthorized" /></return-response>
+            <return-response><set-status code="401" reason="Unauthorized" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"Guest access is unavailable."}}</set-body></return-response>
           </when>
           <when condition='@{
             var value = context.Request.Headers.GetValueOrDefault("X-Commerce-Assistant-Session", "");
             Guid session;
             return value.Length != 36 || !Guid.TryParseExact(value, "D", out session) || session == Guid.Empty;
           }'>
-            <return-response><set-status code="400" reason="Bad Request" /><set-body>{"error":"A nonempty UUID guest session header is required."}</set-body></return-response>
+            <return-response><set-status code="400" reason="Bad Request" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"A nonempty UUID guest session header is required."}}</set-body></return-response>
           </when>
         </choose>
         <set-variable name="callerKey" value='@{
@@ -83,10 +83,10 @@
     }' />
     <choose>
       <when condition='@((string)context.Variables["channelId"] == "!invalid" || string.IsNullOrWhiteSpace((string)context.Variables["message"]))'>
-        <return-response><set-status code="400" reason="Bad Request" /><set-body>{"error":"A nonempty message and nonconflicting store channel are required."}</set-body></return-response>
+        <return-response><set-status code="400" reason="Bad Request" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"A nonempty message and nonconflicting store channel are required."}}</set-body></return-response>
       </when>
       <when condition='@((string)context.Variables["previousPublicId"] != "" &amp;&amp; !System.Text.RegularExpressions.Regex.IsMatch((string)context.Variables["previousPublicId"], @"\Aresp_[A-Za-z0-9]{1,195}\z"))'>
-        <return-response><set-status code="400" reason="Bad Request" /></return-response>
+        <return-response><set-status code="400" reason="Bad Request" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"The conversation identifier is invalid."}}</set-body></return-response>
       </when>
     </choose>
     <cache-lookup-value key='@((string)context.Variables["previousPublicId"] == "" ? "ecommerce-instructions|__SCOPE__|__PROMPT_HASH__" : "ecommerce-continuation|" + (string)context.Variables["callerKey"] + "|" + (string)context.Variables["previousPublicId"])' variable-name="ecommerceCache" caching-type="internal" />
@@ -103,7 +103,7 @@
         }' />
         <choose>
           <when condition='@(!(bool)context.Variables["continuationAvailable"])'>
-            <return-response><set-status code="409" reason="Conflict" /><set-body>{"error":"Conversation expired or unavailable for this shopper or channel. Start a new conversation."}</set-body></return-response>
+            <return-response><set-status code="409" reason="Conflict" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"Conversation expired or unavailable for this shopper or channel. Start a new conversation."}}</set-body></return-response>
           </when>
         </choose>
         <set-variable name="previousId" value='@((string)JObject.Parse((string)context.Variables["ecommerceCache"])["foundryId"])' />
@@ -121,7 +121,9 @@
       var message = ((string)context.Variables["message"] ?? "").Trim().TrimEnd(new [] { (char)63, (char)46, (char)33 }).Trim();
       JToken chosen = null;
       var numericChoice = System.Text.RegularExpressions.Regex.IsMatch(message, @"\A[0-9]+\z");
-      var namedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, @"\A(?:please\s+)?(?:(?:switch|change)\s+to|use)\s+(?:(?:the|my|our)\s+)?(?:(?!(?:from|in|for|with|my|our|this|that|current|selected)\b)[\p{L}\p{N}][\p{L}\p{M}\p{N}\x27._&amp;-]*\s+)+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+      var contextCommandStart = @"(?:\A|[;.!?]\s*|,\s*(?:(?:and|then|but)\s+)?|\b(?:and(?:\s+then)?|then|but)\s+)(?:please\s+)?";
+      var namedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:(?:switch|change)\s+to|use)\s+(?:(?:the|my|our)\s+)?(?:(?!(?:from|in|for|with|my|our|this|that|current|selected)\b)[\p{L}\p{N}][\p{L}\p{M}\p{N}\x27._&amp;-]*\s+)+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?=\s*(?:\z|[,;.!?]|\b(?:and|then|but|to)\b))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+      var identifiedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:(?:switch|change)\s+(?:to\s+)?|(?:use|choose|select)\s+)(?:(?:the|my|our)\s+)?(?:outlet|organi[sz]ation|distributor|channel|catalog(?:ue)?)\s+[0-9]+\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
       if ((bool?)state["awaitingChoice"] == true) {
         if (numericChoice) {
           int index;
@@ -143,7 +145,7 @@
         state["selectionRecorded"] = true;
       } else if ((bool?)state["awaitingChoice"] == true &amp;&amp; numericChoice) {
         state["showChoices"] = true;
-      } else if (!(bool)context.Variables["toolInventoryOnly"] &amp;&amp; (namedContextSwitch || System.Text.RegularExpressions.Regex.IsMatch(message, @"\b(?:switch|change|choose|select)\s+(?:(?:to|from|a|an|the|my|our|another|different|other|new|business|current|selected|eligible|authorized)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?!\s+(?:items?|products?|lines?)\b)|\buse\s+(?:another|different|the\s+other|a\s+new)\s+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b|\A(?:please\s+)?(?:show|list|display)(?:\s+me)?\s+(?:(?:all|the|my|our|available|eligible|current|other)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)(?:\s+(?:again|options|choices))?\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) {
+      } else if (!(bool)context.Variables["toolInventoryOnly"] &amp;&amp; (namedContextSwitch || identifiedContextSwitch || System.Text.RegularExpressions.Regex.IsMatch(message, @"\b(?:switch|change|choose|select)\s+(?:(?:to|from|a|an|the|my|our|another|different|other|new|business|current|selected|eligible|authorized)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?!\s+(?:items?|products?|lines?)\b)|\buse\s+(?:another|different|the\s+other|a\s+new)\s+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b|\A(?:please\s+)?(?:show|list|display)(?:\s+me)?\s+(?:(?:all|the|my|our|available|eligible|current|other)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)(?:\s+(?:again|options|choices))?\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) {
         state["selected"] = null;
         state["options"] = new JArray();
         state["awaitingChoice"] = false;
@@ -163,13 +165,13 @@
         </send-request>
         <choose>
           <when condition='@(context.Variables["promptResponse"] == null || ((IResponse)context.Variables["promptResponse"]).StatusCode != 200)'>
-            <return-response><set-status code="503" reason="Service Unavailable" /></return-response>
+            <return-response><set-status code="503" reason="Service Unavailable" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"Assistant instructions are unavailable."}}</set-body></return-response>
           </when>
         </choose>
         <set-variable name="instructions" value='@(((IResponse)context.Variables["promptResponse"]).Body.As&lt;string&gt;())' />
         <choose>
           <when condition='@(string.IsNullOrWhiteSpace((string)context.Variables["instructions"]))'>
-            <return-response><set-status code="503" reason="Service Unavailable" /></return-response>
+            <return-response><set-status code="503" reason="Service Unavailable" /><set-body>{"error":{"code":"gateway_pre_execution_rejected","message":"Assistant instructions are unavailable."}}</set-body></return-response>
           </when>
         </choose>
         <cache-store-value key="ecommerce-instructions|__SCOPE__|__PROMPT_HASH__" value='@((string)context.Variables["instructions"])' duration="300" caching-type="internal" />
@@ -286,6 +288,7 @@
     <set-header name="Authorization" exists-action="override"><value>@("Bearer " + (string)context.Variables["foundryToken"])</value></set-header>
     <set-backend-service base-url="__FOUNDRY_URL__" />
     <rewrite-uri template="/openai/v1/responses" copy-unmatched-params="false" />
+    <set-variable name="modelRequestDispatched" value="@(true)" />
   </inbound>
   <backend><forward-request timeout="120" buffer-request-body="true" /></backend>
   <outbound>
@@ -472,6 +475,13 @@
     </choose>
     <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
     <set-header name="Cache-Control" exists-action="override"><value>no-store</value></set-header>
-    <set-body>{"error":"The assistant request could not be completed."}</set-body>
+    <set-body>@{
+      var source = context.LastError.Source;
+      var rejected = !context.Variables.GetValueOrDefault&lt;bool&gt;("modelRequestDispatched", false)
+        &amp;&amp; (source == "validate-jwt" || source == "validate-content" || source == "rate-limit" || source == "rate-limit-by-key");
+      var error = new JObject { ["message"] = "The assistant request could not be completed." };
+      if (rejected) { error["code"] = "gateway_pre_execution_rejected"; }
+      return new JObject { ["error"] = error }.ToString(Newtonsoft.Json.Formatting.None);
+    }</set-body>
   </on-error>
 </policies>

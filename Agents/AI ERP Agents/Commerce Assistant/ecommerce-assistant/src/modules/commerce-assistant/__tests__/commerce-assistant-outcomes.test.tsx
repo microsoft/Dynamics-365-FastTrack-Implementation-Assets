@@ -164,16 +164,29 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         expect(getCartState).not.toHaveBeenCalled();
     });
 
-    it.each([400, 401, 403, 422])('distinguishes known pre-execution HTTP %s from uncertain outcomes', async status => {
+    it.each([400, 401, 403, 422, 429, 503])('distinguishes proven pre-execution HTTP %s from uncertain outcomes', async status => {
         const refreshCart = jest.fn();
         (getCartState as jest.Mock).mockResolvedValue({ cart: { Id: 'shared-cart' }, refreshCart });
-        fetchMock.mockResolvedValue({ ok: false, status, text: async () => '{"error":"Request rejected"}' });
+        fetchMock.mockResolvedValue({
+            ok: false,
+            status,
+            text: async () => '{"error":{"code":"gateway_pre_execution_rejected","message":"Request rejected"}}'
+        });
         const renderer = await mount(propsFor(token('shopper'), true));
         await send(renderer, 'Place the order');
         expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.requestRejectedText);
         expect(refreshCart).not.toHaveBeenCalled();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(false);
+    });
+
+    it.each([400, 401, 403, 422, 429, 503])('keeps HTTP %s without pre-execution proof uncertain', async status => {
+        fetchMock.mockResolvedValue({ ok: false, status, text: async () => '{"error":"Request failed"}' });
+        const renderer = await mount(propsFor(token('shopper')));
+        await send(renderer, 'Place the order');
+        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.uncertainOutcomeText);
+        expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('resets an obsolete conversation without replaying the shopper confirmation', async () => {
@@ -274,12 +287,16 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
-    it.each([400, 401, 403, 422])('preserves earlier uncertainty after HTTP %s and a remount', async status => {
+    it.each([400, 401, 403, 422, 429, 503])('preserves earlier uncertainty after proven rejection HTTP %s and a remount', async status => {
         fetchMock.mockRejectedValueOnce(new Error('network lost'));
         const props = propsFor(token('shopper'));
         const first = await mount(props);
         await send(first, 'Place the order');
-        fetchMock.mockResolvedValue({ ok: false, status, text: async () => '{"error":"Request rejected"}' });
+        fetchMock.mockResolvedValue({
+            ok: false,
+            status,
+            text: async () => '{"error":{"code":"gateway_pre_execution_rejected","message":"Request rejected"}}'
+        });
         await send(first, 'Check order status without placing another order');
         const snapshot = (writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1];
         expect(snapshot.uncertain).toBe(true);

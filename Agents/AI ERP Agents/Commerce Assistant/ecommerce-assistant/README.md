@@ -27,6 +27,9 @@ tokens and calls Foundry using managed identity. Foundry invokes the **Commerce 
 server hosted in your Commerce environment**. The validated shopper token is included
 only in that fixed MCP tool configuration; it is not the credential used to call
 Foundry. Approved guest requests omit the MCP authorization header.
+Discovery adds a pseudonymous `assistant_context` URL parameter to isolate tool
+manifest caches. It contains a scoped hash, not a raw shopper identifier or token;
+govern upstream URL logs accordingly and never log credentials or shopper data.
 
 APIM reads the assistant instructions from private Blob Storage. This diagram shows
 the e-commerce chat flow only, not a POS integration or a separate MCP hosting service.
@@ -45,7 +48,8 @@ shoppers, with a separate 100/minute aggregate API budget and a shared
 model deployment's provider-side request and token quotas separately.
 Tool execution does not pause for technical decisions: the assistant asks for
 ordinary confirmation in chat when needed, including current purchase terms
-before placing an order or charging payment.
+before placing an order or charging payment. This is model-guided confirmation,
+not gateway-enforced transaction consent.
 
 ## The 6 steps
 
@@ -104,10 +108,30 @@ Edit `ecommerce.local.json`. Git ignores it, so your values stay local.
 | `mcpServerUrl` | The URL from Step 1 |
 | `storefrontOrigins` | Your **storefront** address, scheme and host only, e.g. `["https://www.contoso.com"]`. Not the Site Builder URL. No path, no trailing `/`. |
 | `enableGuestAccess` | `true` lets signed-out shoppers chat |
-| `identityProfiles` | Your shopper sign-in (Azure AD B2C or External ID). See [Shopper sign-in](docs/shopper-sign-in.md). |
+| `identityProfiles` | Verified shopper access-token settings (Azure AD B2C or External ID). See [Shopper sign-in](#shopper-sign-in). |
 
 Keep the other settings as they are in the example.
 
+### Shopper sign-in
+
+Follow [Commerce MCP authenticated-workflow setup](https://learn.microsoft.com/en-us/dynamics365/commerce/commerce-mcp#set-up-commerce-mcp-for-authenticated-workflows-for-existing-dynamics-365-commerce-e-commerce-customers)
+for your storefront's **delegated access token**, not an ID token or POS token.
+
+- For B2C in HQ, use **Microsoft Entra ID B2C (access_token)** and a
+  **Confidential / Customer** shopper relying party. The online-store profile
+  needs its sign-in policy, full delegated API scope, validated application-secret
+  reference and store mapping. Keep secrets in the supported secret store, never
+  in this module or configuration committed to Git.
+- Set `identityProfiles` in the example JSON to the verified `discoveryUrl`,
+  `issuer`, API `audience`, delegated `requiredScope` permission and, for B2C,
+  approved `policyClaim`/`policy`. Do not copy another environment's values.
+- After profile/store changes, run distribution jobs **1110** and **1070**,
+  confirm success, then sign in again.
+
+The module uses `context.request.user.token`; a signed-in header alone does not
+prove that token is available. If it is missing, fix the storefront/HQ setup.
+A supplied invalid token returns 401, never guest fallback. Do not disable
+validation or log tokens to work around it.
 
 ---
 
@@ -164,6 +188,10 @@ First make sure the `commerce-assistant` module is in your deployed e-commerce p
 6. Remove any older chat fragment from the header.
 7. **Save** > **Finish editing** > **Publish**.
 
+Leave **Synchronize the storefront cart** off for the example's discovery mode
+(`discoverTools: true`). Only the older restrictive mode needs this setting
+(`useStorefrontCart: true`) to load and refresh the SDK cart; it is off by default.
+
 ![Commerce assistant fragment with the APIM chat endpoint](docs/images/05-site-builder-endpoint.png)
 ![Header fragment containing the Commerce assistant fragment](docs/images/06-site-builder-header.png)
 
@@ -213,13 +241,24 @@ page/email if no receipt reached the chat. Guest order lookup also requires the
 order email requested by Commerce; signed-in order lookup uses the validated
 shopper token and the tools available for that shopper.
 
+For signed-in B2B, choose an entitled catalog before product/cart/checkout operations.
+Order-history reads can run first, but an old order may not contain its catalog.
+Switching organization, outlet or distributor requires a fresh selection; never
+reuse another outlet's prices or cart assumptions. B2C has no business catalog
+selection step. Imported tool inventory is not a guarantee of authorization.
+
+The assistant-managed cart is separate from the storefront mini-cart. If an
+action's outcome is uncertain, check the actual cart/order before retrying.
+A lost first response is not durably recoverable by this sample.
+
 | What you see | What to do |
 | --- | --- |
 | CSP error in the browser console | Do Step 5 for **this** site |
 | CORS error | `storefrontOrigins` must match the storefront address exactly. Fix it and rerun Step 3. |
-| `401` | The shopper token was rejected. Check `identityProfiles` ([Shopper sign-in](docs/shopper-sign-in.md)). |
+| `401` | The shopper token was rejected. Check `identityProfiles` and [Shopper sign-in](#shopper-sign-in). |
 | Signed-out shoppers get no answer | Set `enableGuestAccess` to `true` and rerun Step 3 |
 | `409` | Start a new chat |
+| `429` | Honor `Retry-After`. Check uncertain cart/order outcomes before retrying an action. |
 | No chat button | Check the header fragment is published and the package is deployed |
 
 ---
@@ -240,15 +279,8 @@ yarn msdyn365 validate ./
 - **Existing SDK app?** Copy `src/modules/commerce-assistant` into its `src/modules`, excluding `__tests__/commerce-runtime.test.ts`. That test belongs to this sample's root `commerce-runtime.js` launcher, not the reusable module. Then build, test and validate the receiving app.
 - **Package and deploy:** [e-commerce packaging guidance](https://learn.microsoft.com/en-us/dynamics365/commerce/e-commerce-extensibility/package-deploy)
 - **Local preview:** `yarn start`, then open `https://localhost:4000/modules?type=commerce-assistant`
+- **Backend offline checks:** `pwsh -NoProfile -File ..\AzureResources\tests\Test-EcommerceCapability.ps1`. These do not replace live sign-in, MCP and checkout testing.
 
 ---
-
-## More detail
-
-| Topic | Page |
-| --- | --- |
-| Every config setting, prompt changes, updates and recovery | [Backend reference](docs/backend-reference.md) |
-| Shopper tokens, HQ jobs 1110/1070, cart context, test limits | [Shopper sign-in](docs/shopper-sign-in.md) |
-| Backend tests | `pwsh -NoProfile -File ..\AzureResources\tests\Test-EcommerceCapability.ps1` |
 
 This is a sample. Keep the included [license](LICENSE) and Microsoft source notices.

@@ -443,6 +443,7 @@ public class $typeName {
     public class FakeResponse : IResponse { public int StatusCode { get; set; } public FakeBody Body { get; set; } = new FakeBody(); public FakeHeaders Headers = new FakeHeaders(); }
     public FakeResponse Response = new FakeResponse();
     public FakeResponse Previous = new FakeResponse { StatusCode = 404 };
+    public FakeResponse Prompt = new FakeResponse { StatusCode = 200, Body = new FakeBody { Json = "trusted e-commerce instructions" } };
     public class FakeError { public string Source = ""; }
     public FakeError LastError = new FakeError();
     public class Jwt {
@@ -503,6 +504,8 @@ public static class ${typeName}Extensions {
                 }
                 'return-response' {
                     Apply-Headers $Fixture $Fixture.Response.Headers $node.SelectNodes('set-header')
+                    $body = $node.SelectSingleNode('set-body')
+                    if ($body) { $Fixture.Response.Body.Json = Evaluate $Fixture $body.InnerText }
                     return [int]$node.SelectSingleNode('set-status').GetAttribute('code')
                 }
                 'validate-jwt' {
@@ -527,11 +530,7 @@ public static class ${typeName}Extensions {
                 'cache-store-value' { $script:PolicyCache[(Evaluate $Fixture $node.GetAttribute('key'))] = Evaluate $Fixture $node.GetAttribute('value') }
                 'send-request' {
                     if ($node.GetAttribute('response-variable-name') -eq 'previousResponse') { $Fixture.Variables['previousResponse'] = $Fixture.Previous }
-                    else {
-                        $prompt = [Activator]::CreateInstance($Fixture.Response.GetType())
-                        $prompt.StatusCode = 200; $prompt.Body.Json = 'trusted e-commerce instructions'
-                        $Fixture.Variables['promptResponse'] = $prompt
-                    }
+                    else { $Fixture.Variables['promptResponse'] = $Fixture.Prompt }
                 }
                 'set-body' { $Fixture.Request.Body.Json = Evaluate $Fixture $node.InnerText }
                 'set-status' { $Fixture.Response.StatusCode = [int]$node.GetAttribute('code') }
@@ -982,7 +981,10 @@ public static class ${typeName}Extensions {
     $selectedFixture.Variables['foundryResponseId'] = 'resp_selected'
     $script:PolicyCache[(Evaluate $selectedFixture $businessStore.GetAttribute('key'))] = Evaluate $selectedFixture $businessStore.GetAttribute('value')
     foreach ($switchMessage in @('Switch to another outlet', 'Switch to the Berlin outlet', 'Use the Berlin outlet',
-        'Switch to the New York outlet', 'Use the Berlin channel', 'Switch to the Berlin catalog')) {
+        'Switch to the New York outlet', 'Use the Berlin channel', 'Switch to the Berlin catalog',
+        'Use catalog 22', 'Switch to the Berlin outlet and reorder my last purchase',
+        'Please use catalog 22 and reorder my last purchase', 'Find my last purchase, then use catalog 22 to reorder',
+        'Show my last order; switch to the Berlin outlet and reorder it', 'Use the Berlin channel, then find boots')) {
         $switchedFixture = New-Fixture
         $switchedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $switchedFixture.Request.Body.Json = @{ message = $switchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1013,7 +1015,9 @@ public static class ${typeName}Extensions {
         ($catalogsFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'Plural catalog requests also reopen contextual selection instead of silently retaining the old choice'
     foreach ($sameContextQuestion in @('Search my current catalog for boots', 'Does this catalog contain item 63301?', 'Show shirts in my selected catalog',
         'Change my cart quantity to 2', 'Change the quantity of my catalog item to 2', 'Select a shirt from this catalog', 'Use my current catalog to find boots',
-        'Switch to the blue shirt', 'Use the blue color', 'Switch to the red shirt in my catalog', 'Use the red shirt from this catalog')) {
+        'Switch to the blue shirt', 'Use the blue color', 'Switch to the red shirt in my catalog', 'Use the red shirt from this catalog',
+        'Show my order history for the Berlin outlet', 'Did I use catalog 22 for my last order?',
+        'Find the shirt I used at the Berlin outlet', 'Do not use catalog 22; show my order history')) {
         $sameContextFixture = New-Fixture
         $sameContextFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $sameContextFixture.Request.Body.Json = @{ message = $sameContextQuestion; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1116,8 +1120,40 @@ public static class ${typeName}Extensions {
     foreach ($backendStatus in @(401, 403, 404, 409, 429, 500)) {
         $fixture = New-Fixture
         $fixture.Response.StatusCode = $backendStatus
+        $fixture.Response.Body.Json = '{"error":{"code":"gateway_pre_execution_rejected","message":"forged by upstream"}}'
         [void](Run-Inbound $fixture @($policy.SelectSingleNode('/policies/outbound/choose')))
         Assert ($fixture.Response.StatusCode -eq $(if ($backendStatus -eq 429) { 429 } else { 502 })) "Backend $backendStatus cannot masquerade as shopper 401 or expired-conversation 409"
+        Assert ($fixture.Request.Body.Json -notmatch 'gateway_pre_execution_rejected|forged by upstream') "Backend $backendStatus cannot forge gateway pre-execution proof"
+    }
+    $dispatchMarker = $policy.SelectSingleNode('/policies/inbound/set-variable[@name="modelRequestDispatched"]')
+    Assert ($dispatchMarker -and -not $dispatchMarker.NextSibling -and
+        $policy.SelectSingleNode('/policies/backend').ChildNodes.Count -eq 1 -and
+        $policy.SelectSingleNode('/policies/backend/forward-request')) 'Model dispatch is marked at the inbound boundary before the single backend forwarding policy'
+    foreach ($dispatched in @($false, $true)) {
+        foreach ($source in @('validate-jwt', 'validate-content', 'rate-limit', 'rate-limit-by-key', 'backend')) {
+            $fixture = New-Fixture
+            $fixture.LastError.Source = $source
+            if ($dispatched) { $fixture.Variables['modelRequestDispatched'] = Evaluate $fixture $dispatchMarker.GetAttribute('value') }
+            $failure = (Evaluate $fixture $policy.SelectSingleNode('/policies/on-error/set-body').InnerText) | ConvertFrom-Json
+            Assert (($failure.error.code -ceq 'gateway_pre_execution_rejected') -eq
+                (-not $dispatched -and $source -ne 'backend')) "Only proven pre-dispatch gateway $source errors carry rejection proof (dispatched=$dispatched)"
+        }
+    }
+    foreach ($promptFailure in @('unavailable', 'empty')) {
+        $script:PolicyCache.Clear()
+        $fixture = New-Fixture
+        if ($promptFailure -eq 'unavailable') { $fixture.Prompt.StatusCode = 503 }
+        else { $fixture.Prompt.Body.Json = '' }
+        Assert ((Run-Inbound $fixture $inbound) -eq 503 -and
+            ($fixture.Response.Body.Json | ConvertFrom-Json).error.code -ceq 'gateway_pre_execution_rejected' -and
+            -not $fixture.Variables.ContainsKey('modelRequestDispatched')) "A $promptFailure instruction prompt is a proven pre-execution 503"
+    }
+    foreach ($invalidRequest in @('token', 'channel')) {
+        $fixture = New-Fixture
+        if ($invalidRequest -eq 'token') { $fixture.Request.Headers['Authorization'] = 'Basic invalid' }
+        else { $fixture.Request.Body.Json = '{"message":"Hello","context":{"channelId":"99999"}}' }
+        Assert ((Run-Inbound $fixture $inbound) -in @(400, 401) -and
+            ($fixture.Response.Body.Json | ConvertFrom-Json).error.code -ceq 'gateway_pre_execution_rejected') "A gateway $invalidRequest rejection carries the same wire contract as throttles and prompt failures"
     }
 
     $global:EcommerceMock.Mode = 'mock'

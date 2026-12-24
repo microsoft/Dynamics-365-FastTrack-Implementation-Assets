@@ -36,7 +36,7 @@ export interface IAssistantChatResponse {
     output?: IAssistantOutputItem[];
     status?: string;
     incomplete_details?: { reason?: string };
-    error?: { message?: string } | string;
+    error?: { code?: string; message?: string } | string;
 }
 
 export interface IAssistantReply {
@@ -73,10 +73,13 @@ export const ASSISTANT_REQUEST_TIMEOUT_MS: number = 180000;
 export class AssistantGatewayError extends Error {
     public readonly status: number;
 
-    public constructor(message: string, status: number) {
+    public readonly preExecutionRejected: boolean;
+
+    public constructor(message: string, status: number, preExecutionRejected: boolean = false) {
         super(message);
         this.name = 'AssistantGatewayError';
         this.status = status;
+        this.preExecutionRejected = preExecutionRejected;
         Object.setPrototypeOf(this, AssistantGatewayError.prototype);
     }
 }
@@ -194,7 +197,8 @@ export const sendAssistantMessageAsync = async (
             const gatewayMessage = typeof payload?.error === 'string' ? payload.error : payload?.error?.message;
             throw new AssistantGatewayError(
                 gatewayMessage ?? `The assistant gateway returned ${httpResponse.status} ${httpResponse.statusText}.`,
-                httpResponse.status
+                httpResponse.status,
+                typeof payload?.error === 'object' && payload.error?.code === 'gateway_pre_execution_rejected'
             );
         }
 

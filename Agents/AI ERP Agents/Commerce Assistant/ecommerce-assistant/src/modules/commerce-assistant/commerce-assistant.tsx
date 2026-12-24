@@ -531,7 +531,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 return;
             }
 
-            const rejected = error instanceof AssistantGatewayError && [400, 401, 403, 422].includes(error.status);
+            const rejected = error instanceof AssistantGatewayError && error.preExecutionRejected;
             if (rejected) {
                 this._uncertainOutcome = priorUncertainty;
                 writeConversationSession(

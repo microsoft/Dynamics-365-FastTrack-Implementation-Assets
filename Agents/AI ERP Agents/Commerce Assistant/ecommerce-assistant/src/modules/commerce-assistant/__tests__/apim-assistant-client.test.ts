@@ -117,6 +117,35 @@ describe('Commerce Assistant gateway authentication', () => {
         } as Partial<AssistantGatewayError>);
     });
 
+    it.each([400, 401, 429, 503])('preserves the gateway pre-execution proof for HTTP %s', async status => {
+        fetchMock.mockResolvedValue({
+            ok: false,
+            status,
+            text: async () => '{"error":{"code":"gateway_pre_execution_rejected","message":"Rejected before model dispatch."}}'
+        });
+        await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Checkout')).rejects.toMatchObject({
+            name: 'AssistantGatewayError',
+            status,
+            message: 'Rejected before model dispatch.',
+            preExecutionRejected: true
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { error: 'Backend throttled' },
+        { error: { code: 'rate_limit_exceeded' } },
+        { error: { code: true } },
+        { error: { message: 'gateway_pre_execution_rejected' } },
+        { error: 'Backend throttled', preExecutionRejected: true }
+    ])('does not infer pre-execution proof from HTTP 429 or unrelated fields: %p', async payload => {
+        fetchMock.mockResolvedValue({ ok: false, status: 429, text: async () => JSON.stringify(payload) });
+        await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Checkout')).rejects.toMatchObject({
+            status: 429,
+            preExecutionRejected: false
+        });
+    });
+
     it.each(['Channel context does not match.', { message: 'Channel context does not match.' }])(
         'normalizes string and envelope APIM errors: %p',
         async error => {
