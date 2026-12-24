@@ -32,10 +32,20 @@ APIM reads the assistant instructions from private Blob Storage. This diagram sh
 the e-commerce chat flow only, not a POS integration or a separate MCP hosting service.
 Each API configuration selects its own storefront channel and prompt. Use distinct
 `apiId` values, such as `commerce-assistant-ecommerce-b2c` and
-`commerce-assistant-ecommerce-other-store`, to deploy separate storefront APIs
-on the same APIM with the same MCP host. A separately reviewed `promptPath`
-can select different instructions. Commerce determines guest/customer tool
-availability; review the target channel's actual permissions before enabling discovery.
+`commerce-assistant-ecommerce-b2b`, to deploy both on the same APIM with the same MCP
+host. Set `shopperMode: "business"` for the B2B instructions and product-only guest
+access; the default consumer mode preserves the consumer workflow. Business
+purchases select only organizations, distributors and catalogs returned by
+authorized Commerce tools. Business mode uses the distinct APIM display name
+**Ecommerce Chat Assistant (B2B)**.
+
+The example configures 100 requests per minute for guests and authenticated
+shoppers, with a separate 100/minute aggregate API budget and a shared
+100/minute model budget across these APIs on the same gateway. Verify the
+model deployment's provider-side request and token quotas separately.
+Tool execution does not pause for technical decisions: the assistant asks for
+ordinary confirmation in chat when needed, including current purchase terms
+before placing an order or charging payment.
 
 ## The 6 steps
 
@@ -187,9 +197,14 @@ More: [Manage CSP on Microsoft Learn](https://learn.microsoft.com/en-us/dynamics
 1. Open the **live storefront** (not the Site Builder preview).
 2. Select the chat button and ask: *"Show me jackets."*
 3. You should see products.
-4. For a tool action requiring approval, inspect its name and arguments in the
-   confirmation controls and explicitly approve or reject it. Product browsing
-   does not need approval for the reviewed read-only tools.
+4. Ask a follow-up and confirm proposed actions through ordinary chat messages.
+   There are no technical decision buttons or raw tool arguments. Before
+   purchase, check the actual items, quantities, total, delivery and payment
+   terms; adding an item is not confirmation to place an order.
+
+Start a new chat after upgrading from the old tool-pause workflow. Existing
+conversation handles are intentionally invalidated rather than automatically
+executing pending actions.
 
 Discovery mode uses an **assistant-managed cart**; the module does not need to
 pass a cart ID. A hosted payment link is not proof of order placement. After

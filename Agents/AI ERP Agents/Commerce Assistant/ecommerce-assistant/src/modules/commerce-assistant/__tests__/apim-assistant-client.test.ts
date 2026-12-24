@@ -129,28 +129,22 @@ describe('Commerce Assistant gateway authentication', () => {
     );
 
     it.each([undefined, 'shopper-token'])(
-        'sends exact structured decisions with the public continuation as %s',
+        'sends a conversational confirmation with the public continuation as %s',
         async authorizationToken => {
-            const approvals = [
-                { id: 'approval-1', approve: false },
-                { id: 'approval-2', approve: false }
-            ];
             await sendAssistantMessageAsync(
                 { endpointUrl: ENDPOINT, authorizationToken, guestSessionId: 'guest-session' },
-                '',
-                'public-id',
-                approvals
+                'Yes, add it to my cart',
+                'public-id'
             );
             expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
-                message: '',
-                previous_response_id: 'public-id',
-                approvals
+                message: 'Yes, add it to my cart',
+                previous_response_id: 'public-id'
             });
             expect(fetchMock).toHaveBeenCalledTimes(1);
         }
     );
 
-    it('keeps approval-only output instead of inventing an empty-reply error', async () => {
+    it('treats a legacy tool pause as an unfinished response without exposing technical controls', async () => {
         const approval = {
             type: 'mcp_approval_request',
             id: 'approval-1',
@@ -164,13 +158,12 @@ describe('Commerce Assistant gateway authentication', () => {
         });
         await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Pay')).resolves.toEqual({
             responseId: 'public-id',
-            status: 'completed',
-            text: '',
-            approvals: [approval]
+            status: 'failed',
+            text: ''
         });
     });
 
-    it.each(['incomplete', 'failed', 'queued'])('preserves continuation, but never offers approvals for status %s', async status => {
+    it.each(['incomplete', 'failed', 'queued'])('preserves an opaque reconciliation handle for status %s', async status => {
         fetchMock.mockResolvedValue({
             ok: true,
             text: async () =>
@@ -186,8 +179,7 @@ describe('Commerce Assistant gateway authentication', () => {
         await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Checkout')).resolves.toEqual({
             responseId: 'reconcile-id',
             status: status === 'incomplete' ? 'incomplete' : 'failed',
-            text: '',
-            approvals: []
+            text: ''
         });
     });
 
@@ -199,8 +191,7 @@ describe('Commerce Assistant gateway authentication', () => {
         });
         await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Checkout')).resolves.toMatchObject({
             responseId: 'public-id',
-            status: 'failed',
-            approvals: []
+            status: 'failed'
         });
     });
 
@@ -219,8 +210,7 @@ describe('Commerce Assistant gateway authentication', () => {
         });
         await expect(sendAssistantMessageAsync({ endpointUrl: ENDPOINT }, 'Hello')).resolves.toMatchObject({
             text: 'Safe reply',
-            status: undefined,
-            approvals: []
+            status: undefined
         });
     });
 

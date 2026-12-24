@@ -26,22 +26,6 @@ const resources: Record<string, string> = Object.assign(
 );
 const token = (subject: string, expiry: number = 1): string =>
     `header.${btoa(JSON.stringify({ iss: 'issuer', sub: subject, exp: expiry }))}.signature`;
-const approvals = [
-    {
-        type: 'mcp_approval_request',
-        id: 'a1',
-        name: 'create_cart',
-        arguments: '{"items":[{"quantity":2}]}',
-        server_label: 'commerce-ecommerce'
-    },
-    {
-        type: 'mcp_approval_request',
-        id: 'a2',
-        name: 'create_payment_link',
-        arguments: '{"amount":42,"note":"<img src=x onerror=alert(1)>"}',
-        server_label: 'commerce-ecommerce'
-    }
-];
 const response = (id: string, output: object[] = [], status?: string): Partial<Response> => ({
     ok: true,
     text: async () => JSON.stringify({ id, output, status })
@@ -76,12 +60,14 @@ const send = async (renderer: TestRenderer.ReactTestRenderer, text: string): Pro
     await act(async () => renderer.root.findByProps({ className: 'ms-commerce-assistant__send' }).props.onClick());
 };
 
-describe('Commerce assistant approvals and outcomes', () => {
+describe('Commerce assistant conversational confirmation and outcomes', () => {
     const originalFetch = global.fetch;
     const originalCrypto = Object.getOwnPropertyDescriptor(window, 'crypto');
     let fetchMock: jest.Mock;
     beforeEach(() => {
-        fetchMock = jest.fn().mockResolvedValue(response('public-1', approvals, 'completed'));
+        fetchMock = jest
+            .fn()
+            .mockResolvedValue(response('public-1', [message('Would you like to add this item to your cart?')], 'completed'));
         global.fetch = fetchMock;
         Object.defineProperty(window, 'crypto', { configurable: true, value: { getRandomValues: (bytes: Uint8Array) => bytes } });
         (getCartState as jest.Mock).mockReset();
@@ -95,59 +81,49 @@ describe('Commerce assistant approvals and outcomes', () => {
         }
     });
 
-    it.each([true, false])('lets a guest explicitly decide the full exact list once (approve=%s)', async approve => {
-        const renderer = await mount(propsFor());
-        await send(renderer, 'Checkout');
+    it.each([undefined, token('shopper')])('uses an ordinary confirmation turn with no technical controls for %s', async credential => {
+        const renderer = await mount(propsFor(credential));
+        await send(renderer, 'Reorder the shirt');
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(renderer.root.findAllByType('pre').map(node => node.children.join(''))).toEqual(approvals.map(item => item.arguments));
+        expect(JSON.stringify(renderer.toJSON())).toContain('Would you like to add this item to your cart?');
+        expect(renderer.root.findAllByType('pre')).toHaveLength(0);
         expect(renderer.root.findAllByType('img')).toHaveLength(0);
-        expect(renderer.root.findByProps({ role: 'group' }).props['aria-label']).toBe(resources.approvalTitle);
-        expect(renderer.root.findByType('input').props.disabled).toBe(true);
-        await send(renderer, 'yes');
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        fetchMock.mockResolvedValue(response('public-2', [message('Decision received')], 'completed'));
-        const decide = renderer.root.findByProps({
-            className: approve ? 'ms-commerce-assistant__approve' : 'ms-commerce-assistant__reject'
-        }).props.onClick;
-        await act(async () => {
-            decide();
-            decide();
-        });
+        expect(renderer.root.findAllByProps({ role: 'group' })).toHaveLength(0);
+        expect(renderer.root.findByType('input').props.disabled).toBe(false);
+        fetchMock.mockResolvedValue(
+            response('public-2', [message('Cart updated. Please confirm the checkout total before ordering.')], 'completed')
+        );
+        await send(renderer, 'Yes, add it to my cart');
         expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({
-            message: '',
-            previous_response_id: 'public-1',
-            approvals: approvals.map(item => ({ id: item.id, approve }))
+            message: 'Yes, add it to my cart',
+            previous_response_id: 'public-1'
         });
-        expect(fetchMock.mock.calls[1][1].headers.Authorization).toBeUndefined();
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body).approvals).toBeUndefined();
         expect(fetchMock.mock.calls[1][1].headers['X-Commerce-Assistant-Session']).toBe(
             fetchMock.mock.calls[0][1].headers['X-Commerce-Assistant-Session']
         );
         expect(getCartState).not.toHaveBeenCalled();
-        expect(renderer.root.findAllByType('pre')).toHaveLength(0);
-        await act(async () => decide());
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(JSON.stringify(renderer.toJSON())).not.toMatch(/Approve all|Reject all|tool approval/i);
     });
 
-    it('keeps pending approvals and continuation across same-shopper renewal, but sends the current token', async () => {
+    it('keeps conversational confirmation context across same-shopper renewal and sends the current token', async () => {
         const props = propsFor(token('shopper', 1));
         const renderer = await mount(props);
         await send(renderer, 'Checkout');
         const renewed = propsFor(token('shopper', 2));
         await act(async () => renderer.update(<CommerceAssistant {...renewed} />));
-        expect(renderer.root.findAllByType('pre')).toHaveLength(2);
         expect(JSON.stringify(renderer.toJSON())).toContain('Checkout');
-        fetchMock.mockResolvedValue(response('public-2', [message('Approved')], 'completed'));
-        await act(async () => renderer.root.findByProps({ className: 'ms-commerce-assistant__approve' }).props.onClick());
+        fetchMock.mockResolvedValue(response('public-2', [message('Confirmed')], 'completed'));
+        await send(renderer, 'Yes, those details are correct');
         expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe(`Bearer ${token('shopper', 2)}`);
         expect(JSON.parse(fetchMock.mock.calls[1][1].body).previous_response_id).toBe('public-1');
     });
 
-    it.each(['shopper', 'store', 'signout', 'endpoint'])('dismisses pending controls and stale callbacks on %s change', async change => {
+    it.each(['shopper', 'store', 'signout', 'endpoint'])('does not carry confirmation context across a %s change', async change => {
         const props = propsFor(token('shopper'));
         const renderer = await mount(props);
         await send(renderer, 'Checkout');
-        const staleDecision = renderer.root.findByProps({ className: 'ms-commerce-assistant__approve' }).props.onClick;
         const next = propsFor(change === 'signout' ? undefined : token(change === 'shopper' ? 'other' : 'shopper'));
         if (change === 'store') {
             next.context.request.apiSettings.channelId = 456;
@@ -157,7 +133,6 @@ describe('Commerce assistant approvals and outcomes', () => {
         }
         await act(async () => renderer.update(<CommerceAssistant {...next} />));
         expect(renderer.root.findAllByType('pre')).toHaveLength(0);
-        await act(async () => staleDecision());
         expect(fetchMock).toHaveBeenCalledTimes(1);
         fetchMock.mockResolvedValue(response('new', [message('New conversation')]));
         await send(renderer, 'New question');
@@ -165,9 +140,9 @@ describe('Commerce assistant approvals and outcomes', () => {
     });
 
     it.each(['incomplete', 'failed', 'unknown'])(
-        'keeps the returned continuation for %s with no text, but offers no approvals',
+        'keeps the returned continuation for %s with no text and shows an outcome warning',
         async status => {
-            fetchMock.mockResolvedValue(response('reconcile-id', approvals, status));
+            fetchMock.mockResolvedValue(response('reconcile-id', [], status));
             const renderer = await mount(propsFor());
             await send(renderer, 'Checkout');
             expect(renderer.root.findAllByType('pre')).toHaveLength(0);
@@ -200,16 +175,18 @@ describe('Commerce assistant approvals and outcomes', () => {
         expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(false);
     });
 
-    it('dismisses controls immediately on submission and does not restore them on an expired continuation', async () => {
+    it('resets an obsolete conversation without replaying the shopper confirmation', async () => {
         const renderer = await mount(propsFor());
         await send(renderer, 'Checkout');
         fetchMock.mockResolvedValue({ ok: false, status: 409, text: async () => '{"error":"Expired conversation"}' });
-        const decide = renderer.root.findByProps({ className: 'ms-commerce-assistant__approve' }).props.onClick;
-        await act(async () => decide());
+        await send(renderer, 'Yes, those details are correct');
         expect(renderer.root.findAllByType('pre')).toHaveLength(0);
         expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.conversationUnavailableText);
-        await act(async () => decide());
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        fetchMock.mockResolvedValue(response('new', [message('No transaction replayed')], 'completed'));
+        await send(renderer, 'Check the outcome without repeating checkout');
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBeUndefined();
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body).approvals).toBeUndefined();
+        expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
     it('displays the reply and unlocks chat before SDK refresh, ignoring late refresh failures after a newer turn', async () => {
@@ -260,12 +237,30 @@ describe('Commerce assistant approvals and outcomes', () => {
         }
     );
 
-    it('never persists an approval list or lets remount turn it into a text continuation', async () => {
+    it('never renders or persists technical controls returned by an obsolete gateway', async () => {
+        fetchMock.mockResolvedValue(
+            response(
+                'legacy',
+                [
+                    {
+                        type: 'mcp_approval_request',
+                        id: 'a1',
+                        name: 'create_payment_link',
+                        arguments: '{"amount":42}',
+                        server_label: 'commerce-ecommerce'
+                    }
+                ],
+                'completed'
+            )
+        );
         const renderer = await mount(propsFor());
         await send(renderer, 'Checkout');
         const snapshot = (writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1];
-        expect(snapshot.responseId).toBeUndefined();
         expect(snapshot.uncertain).toBe(true);
+        expect(renderer.root.findAllByType('pre')).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ role: 'group' })).toHaveLength(0);
+        expect(renderer.root.findByType('input').props.disabled).toBe(false);
+        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.incompleteResponseText);
         expect(JSON.stringify(snapshot)).not.toMatch(/cartId|amount|arguments|create_payment_link/);
     });
 });

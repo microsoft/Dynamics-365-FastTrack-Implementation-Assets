@@ -119,11 +119,6 @@ export const assistantStyles: Record<string, React.CSSProperties> = {
         objectFit: 'contain',
         margin: '8px 0'
     },
-    approvalArguments: {
-        whiteSpace: 'pre-wrap',
-        overflowWrap: 'anywhere',
-        fontSize: '13px'
-    },
     status: {
         alignSelf: 'flex-start',
         fontSize: '13px',

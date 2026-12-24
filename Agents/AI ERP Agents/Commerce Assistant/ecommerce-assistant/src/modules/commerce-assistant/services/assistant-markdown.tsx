@@ -61,7 +61,8 @@ const getLinkUrl = (value: string): string | undefined => {
     try {
         const decoded = decodeURIComponent(value);
         if (
-            /[\\\s]/.test(decoded) ||
+            /[\\\s]/.test(value) ||
+            decoded.includes('\\') ||
             Array.from(decoded).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
         ) {
             return undefined;

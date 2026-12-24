@@ -14,8 +14,10 @@
   "promptPath": "ecommerce-assistant-instructions.txt",
   "maxRequestBytes": 65536,
   "maxOutputTokens": 4096,
-  "rateLimitCalls": 15,
+  "rateLimitCalls": 100,
   "authenticatedRateLimitCalls": 100,
+  "apiRateLimitCalls": 100,
+  "modelRateLimitCalls": 100,
   "discoverTools": true,
   "identityProfiles": [
     {

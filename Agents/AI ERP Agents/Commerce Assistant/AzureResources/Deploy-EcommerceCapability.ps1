@@ -25,7 +25,7 @@ function Assert-EcommerceConfiguration {
         if (-not $Config.Contains($key) -or $null -eq $Config[$key]) { throw "Required configuration: $key." }
     }
     foreach ($key in $Config.Keys) {
-        if ($key -notin ($required + @('storefrontOrigins', 'tenantId', 'promptPath', 'maxRequestBytes', 'maxOutputTokens', 'rateLimitCalls', 'authenticatedRateLimitCalls', 'allowedTools', 'authenticatedTools', 'discoverTools', 'apiId'))) {
+        if ($key -notin ($required + @('storefrontOrigins', 'tenantId', 'promptPath', 'maxRequestBytes', 'maxOutputTokens', 'rateLimitCalls', 'authenticatedRateLimitCalls', 'apiRateLimitCalls', 'modelRateLimitCalls', 'allowedTools', 'authenticatedTools', 'discoverTools', 'apiId', 'shopperMode'))) {
             throw "Unknown e-commerce setting: $key."
         }
     }
@@ -52,6 +52,9 @@ function Assert-EcommerceConfiguration {
         $Config.apiId -cnotmatch '\Acommerce-assistant-ecommerce(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?\z')) {
         throw 'apiId must be commerce-assistant-ecommerce or that prefix followed by lowercase hyphen-separated suffixes, at most 80 characters.'
     }
+    if ($Config.Contains('shopperMode') -and ($Config.shopperMode -isnot [string] -or $Config.shopperMode -cnotin @('consumer', 'business'))) {
+        throw 'shopperMode must be consumer or business.'
+    }
     if ($Config.Contains('tenantId') -and
         ($Config.tenantId -isnot [string] -or -not [Guid]::TryParseExact($Config.tenantId, 'D', [ref]$guid) -or $guid -eq [Guid]::Empty)) {
         throw 'tenantId must be the expected subscription tenant GUID.'
@@ -65,7 +68,9 @@ function Assert-EcommerceConfiguration {
         @{ Name = 'maxRequestBytes'; Min = 16384; Max = 262144 },
         @{ Name = 'maxOutputTokens'; Min = 1; Max = 32768 },
         @{ Name = 'rateLimitCalls'; Min = 1; Max = 1000 },
-        @{ Name = 'authenticatedRateLimitCalls'; Min = 1; Max = 1000 }
+        @{ Name = 'authenticatedRateLimitCalls'; Min = 1; Max = 1000 },
+        @{ Name = 'apiRateLimitCalls'; Min = 1; Max = 1000 },
+        @{ Name = 'modelRateLimitCalls'; Min = 1; Max = 1000 }
     )) {
         if ($Config.Contains($setting.Name)) {
             $value = $Config[$setting.Name]
@@ -158,7 +163,8 @@ function New-EcommerceCapabilityPlan {
     $origins = @()
     if ($Config.Contains('storefrontOrigins')) { $origins = @($Config.storefrontOrigins | Select-Object -Unique) }
     $apiId = if ($Config.Contains('apiId')) { $Config.apiId } else { 'commerce-assistant-ecommerce' }
-    $promptPath = Join-Path $PSScriptRoot 'ecommerce-assistant-instructions.txt'
+    $businessMode = $Config.shopperMode -ceq 'business'
+    $promptPath = Join-Path $PSScriptRoot $(if ($businessMode) { 'ecommerce-b2b-assistant-instructions.txt' } else { 'ecommerce-assistant-instructions.txt' })
     if ($Config.Contains('promptPath')) {
         $promptPath = if ([IO.Path]::IsPathFullyQualified($Config.promptPath)) { $Config.promptPath } else { Join-Path $ConfigDirectory $Config.promptPath }
     }
@@ -177,8 +183,10 @@ function New-EcommerceCapabilityPlan {
     $authenticatedTools = if ($Config.Contains('authenticatedTools')) { @($Config.authenticatedTools) } else { $guestTools }
     $capabilities = (@($guestTools) -join ',') + '|' + (@($authenticatedTools) -join ',')
     if ($Config.discoverTools -eq $true) { $capabilities += '|mcp-tool-discovery-v1' }
-    $scopeSeed = "$($Config.subscriptionId.ToLowerInvariant())|$($Config.resourceGroup.ToLowerInvariant())|$($Config.apimServiceName.ToLowerInvariant())|$apiId|$foundryUrl|$($Config.mcpServerUrl)|shopper-context-v3-approvals|$capabilities|$promptHash"
+    $scopeSeed = "$($Config.subscriptionId.ToLowerInvariant())|$($Config.resourceGroup.ToLowerInvariant())|$($Config.apimServiceName.ToLowerInvariant())|$apiId|$foundryUrl|$($Config.mcpServerUrl)|shopper-context-v4-confirmation|business:$businessMode|$capabilities|$promptHash"
     $scope = (Get-EcommerceHash ([Text.Encoding]::UTF8.GetBytes($scopeSeed))).Substring(0, 32)
+    $apiRateScope = "$($Config.subscriptionId)|$($Config.resourceGroup)|$($Config.apimServiceName)|$apiId".ToLowerInvariant()
+    $modelRateScope = "$($Config.subscriptionId)|$($Config.resourceGroup)|$($Config.foundryAccountName)|$($Config.modelDeploymentName)".ToLowerInvariant()
     $xmlText = { param($value) [Security.SecurityElement]::Escape([string]$value) }
     $validators = foreach ($profile in $Config.identityProfiles) {
         $issuer = ConvertTo-Json -InputObject $profile.issuer -Compress
@@ -213,9 +221,14 @@ function New-EcommerceCapabilityPlan {
         '__MAX_TOKENS__' = $(if ($Config.Contains('maxOutputTokens')) { [string]$Config.maxOutputTokens } else { '4096' })
         '__RATE__' = $(if ($Config.Contains('rateLimitCalls')) { [string]$Config.rateLimitCalls } else { '15' })
         '__AUTH_RATE__' = $(if ($Config.Contains('authenticatedRateLimitCalls')) { [string]$Config.authenticatedRateLimitCalls } elseif ($Config.Contains('rateLimitCalls')) { [string]$Config.rateLimitCalls } else { '15' })
+        '__API_RATE__' = $(if ($Config.Contains('apiRateLimitCalls')) { [string]$Config.apiRateLimitCalls } else { '100' })
+        '__MODEL_RATE__' = $(if ($Config.Contains('modelRateLimitCalls')) { [string]$Config.modelRateLimitCalls } else { '100' })
+        '__API_RATE_SCOPE__' = Get-EcommerceHash ([Text.Encoding]::UTF8.GetBytes($apiRateScope))
+        '__MODEL_RATE_SCOPE__' = Get-EcommerceHash ([Text.Encoding]::UTF8.GetBytes($modelRateScope))
         '__TOOLS__' = ($guestTools | ForEach-Object { '"' + $_ + '"' }) -join ', '
         '__AUTHENTICATED_TOOLS__' = ($authenticatedTools | ForEach-Object { '"' + $_ + '"' }) -join ', '
         '__DISCOVER_TOOLS__' = ($Config.discoverTools -eq $true).ToString().ToLowerInvariant()
+        '__BUSINESS_MODE__' = $businessMode.ToString().ToLowerInvariant()
     }
     $policy = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ecommerce-assistant-policy.xml') -Raw
     foreach ($key in $values.Keys) { $policy = $policy.Replace($key, $values[$key]) }
@@ -235,16 +248,6 @@ function New-EcommerceCapabilityPlan {
         properties = @{
             message = @{ type = 'string'; minLength = 1; maxLength = 4000 }
             previous_response_id = @{ type = 'string'; maxLength = 200 }
-            approvals = @{
-                type = 'array'; minItems = 1; maxItems = 16
-                items = @{
-                    type = 'object'; required = @('id', 'approve'); additionalProperties = $false
-                    properties = @{
-                        id = @{ type = 'string'; pattern = '^[A-Za-z0-9_-]{1,200}$' }
-                        approve = @{ type = 'boolean' }
-                    }
-                }
-            }
             context = @{ type = 'object' }
         }
     }
@@ -259,7 +262,7 @@ function New-EcommerceCapabilityPlan {
             @{
                 type = 'Microsoft.ApiManagement/service/apis'; apiVersion = '2024-05-01'; name = $api
                 properties = @{
-                    displayName = 'Ecommerce Chat Assistant'
+                    displayName = if ($businessMode) { 'Ecommerce Chat Assistant (B2B)' } else { 'Ecommerce Chat Assistant' }
                     description = 'FastTrack optional e-commerce capability v1'
                     path = $apiId; protocols = @('https')
                     serviceUrl = $foundryUrl; subscriptionRequired = $false

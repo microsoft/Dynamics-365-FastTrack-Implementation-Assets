@@ -67,6 +67,14 @@ describe('commerce assistant markdown rendering', () => {
         expect(markup).toContain('Label');
     });
 
+    it.each(['https://payments.example.test/checkout?note=delivery%20details', '/checkout/delivery%20details'])(
+        'preserves safely encoded spaces in checkout link %s',
+        url => {
+            const markup = renderToStaticMarkup(<>{renderAssistantText(`[Checkout](${url})`, apiSettings)}</>);
+            expect(markup).toContain(`href="${url}"`);
+        }
+    );
+
     it('renders an encoded Commerce image beneath its product text', () => {
         const markup = renderToStaticMarkup(
             <>{renderAssistantText("Men's coat - $170\n![Coat](Products/Mens%20Coat.png)", apiSettings)}</>

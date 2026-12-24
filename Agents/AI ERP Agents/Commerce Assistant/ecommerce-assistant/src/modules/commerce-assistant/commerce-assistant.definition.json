@@ -154,23 +154,7 @@
 		},
 		"incompleteResponseText": {
 			"comment": "A failed or incomplete response can still contain completed actions; keep its continuation",
-			"value": "The assistant did not finish this request. Some actions may already have completed. This conversation has been kept so you can check the assistant-managed cart, order or payment before repeating anything. No pending actions from this response can be approved."
-		},
-		"approvalTitle": {
-			"comment": "Accessible title for the current response's tool approval group",
-			"value": "Review requested actions"
-		},
-		"approvalConfirmationText": {
-			"comment": "Shopper confirmation explicitly binds approval to all exact tool arguments shown",
-			"value": "Review every tool and its full details below, including items, quantities, amounts, delivery and payment details. Approve all only if you authorize every listed action with these exact values. Actions may change your cart, place an order or initiate payment. Reject all to decline. Typing yes does not approve actions."
-		},
-		"approveAllText": {
-			"comment": "Explicit structured approval for every currently displayed tool call",
-			"value": "Approve all listed actions"
-		},
-		"rejectAllText": {
-			"comment": "Explicit structured rejection for every currently displayed tool call",
-			"value": "Reject all listed actions"
+			"value": "The assistant did not finish this request. Some actions may already have completed. This conversation has been kept so you can check the assistant-managed cart, order or payment before repeating anything."
 		},
 		"notConfiguredText": {
 			"comment": "Message shown to authors when the APIM endpoint is missing or invalid",

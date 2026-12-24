@@ -283,6 +283,46 @@ try {
     $discoveryConfig.discoverTools = $true
     $discoveryPlan = New-EcommerceCapabilityPlan $discoveryConfig
     $discoveryPolicy = [xml]$discoveryPlan.Policy
+    $businessConfig = Copy-Config $discoveryConfig
+    $businessConfig.apiId = 'commerce-assistant-ecommerce-b2b'
+    $businessConfig.shopperMode = 'business'
+    $businessPlan = New-EcommerceCapabilityPlan $businessConfig
+    $businessPolicy = [xml]$businessPlan.Policy
+    Assert ($businessPlan.Template.resources[0].properties.displayName -cne
+        $discoveryPlan.Template.resources[0].properties.displayName) 'Business and consumer API display names do not collide in a shared APIM'
+    Assert ($businessPlan.PromptPath.EndsWith('ecommerce-b2b-assistant-instructions.txt') -and
+        $businessPlan.BlobName -cne $discoveryPlan.BlobName) 'Business mode publishes distinct reviewed instructions without replacing the consumer prompt'
+    foreach ($invalidMode in @('', 'Business', 'b2b', $true)) {
+        $bad = Copy-Config $config
+        $bad.shopperMode = $invalidMode
+        Assert-Throws { New-EcommerceCapabilityPlan $bad } 'shopperMode'
+    }
+    $aggregateLimits = @($discoveryPolicy.SelectNodes('//rate-limit-by-key'))
+    Assert ($aggregateLimits.Count -eq 3) 'Caller, aggregate API and shared model requests have separate rate counters'
+    Assert ($aggregateLimits[1].calls -eq '100' -and $aggregateLimits[2].calls -eq '100' -and
+        $aggregateLimits[1].'renewal-period' -eq '60' -and $aggregateLimits[2].'renewal-period' -eq '60') 'API and shared model default to 100 requests per minute'
+    $otherApiConfig = Copy-Config $discoveryConfig
+    $otherApiConfig.apiId = 'commerce-assistant-ecommerce-other'
+    $otherApiLimits = @(([xml](New-EcommerceCapabilityPlan $otherApiConfig).Policy).SelectNodes('//rate-limit-by-key'))
+    Assert ($aggregateLimits[1].'counter-key' -cne $otherApiLimits[1].'counter-key' -and
+        $aggregateLimits[2].'counter-key' -ceq $otherApiLimits[2].'counter-key') 'Separate storefront APIs have independent API budgets and share the same model budget'
+    $otherModelConfig = Copy-Config $discoveryConfig
+    $otherModelConfig.modelDeploymentName = 'different-model'
+    $otherModelLimits = @(([xml](New-EcommerceCapabilityPlan $otherModelConfig).Policy).SelectNodes('//rate-limit-by-key'))
+    Assert ($aggregateLimits[1].'counter-key' -ceq $otherModelLimits[1].'counter-key' -and
+        $aggregateLimits[2].'counter-key' -cne $otherModelLimits[2].'counter-key') 'API budget survives a model switch while different deployments do not share model counters'
+    $budgetConfig = Copy-Config $discoveryConfig
+    $budgetConfig.apiRateLimitCalls = 80
+    $budgetConfig.modelRateLimitCalls = 90
+    $budgetLimits = @(([xml](New-EcommerceCapabilityPlan $budgetConfig).Policy).SelectNodes('//rate-limit-by-key'))
+    Assert ($budgetLimits[1].calls -eq '80' -and $budgetLimits[2].calls -eq '90') 'Explicit API and model budgets are rendered independently'
+    foreach ($key in @('apiRateLimitCalls', 'modelRateLimitCalls')) {
+        foreach ($invalid in @($true, 0, 1001, '100')) {
+            $bad = Copy-Config $config
+            $bad[$key] = $invalid
+            Assert-Throws { New-EcommerceCapabilityPlan $bad } $key
+        }
+    }
     $namedConsumer = Copy-Config $discoveryConfig
     $namedConsumer.apiId = 'commerce-assistant-ecommerce-b2c'
     $namedConsumerPlan = New-EcommerceCapabilityPlan $namedConsumer
@@ -322,17 +362,17 @@ try {
     Assert ($representation.schemaId -eq ($apiSchema.name -split '/')[-1] -and
         $representation.contentType -eq 'application/json' -and $schema -ne 'null') 'Operation request resolves the API-local schema used by default content validation, without a shared service schema'
     foreach ($json in @('{"message":"hello"}', '{"message":"hello","previous_response_id":"resp_abc","context":{"channelId":"12345"}}',
-        '{"message":"Approve","previous_response_id":"resp_abc","approvals":[{"id":"mcpr_order","approve":true}]}')) {
+        '{"message":"Yes, add it to my cart","previous_response_id":"resp_abc"}')) {
         Assert (Test-Json -Json $json -Schema $schema) 'Frontend request passes schema'
     }
     foreach ($json in @('{"message":42}', '{"message":"x","input":"injected"}', '{"message":"x","attachments":[]}', '{"message":"x","context":[]}', '{"previous_response_id":"resp_a"}',
-        '{"message":"x","approvals":[{"id":"mcpr_order","approve":"true"}]}',
+        '{"message":"x","approvals":[{"id":"mcpr_order","approve":true}]}',
         '{"message":"x","approvals":[{"id":"mcpr_order","approve":true,"arguments":"changed"}]}')) {
         Assert (-not (Test-Json -Json $json -Schema $schema -ErrorAction SilentlyContinue)) 'Unsupported request is rejected'
     }
 
     $expressions = [Collections.Generic.Dictionary[string, int]]::new()
-    foreach ($document in @($policy, $disabledPolicy, $customPolicy, $b2cPolicy, $shoppingPolicy, $discoveryPolicy)) {
+    foreach ($document in @($policy, $disabledPolicy, $customPolicy, $b2cPolicy, $shoppingPolicy, $discoveryPolicy, $businessPolicy)) {
         foreach ($node in $document.SelectNodes('//@value | //@condition | //@counter-key | //@key | //@calls | //set-body | //set-url | //set-header/value')) {
             $text = $node.get_InnerText().Trim()
             if ($text.StartsWith('@') -and -not $expressions.ContainsKey($text)) { $expressions.Add($text, $expressions.Count) }
@@ -531,6 +571,22 @@ public static class ${typeName}Extensions {
         Assert ((Run-Inbound $fixture $inbound) -eq 400) 'Guest continuation needs a valid nonempty session UUID'
     }
     foreach ($authorization in @($null, 'Bearer shopper', 'Bearer external')) {
+        $businessFixture = New-Fixture
+        if ($authorization) { $businessFixture.Request.Headers['Authorization'] = $authorization }
+        Assert ((Run-Inbound $businessFixture $businessPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'Business browsing accepts guests and both validated shopper identity profiles'
+        $businessBody = $businessFixture.Request.Body.Json | ConvertFrom-Json -AsHashtable
+        if ($authorization) {
+            Assert (-not $businessBody.tools[0].Contains('allowed_tools') -and
+                $businessBody.tools[0].headers.Authorization -ceq $authorization) 'Signed-in business discovery preserves the validated credential and authorized entitlement tools'
+        } else {
+            Assert (($businessBody.tools[0].allowed_tools -join ',') -ceq 'search_products,get_product_by_id' -and
+                -not $businessBody.tools[0].Contains('headers')) 'Business guests are constrained to public product reads even in discovery mode'
+        }
+        Assert ($businessBody.tools[0].require_approval -ceq 'never' -and
+            $businessBody.instructions -match "selected distributor's returned channelId" -and
+            $businessBody.instructions -match 'explicit confirmation') 'Business purchases use chat confirmation while retaining Commerce entitlement boundaries'
+    }
+    foreach ($authorization in @($null, 'Bearer shopper', 'Bearer external')) {
         $fixture = New-Fixture
         if ($authorization) { $fixture.Request.Headers['Authorization'] = $authorization }
         Assert ((Run-Inbound $fixture $inbound) -eq 0) 'Guest/B2C/External ID path succeeds with mocked services'
@@ -560,7 +616,6 @@ public static class ${typeName}Extensions {
     function Set-CachedContinuation($Metadata) {
         $script:PolicyCache["ecommerce-continuation|$($Metadata.commerce_identity)|resp_abc"] = @{
             foundryId = 'resp_backend'; identity = $Metadata.commerce_identity; channel = $Metadata.commerce_channel
-            approvalIds = @()
         } | ConvertTo-Json
     }
     Set-CachedContinuation $metadata
@@ -745,6 +800,38 @@ public static class ${typeName}Extensions {
     Assert ((Run-Inbound $next $inbound) -eq 0 -and
         ($next.Request.Body.Json | ConvertFrom-Json).previous_response_id -eq 'resp_result') 'Generated public handle round-trips through cache and Foundry ownership check without exposing raw ID'
 
+    foreach ($question in @('what tools do you have access to right now', 'then what all tools do you have access to', 'show me all tools you have access', 'which Commerce MCP tools are available?')) {
+        $inventory = New-Fixture
+        $inventory.Request.Headers['Authorization'] = 'Bearer shopper'
+        $inventory.Request.Body.Json = @{ message = $question } | ConvertTo-Json
+        Assert ((Run-Inbound $inventory $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0 -and
+            ($inventory.Request.Body.Json | ConvertFrom-Json).tool_choice -ceq 'none') 'Explicit tool-inventory questions import schemas without executing extension or business tools'
+        $inventory.Variables['publicResponseId'] = 'resp_inventory'
+        $inventory.Response.Body.Json = '{"id":"resp_result","status":"completed","output":[{"type":"mcp_list_tools","server_label":"commerce-ecommerce","tools":[{"name":"search_orders"},{"name":"search_products"},{"name":"get_available_catalogs"},{"name":"find_extension_tool"},{"name":"search_orders"},{"name":"bad\nname"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Only two promotional tools are available."}]}]}'
+        $inventory.Variables['availableToolNames'] = Evaluate $inventory $discoveryPolicy.SelectSingleNode('/policies/outbound//set-variable[@name="availableToolNames"]').GetAttribute('value')
+        $inventoryReply = Evaluate $inventory $discoveryPolicy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
+        $inventoryText = ($inventoryReply | ConvertFrom-Json).output[0].content[0].text
+        Assert ($inventoryText -match 'these 4 built-in tools' -and $inventoryText -match '`search_orders`' -and
+            $inventoryText -match '`get_available_catalogs`' -and $inventoryText -notmatch 'Only two|promotional|bad') 'Authoritative inventory uses the imported schema, removes duplicate/invalid names and replaces misleading model claims'
+        $inventory.Variables['foundryResponseId'] = 'resp_result'
+        $inventoryStore = $discoveryPolicy.SelectSingleNode('/policies/outbound//cache-store-value')
+        $inventoryKey = Evaluate $inventory $inventoryStore.GetAttribute('key')
+        $script:PolicyCache[$inventoryKey] = Evaluate $inventory $inventoryStore.GetAttribute('value')
+        $followup = New-Fixture
+        $followup.Request.Headers['Authorization'] = 'Bearer shopper'
+        $followup.Request.Body.Json = @{ message = 'show me all tools you have access to'; previous_response_id = 'resp_inventory' } | ConvertTo-Json
+        Assert ((Run-Inbound $followup $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'Tool inventory retains the caller-bound conversation'
+        $followup.Response.Body.Json = '{"id":"resp_next","output":[]}'
+        $retainedNames = Evaluate $followup $discoveryPolicy.SelectSingleNode('/policies/outbound//set-variable[@name="availableToolNames"]').GetAttribute('value')
+        Assert (($retainedNames | ConvertFrom-Json).Count -eq 4) 'A reused native MCP manifest retains its verified names through the server-owned continuation'
+    }
+    foreach ($normalRequest in @('Show me tools for my workshop', 'What tools do you have and add a coat to my cart', 'Show my previous orders')) {
+        $ordinary = New-Fixture
+        $ordinary.Request.Body.Json = @{ message = $normalRequest } | ConvertTo-Json
+        Assert ((Run-Inbound $ordinary $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0 -and
+            -not ($ordinary.Request.Body.Json | ConvertFrom-Json -AsHashtable).Contains('tool_choice')) 'Product browsing and compound action requests are not mistaken for tool-inventory-only questions'
+    }
+
     foreach ($completion in @('completed', 'incomplete', 'failed', 'unexpected')) {
         $fixture = New-Fixture
         [void](Run-Inbound $fixture $inbound)
@@ -753,54 +840,36 @@ public static class ${typeName}Extensions {
             id = 'resp_result'; status = $completion
             incomplete_details = @{ reason = 'max_output_tokens'; secret = 'do-not-relay' }
             error = @{ message = 'do-not-relay' }
-            output = @(@{ type = 'mcp_approval_request'; id = 'mcpr_order'; name = 'create_payment_link'
-                server_label = 'commerce-ecommerce'; arguments = '{"cartId":"cart-1","channelId":12345}'; extra = 'do-not-relay' })
+            output = @(@{ type = 'message'; role = 'assistant'; content = @(@{ type = 'output_text'; text = 'Please confirm the current total and delivery details.' }) })
         } | ConvertTo-Json -Depth 20
-        foreach ($variable in @('completionStatus', 'toolApprovalRequests')) {
+        foreach ($variable in @('completionStatus')) {
             $fixture.Variables[$variable] = Evaluate $fixture $policy.SelectSingleNode("/policies/outbound//set-variable[@name='$variable']").GetAttribute('value')
         }
         $relay = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
         $relayed = $relay | ConvertFrom-Json
         Assert ($relayed.status -eq $(if ($completion -in @('completed', 'incomplete')) { $completion } else { 'failed' }) -and
             $relayed.id -eq 'resp_public' -and $relay -notmatch 'do-not-relay|resp_result') "Sanitized $completion outcome retains its public continuation without raw backend errors"
-        Assert (@($relayed.output | Where-Object type -eq 'mcp_approval_request').Count -eq $(if ($completion -eq 'completed') { 1 } else { 0 })) 'Only complete responses can offer actionable approval requests'
+        Assert (@($relayed.output | Where-Object type -ne 'message').Count -eq 0) 'Only shopper-facing messages are returned, never tool controls'
         if ($completion -eq 'incomplete') { Assert ($relayed.incomplete_details.reason -eq 'max_output_tokens') 'Incomplete token-budget reason survives without internal details' }
         if ($completion -eq 'completed') {
             $fixture.Variables['foundryResponseId'] = 'resp_result'
             $script:PolicyCache[$continuationKey] = Evaluate $fixture $continuationStore.GetAttribute('value')
-            foreach ($decision in @($true, $false)) {
-                $next = New-Fixture
-                $next.Request.Body.Json = @{ message = 'Tool decision'; previous_response_id = $publicId
-                    approvals = @(@{ id = 'mcpr_order'; approve = $decision }) } | ConvertTo-Json -Depth 10
-                Assert ((Run-Inbound $next $inbound) -eq 0) 'A guest can explicitly approve or reject the exact pending action without a shopper token'
-                $decisionBody = $next.Request.Body.Json | ConvertFrom-Json
-                Assert ($decisionBody.previous_response_id -eq 'resp_result' -and
-                    $decisionBody.input[0].type -eq 'mcp_approval_response' -and
-                    $decisionBody.input[0].approval_request_id -eq 'mcpr_order' -and
-                    $decisionBody.input[0].approve -eq $decision -and
-                    $decisionBody.tools[0].require_approval.never.tool_names -notcontains 'create_payment_link') 'Structured decisions are bound to the cached response and never turn off write-tool approval'
-            }
-            foreach ($badDecision in @(
-                @(),
-                @(@{ id = 'mcpr_foreign'; approve = $true }),
-                @(@{ id = 'mcpr_order'; approve = $true }, @{ id = 'mcpr_order'; approve = $true })
-            )) {
-                $next = New-Fixture
-                $request = @{ message = 'Try to bypass'; previous_response_id = $publicId }
-                if ($badDecision.Count) { $request.approvals = @($badDecision) }
-                $next.Request.Body.Json = $request | ConvertTo-Json -Depth 10
-                Assert ((Run-Inbound $next $inbound) -eq 400) 'Missing, foreign and duplicate approvals cannot bypass the pending action decision'
-            }
             $next = New-Fixture
-            $next.Request.Body.Json = '{"message":"Approve","approvals":[{"id":"mcpr_order","approve":true}]}'
-            Assert ((Run-Inbound $next $inbound) -eq 400) 'An approval without its server-owned continuation is rejected'
+            $next.Request.Body.Json = @{ message = 'Yes, use those details'; previous_response_id = $publicId } | ConvertTo-Json
+            Assert ((Run-Inbound $next $inbound) -eq 0) 'A normal chat confirmation continues without a structured decision payload'
+            $confirmationBody = $next.Request.Body.Json | ConvertFrom-Json
+            Assert ($confirmationBody.input[1].content -ceq 'Yes, use those details' -and
+                $confirmationBody.tools[0].require_approval -ceq 'never') 'MCP transport never pauses the ordinary chat confirmation flow'
             $next = New-Fixture
             $next.Request.Headers['X-Commerce-Assistant-Session'] = [Guid]::NewGuid().ToString()
-            $next.Request.Body.Json = @{ message = 'Approve'; previous_response_id = $publicId
-                approvals = @(@{ id = 'mcpr_order'; approve = $true }) } | ConvertTo-Json -Depth 10
-            Assert ((Run-Inbound $next $inbound) -eq 409) 'A different guest cannot approve an action from another conversation'
+            $next.Request.Body.Json = @{ message = 'Yes'; previous_response_id = $publicId } | ConvertTo-Json
+            Assert ((Run-Inbound $next $inbound) -eq 409) 'Conversational confirmation does not weaken caller ownership'
         }
     }
+    $fixture.Response.Body.Json = '{"id":"resp_result","status":"completed","output":[{"type":"mcp_approval_request","arguments":"do-not-relay"}]}'
+    $fixture.Variables['completionStatus'] = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound//set-variable[@name="completionStatus"]').GetAttribute('value')
+    $relay = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
+    Assert (($relay | ConvertFrom-Json).status -eq 'failed' -and $relay -notmatch 'mcp_approval_request|do-not-relay') 'An unexpected legacy tool pause never exposes technical decision controls'
     foreach ($backendStatus in @(401, 403, 404, 409, 429, 500)) {
         $fixture = New-Fixture
         $fixture.Response.StatusCode = $backendStatus
