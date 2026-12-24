@@ -68,6 +68,23 @@ describe('Commerce assistant tab session continuity', () => {
         expect(readConversationSession(first)).toBeUndefined();
     });
 
+    it('keeps only a stable outcome warning across locale continuations and clears it at scope boundaries', async () => {
+        const english = await getConversationStorageKeyAsync('en-US|shopper|store|endpoint');
+        const french = await getConversationStorageKeyAsync('fr-FR|shopper|store|endpoint');
+        const outcome = await getConversationStorageKeyAsync('outcome|shopper|store|endpoint');
+        writeConversationSession(english, { responseId: 'old-response', uncertain: true }, outcome);
+        expect(JSON.parse(window.sessionStorage.getItem(outcome as string) as string)).toEqual({ uncertain: true });
+        expect(readConversationSession(french, outcome)).toEqual({ uncertain: true });
+        expect(window.sessionStorage.getItem(english as string)).toBeNull();
+        for (const boundary of ['other-shopper', 'guest', 'other-store', 'other-endpoint']) {
+            writeConversationSession(french, { uncertain: true }, outcome);
+            const isolated = await getConversationStorageKeyAsync(boundary);
+            const isolatedOutcome = await getConversationStorageKeyAsync(`outcome|${boundary}`);
+            expect(readConversationSession(isolated, isolatedOutcome)).toBeUndefined();
+            expect(readConversationSession(french, outcome)?.uncertain).not.toBe(true);
+        }
+    });
+
     it('tolerates corrupted storage, blocked storage and unavailable browser crypto without retries', async () => {
         window.sessionStorage.setItem('key', '{');
         expect(readConversationSession('key')).toBeUndefined();

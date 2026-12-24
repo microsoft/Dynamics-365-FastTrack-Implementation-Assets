@@ -97,6 +97,8 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
     private _storageKey?: string;
 
+    private _outcomeStorageKey?: string;
+
     public constructor(props: ICommerceAssistantProps<ICommerceAssistantData>) {
         super(props);
 
@@ -132,7 +134,6 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         ) {
             this._uncertainOutcome =
                 this._uncertainOutcome &&
-                !!shopperToken &&
                 shopperIdentity === this._shopperIdentity &&
                 outcomeScopeKey === this._outcomeScopeKey &&
                 prevProps.config.apimChatEndpoint === this.props.config.apimChatEndpoint &&
@@ -145,6 +146,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             this._conversationVersion++;
             writeConversationSession(this._storageKey);
             this._storageKey = undefined;
+            this._outcomeStorageKey = undefined;
             this._resetTranscript();
             this._restoreConversationAsync(true).catch((): void => undefined);
         }
@@ -204,22 +206,24 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
     private async _restoreConversationAsync(reset: boolean): Promise<void> {
         const version = this._conversationVersion;
-        const key = await getConversationStorageKeyAsync(
-            JSON.stringify([
-                this.props.config.apimChatEndpoint,
-                this.props.config.useStorefrontCart === true,
-                this._contextKey,
-                this._shopperIdentity
-            ])
-        );
+        const { apimChatEndpoint, useStorefrontCart } = this.props.config;
+        const [key, outcomeKey] = await Promise.all([
+            getConversationStorageKeyAsync(
+                JSON.stringify([apimChatEndpoint, useStorefrontCart === true, this._contextKey, this._shopperIdentity])
+            ),
+            getConversationStorageKeyAsync(
+                JSON.stringify(['outcome', apimChatEndpoint, useStorefrontCart === true, this._outcomeScopeKey, this._shopperIdentity])
+            )
+        ]);
         if (version !== this._conversationVersion) {
             return;
         }
         this._storageKey = key;
+        this._outcomeStorageKey = outcomeKey;
         if (reset) {
-            writeConversationSession(key, this._uncertainOutcome ? { uncertain: true } : undefined);
+            writeConversationSession(key, this._uncertainOutcome ? { uncertain: true } : undefined, outcomeKey);
         } else {
-            const session = readConversationSession(key);
+            const session = readConversationSession(key, outcomeKey);
             this._uncertainOutcome = session?.uncertain === true;
             this._previousResponseId = session?.responseId;
             this._guestSessionId = this._shopperToken ? undefined : session?.guestSessionId;
@@ -449,11 +453,11 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 this._guestSessionId = createGuestSessionId();
             }
             this._uncertainOutcome = true;
-            writeConversationSession(this._storageKey, {
-                responseId: this._previousResponseId,
-                guestSessionId: this._guestSessionId,
-                uncertain: true
-            });
+            writeConversationSession(
+                this._storageKey,
+                { responseId: this._previousResponseId, guestSessionId: this._guestSessionId, uncertain: true },
+                this._outcomeStorageKey
+            );
             if (config.useStorefrontCart === true && this._shopperToken) {
                 try {
                     cartState = await getCartState(this.props.context.actionContext);
@@ -485,19 +489,24 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             this._previousResponseId = reply.responseId ?? this._previousResponseId;
             this._requestInFlight = false;
             const incomplete = reply.status === 'incomplete' || reply.status === 'failed';
-            this._uncertainOutcome = incomplete || !reply.text;
-            writeConversationSession(this._storageKey, {
-                responseId: this._previousResponseId,
-                guestSessionId: this._guestSessionId,
-                uncertain: this._uncertainOutcome
-            });
+            // A successful chat reply is not evidence that an earlier uncertain action was reconciled.
+            this._uncertainOutcome = priorUncertainty || incomplete || !reply.text;
+            writeConversationSession(
+                this._storageKey,
+                { responseId: this._previousResponseId, guestSessionId: this._guestSessionId, uncertain: this._uncertainOutcome },
+                this._outcomeStorageKey
+            );
             this.setState(previous => ({
                 entries: [
                     ...previous.entries,
                     ...(reply.text ? [{ id: this._nextEntryId++, role: 'assistant' as AssistantRole, text: reply.text }] : [])
                 ],
                 isSending: false,
-                errorMessage: incomplete ? resources.incompleteResponseText : !reply.text ? resources.uncertainOutcomeText : undefined
+                errorMessage: incomplete
+                    ? resources.incompleteResponseText
+                    : this._uncertainOutcome
+                    ? resources.uncertainOutcomeText
+                    : undefined
             }));
             if (cartState?.cart.Id) {
                 // Do not block a received reply or the next turn on SDK synchronization.
@@ -514,7 +523,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 this._previousResponseId = undefined;
                 this._guestSessionId = undefined;
                 this._uncertainOutcome = priorUncertainty;
-                writeConversationSession(this._storageKey, priorUncertainty ? { uncertain: true } : undefined);
+                writeConversationSession(this._storageKey, priorUncertainty ? { uncertain: true } : undefined, this._outcomeStorageKey);
                 this.setState({
                     isSending: false,
                     errorMessage: resources.conversationUnavailableText
@@ -525,11 +534,11 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             const rejected = error instanceof AssistantGatewayError && [400, 401, 403, 422].includes(error.status);
             if (rejected) {
                 this._uncertainOutcome = priorUncertainty;
-                writeConversationSession(this._storageKey, {
-                    responseId: this._previousResponseId,
-                    guestSessionId: this._guestSessionId,
-                    uncertain: priorUncertainty
-                });
+                writeConversationSession(
+                    this._storageKey,
+                    { responseId: this._previousResponseId, guestSessionId: this._guestSessionId, uncertain: priorUncertainty },
+                    this._outcomeStorageKey
+                );
             }
             this.setState({
                 isSending: false,

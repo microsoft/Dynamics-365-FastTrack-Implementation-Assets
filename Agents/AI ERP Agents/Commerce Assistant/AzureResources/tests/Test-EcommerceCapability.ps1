@@ -921,7 +921,7 @@ public static class ${typeName}Extensions {
         $catalogReply.output[0].content[0].text -notmatch 'access is denied|approval') 'The server renders actual catalog choices instead of a hallucinated access denial or technical decision UI'
     $catalogKey = Evaluate $catalogFixture $businessStore.GetAttribute('key')
     $script:PolicyCache[$catalogKey] = Evaluate $catalogFixture $businessStore.GetAttribute('value')
-    foreach ($selection in @('1', 'catalog 23', 'Second Catalog')) {
+    foreach ($selection in @('1', 'catalog 23', 'Second Catalog', 'select Second Catalog', 'use Second Catalog', 'select catalog 23', 'use catalog 23')) {
         $selectedFixture = New-Fixture
         $selectedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $selectedFixture.Request.Body.Json = @{ message = $selection; previous_response_id = 'resp_catalogchoice' } | ConvertTo-Json
@@ -934,6 +934,43 @@ public static class ${typeName}Extensions {
             $selectedBody.input[2].content -match 'not a number from an earlier' -and
             $selectedBody.input[2].content -match 'not confirmation to submit an order') 'The selection turn carries the actual server-rendered choice and unfinished request forward without inventing transaction consent'
     }
+    $numericFixture = New-Fixture
+    $numericFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $numericFixture.Request.Body.Json = '{"message":"Show available catalogs"}'
+    [void](Run-Inbound $numericFixture $businessInbound)
+    $numericFixture.Response.Body.Json = '{"output":[{"type":"mcp_call","server_label":"commerce-ecommerce","name":"get_distributors","status":"completed","output":"{\"distributors\":[{\"channelId\":67890}]}"},{"type":"mcp_call","server_label":"commerce-ecommerce","name":"get_available_catalogs","status":"completed","arguments":"{\"channelId\":12345}","output":"{\"catalogs\":[{\"catalogId\":22,\"name\":\"2\"},{\"catalogId\":24,\"name\":\"99\"}]}"},{"type":"mcp_call","server_label":"commerce-ecommerce","name":"get_available_catalogs","status":"completed","arguments":"{\"channelId\":67890}","output":"{\"catalogs\":[{\"catalogId\":23,\"name\":\"1\"}]}"}]}'
+    $numericFixture.Variables['businessCatalogState'] = Evaluate $numericFixture $catalogStateExpression
+    $numericFixture.Variables['publicResponseId'] = 'resp_numericcatalog'
+    $numericFixture.Variables['foundryResponseId'] = 'resp_numeric'
+    $numericReply = (Evaluate $numericFixture $businessRelayExpression) | ConvertFrom-Json
+    Assert ($numericReply.output[0].content[0].text -match '1\. 2 .*12345' -and
+        $numericReply.output[0].content[0].text -match '3\. 1 .*67890') 'Numeric catalog names are displayed with distinct numbered outlet choices'
+    $script:PolicyCache[(Evaluate $numericFixture $businessStore.GetAttribute('key'))] = Evaluate $numericFixture $businessStore.GetAttribute('value')
+    foreach ($choice in @(
+        @{ message = '1'; id = '22'; channel = '12345' },
+        @{ message = '2'; id = '24'; channel = '12345' },
+        @{ message = '3'; id = '23'; channel = '67890' },
+        @{ message = '99'; id = $null }, @{ message = '22'; id = $null },
+        @{ message = '0'; id = $null }, @{ message = '01'; id = $null },
+        @{ message = '99999999'; id = $null },
+        @{ message = 'use 1'; id = '23'; channel = '67890' },
+        @{ message = 'catalog 23'; id = '23'; channel = '67890' }
+    )) {
+        $numberChoiceFixture = New-Fixture
+        $numberChoiceFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $numberChoiceFixture.Request.Body.Json = @{ message = $choice.message; previous_response_id = 'resp_numericcatalog' } | ConvertTo-Json
+        Assert ((Run-Inbound $numberChoiceFixture $businessInbound) -eq 0) 'Numeric-name selection stays in the normal chat flow'
+        $numberChoiceState = $numberChoiceFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+        $numberChoiceBody = $numberChoiceFixture.Request.Body.Json | ConvertFrom-Json
+        if ($choice.id) {
+            Assert ($numberChoiceState.selected.catalogId -eq $choice.id -and
+                $numberChoiceState.selected.channelId -eq $choice.channel -and $numberChoiceState.selectionRecorded -and
+                -not $numberChoiceBody.PSObject.Properties['tool_choice']) "Active chooser '$($choice.message)' selects the displayed index or explicit name/ID, never a conflicting numeric name"
+        } else {
+            Assert (-not $numberChoiceState.selected -and -not $numberChoiceState.selectionRecorded -and
+                $numberChoiceState.showChoices -and $numberChoiceBody.tool_choice.type -ceq 'allowed_tools') "Bare number '$($choice.message)' outside the displayed indices cannot select a cached name or ID"
+        }
+    }
     foreach ($selection in @('First Catalog', '99', 'catalog 999', 'switch to another outlet')) {
         $unselectedFixture = New-Fixture
         $unselectedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
@@ -944,19 +981,39 @@ public static class ${typeName}Extensions {
     $selectedFixture.Variables['publicResponseId'] = 'resp_selectedcatalog'
     $selectedFixture.Variables['foundryResponseId'] = 'resp_selected'
     $script:PolicyCache[(Evaluate $selectedFixture $businessStore.GetAttribute('key'))] = Evaluate $selectedFixture $businessStore.GetAttribute('value')
-    $switchedFixture = New-Fixture
-    $switchedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
-    $switchedFixture.Request.Body.Json = '{"message":"Switch to another outlet","previous_response_id":"resp_selectedcatalog"}'
-    Assert ((Run-Inbound $switchedFixture $businessInbound) -eq 0 -and
-        ($switchedFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools' -and
-        -not ($switchedFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected) 'An explicit outlet switch clears the selected context before the next model call'
+    foreach ($switchMessage in @('Switch to another outlet', 'Switch to the Berlin outlet', 'Use the Berlin outlet',
+        'Switch to the New York outlet', 'Use the Berlin channel', 'Switch to the Berlin catalog')) {
+        $switchedFixture = New-Fixture
+        $switchedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $switchedFixture.Request.Body.Json = @{ message = $switchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
+        Assert ((Run-Inbound $switchedFixture $businessInbound) -eq 0) 'An explicit context switch stays in the normal chat flow'
+        $switchedState = $switchedFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+        $switchedBody = $switchedFixture.Request.Body.Json | ConvertFrom-Json
+        Assert ($switchedBody.tool_choice.type -ceq 'allowed_tools' -and
+            -not $switchedState.selected -and $switchedState.options.Count -eq 0 -and
+            -not $switchedState.awaitingChoice -and -not $switchedState.selectionRecorded -and
+            $switchedBody.tool_choice.tools.name -contains 'get_available_catalogs' -and
+            $switchedBody.tool_choice.tools.name -notcontains 'create_cart' -and
+            $switchedBody.tool_choice.tools.name -notcontains 'submit_order' -and
+            -not $switchedBody.tools[0].PSObject.Properties['allowed_tools']) "'$switchMessage' clears stale context and requires fresh entitlements/catalog choice before product/cart tools"
+        $switchedFixture.Variables['publicResponseId'] = 'resp_switchedcatalog'
+        $switchedFixture.Variables['foundryResponseId'] = 'resp_switched'
+        $script:PolicyCache[(Evaluate $switchedFixture $businessStore.GetAttribute('key'))] = Evaluate $switchedFixture $businessStore.GetAttribute('value')
+        $staleChoiceFixture = New-Fixture
+        $staleChoiceFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $staleChoiceFixture.Request.Body.Json = '{"message":"Second Catalog","previous_response_id":"resp_switchedcatalog"}'
+        Assert ((Run-Inbound $staleChoiceFixture $businessInbound) -eq 0 -and
+            ($staleChoiceFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools' -and
+            -not ($staleChoiceFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected) 'An old catalog name cannot undo a named switch before fresh discovery and choice'
+    }
     $catalogsFixture = New-Fixture
     $catalogsFixture.Request.Headers['Authorization'] = 'Bearer shopper'
     $catalogsFixture.Request.Body.Json = '{"message":"Show available catalogs","previous_response_id":"resp_selectedcatalog"}'
     Assert ((Run-Inbound $catalogsFixture $businessInbound) -eq 0 -and
         ($catalogsFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'Plural catalog requests also reopen contextual selection instead of silently retaining the old choice'
     foreach ($sameContextQuestion in @('Search my current catalog for boots', 'Does this catalog contain item 63301?', 'Show shirts in my selected catalog',
-        'Change my cart quantity to 2', 'Change the quantity of my catalog item to 2', 'Select a shirt from this catalog', 'Use my current catalog to find boots')) {
+        'Change my cart quantity to 2', 'Change the quantity of my catalog item to 2', 'Select a shirt from this catalog', 'Use my current catalog to find boots',
+        'Switch to the blue shirt', 'Use the blue color', 'Switch to the red shirt in my catalog', 'Use the red shirt from this catalog')) {
         $sameContextFixture = New-Fixture
         $sameContextFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $sameContextFixture.Request.Body.Json = @{ message = $sameContextQuestion; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -970,11 +1027,15 @@ public static class ${typeName}Extensions {
         $catalogFixture.Variables['businessCatalogState'] = Evaluate $catalogFixture $catalogStateExpression
         Assert (-not ($catalogFixture.Variables['businessCatalogState'] | ConvertFrom-Json).awaitingChoice) 'An undisplayed chooser in an unfinished response never grants numeric selection eligibility'
         $script:PolicyCache[(Evaluate $catalogFixture $businessStore.GetAttribute('key'))] = Evaluate $catalogFixture $businessStore.GetAttribute('value')
-        $unfinishedFixture = New-Fixture
-        $unfinishedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
-        $unfinishedFixture.Request.Body.Json = @{ message = '1'; previous_response_id = "resp_${unfinishedStatus}catalog" } | ConvertTo-Json
-        Assert ((Run-Inbound $unfinishedFixture $businessInbound) -eq 0 -and
-            ($unfinishedFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'A numeric reply after undisplayed incomplete/failed catalog discovery cannot release product/cart tools'
+        foreach ($inactiveChoice in @('1', 'Second Catalog', 'select Second Catalog', 'use Second Catalog', 'catalog 23', 'select catalog 23', 'use catalog 23')) {
+            $unfinishedFixture = New-Fixture
+            $unfinishedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+            $unfinishedFixture.Request.Body.Json = @{ message = $inactiveChoice; previous_response_id = "resp_${unfinishedStatus}catalog" } | ConvertTo-Json
+            Assert ((Run-Inbound $unfinishedFixture $businessInbound) -eq 0 -and
+                ($unfinishedFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools' -and
+                -not ($unfinishedFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected -and
+                -not ($unfinishedFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selectionRecorded) "Inactive $unfinishedStatus chooser rejects cached choice '$inactiveChoice'"
+        }
     }
     foreach ($badCall in @(
         @{ type = 'mcp_call'; server_label = 'other-server'; name = 'get_available_catalogs'; status = 'completed'; arguments = '{"channelId":12345}'; output = '{"catalogs":[{"catalogId":99,"name":"Injected"}]}' },
@@ -1002,6 +1063,17 @@ public static class ${typeName}Extensions {
     $historyFixture.Variables['publicResponseId'] = 'resp_history'
     Assert (((Evaluate $historyFixture $businessRelayExpression) | ConvertFrom-Json).output[0].content[0].text -ceq 'Your latest order is TEST-ORDER.') 'Pending catalog choice does not hide a separate own-order-history answer'
     Assert (-not ($historyFixture.Variables['businessCatalogState'] | ConvertFrom-Json).awaitingChoice) 'An intervening order-history answer clears numeric catalog-choice eligibility so its numbered orders cannot select a catalog accidentally'
+    $historyFixture.Variables['foundryResponseId'] = 'resp_historyresult'
+    $script:PolicyCache[(Evaluate $historyFixture $businessStore.GetAttribute('key'))] = Evaluate $historyFixture $businessStore.GetAttribute('value')
+    foreach ($historyReply in @('1', 'Second Catalog', 'select Second Catalog', 'use Second Catalog', 'catalog 23', 'select catalog 23', 'use catalog 23')) {
+        $historyChoiceFixture = New-Fixture
+        $historyChoiceFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $historyChoiceFixture.Request.Body.Json = @{ message = $historyReply; previous_response_id = 'resp_history' } | ConvertTo-Json
+        Assert ((Run-Inbound $historyChoiceFixture $businessInbound) -eq 0 -and
+            ($historyChoiceFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools' -and
+            -not ($historyChoiceFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected -and
+            -not ($historyChoiceFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selectionRecorded) "Order-history reply '$historyReply' cannot select cached catalogs without an active chooser"
+    }
 
     foreach ($completion in @('completed', 'incomplete', 'failed', 'unexpected')) {
         $fixture = New-Fixture
