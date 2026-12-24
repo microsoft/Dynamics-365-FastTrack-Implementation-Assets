@@ -35,7 +35,12 @@ AS
 			set @secret   = replace(', SECRET = ''{SaaSToken}''', '{SaaSToken}',@SaaSToken);
 		end
 	
-	set @externalds_name = (select value from string_split(@StorageDS, '/', 1) where ordinal = 4)
+	-- Include the storage account in the name: different accounts can have
+		-- containers with the same name, and the IF NOT EXISTS checks below would
+		-- otherwise silently reuse the first account's credential and data source.
+		declare @storageAccountName nvarchar(1000) = (select case when charindex('.', value) > 1 then left(value, charindex('.', value) - 1) else value end from string_split(@StorageDS, '/', 1) where ordinal = 3)
+		declare @containerName nvarchar(1000) = (select value from string_split(@StorageDS, '/', 1) where ordinal = 4)
+		set @externalds_name = case when @storageAccountName is null or @storageAccountName = '' then @containerName else @storageAccountName + '_' + @containerName end
 	declare @externalDS_Location nvarchar(1000) = replace(@StorageDS, 'https:', @storageDSUriScheme)
 
 	-- Create 'Managed Identity' 'Database Scoped Credentials' if not exist
