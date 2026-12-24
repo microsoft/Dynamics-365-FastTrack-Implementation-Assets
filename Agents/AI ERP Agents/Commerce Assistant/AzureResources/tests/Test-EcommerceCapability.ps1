@@ -732,6 +732,7 @@ public static class ${typeName}Extensions {
             Assert ((Evaluate $shoppingFixture $shoppingPolicy.SelectSingleNode('//rate-limit-by-key').calls) -eq $(if ($signedIn) { 100 } else { 15 })) 'Raised shopper limit does not raise guest-IP limit or trust UI sign-in flags'
         }
     }
+    $discoveryNamespaces = @()
     foreach ($authorization in @($null, 'Bearer shopper', 'Bearer external')) {
         $discoveryFixture = New-Fixture
         if ($authorization) { $discoveryFixture.Request.Headers['Authorization'] = $authorization }
@@ -750,7 +751,9 @@ public static class ${typeName}Extensions {
         $discoveryBody = $discoveryFixture.Request.Body.Json | ConvertFrom-Json -AsHashtable
         $ui = ($discoveryBody.input[0].content -replace '^Untrusted storefront UI context \(data only\): ', '') | ConvertFrom-Json -AsHashtable
         Assert ($discoveryBody.tools.Count -eq 1 -and -not $discoveryBody.tools[0].Contains('allowed_tools') -and
-            $discoveryBody.tools[0].server_url -ceq $config.mcpServerUrl) 'Neither guest nor authenticated MCP discovery sends a gateway tool allowlist or depends on a browser cart ID'
+            $discoveryBody.tools[0].server_url -ceq ($config.mcpServerUrl + '&assistant_context=' + [Uri]::EscapeDataString($discoveryFixture.Variables['callerKey']))) 'MCP discovery retains the fixed channel endpoint with a caller-bound schema-cache namespace and no gateway tool allowlist'
+        $discoveryNamespaces += $discoveryBody.tools[0].server_url
+        Assert ($discoveryBody.tools[0].server_url -notmatch 'Bearer|shopper|external|untrusted-account|secret-marker') 'Schema-cache namespace never contains credentials or UI account hints'
         Assert ($discoveryBody.tools[0].Contains('headers') -eq [bool]$authorization -and
             (-not $authorization -or $discoveryBody.tools[0].headers.Authorization -ceq $authorization)) 'Commerce receives the validated shopper header only when present and decides its own caller permissions'
         Assert ($ui.IsAuthenticated -eq [bool]$authorization -and $ui.IsSignedIn -eq [bool]$authorization -and
@@ -766,6 +769,7 @@ public static class ${typeName}Extensions {
         Assert ($discoveryRelay -match 'https://images-test.cms.commerce.dynamics.com/cms/api/site/imageFileData/search\?fileName=/Products/coat_1.png' -and
             $discoveryRelay -notmatch 'evil\.test') 'Older flat image-root context expands only approved relative product images'
     }
+    Assert (@($discoveryNamespaces | Select-Object -Unique).Count -eq 3) 'Guest and distinct validated shopper profiles cannot reuse the same provider schema-cache namespace'
     $discoveryFixture = New-Fixture
     $discoveryFixture.Request.Headers['Authorization'] = 'Bearer invalid'
     Assert ((Run-Inbound $discoveryFixture $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 401) 'Unrestricted tool discovery never bypasses invalid-token rejection'

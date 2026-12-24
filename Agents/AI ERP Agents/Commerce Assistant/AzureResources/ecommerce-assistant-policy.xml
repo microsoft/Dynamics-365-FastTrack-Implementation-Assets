@@ -222,7 +222,7 @@
       }
       var mcp = new JObject {
         ["type"] = "mcp", ["server_label"] = "commerce-ecommerce",
-        ["server_url"] = "__MCP_URL__",
+        ["server_url"] = "__MCP_URL__" + (discoverTools ? "&amp;assistant_context=" + Uri.EscapeDataString((string)context.Variables["callerKey"]) : ""),
         ["require_approval"] = "never"
       };
       if (!discoverTools || (businessMode &amp;&amp; !authenticated)) { mcp["allowed_tools"] = tools; }
