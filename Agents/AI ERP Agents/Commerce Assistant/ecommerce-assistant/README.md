@@ -237,7 +237,7 @@ yarn lint
 yarn msdyn365 validate ./
 ```
 
-- **Existing SDK app?** Copy only `src/modules/commerce-assistant` into its `src/modules`, then build, test and validate that app.
+- **Existing SDK app?** Copy `src/modules/commerce-assistant` into its `src/modules`, excluding `__tests__/commerce-runtime.test.ts`. That test belongs to this sample's root `commerce-runtime.js` launcher, not the reusable module. Then build, test and validate the receiving app.
 - **Package and deploy:** [e-commerce packaging guidance](https://learn.microsoft.com/en-us/dynamics365/commerce/e-commerce-extensibility/package-deploy)
 - **Local preview:** `yarn start`, then open `https://localhost:4000/modules?type=commerce-assistant`
 

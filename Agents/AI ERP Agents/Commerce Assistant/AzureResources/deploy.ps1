@@ -45,7 +45,7 @@ if ($deployEcommerce) {
     $ecommerceArguments = @{ ConfigFile = $EcommerceConfigFile; PlanOnly = $PlanOnly; WhatIfDeployment = $EcommerceWhatIf }
     if ($PSBoundParameters.ContainsKey('StorefrontOrigins')) { $ecommerceArguments.StorefrontOrigins = $StorefrontOrigins }
     # Previews cover the e-commerce API only and never run the shared deployment.
-    if ($PlanOnly -or $EcommerceWhatIf -or -not $deployFoundation) {
+    if ($EcommerceWhatIf -or -not $deployFoundation) {
         Invoke-EcommerceCapability @ecommerceArguments
         return
     }
@@ -422,6 +422,10 @@ if ($deployEcommerce) {
     # Validate local inputs before login, resource creation or policy/prompt publication.
     # Only the as-yet-unselected foundation subscription and resolved names are provisional.
     $ecommerceValidationPlan = Get-EcommerceCapabilityPlan @ecommerceArguments
+    if ($PlanOnly) {
+        Invoke-EcommerceCapability @ecommerceArguments
+        return
+    }
 }
 
 $requiresLogin = $false
@@ -453,6 +457,9 @@ $subscriptionId = ($subscriptionIdOutput -join "").Trim()
 if ($deployEcommerce) {
     $ecommerceArguments.Defaults.subscriptionId = $subscriptionId
     $ecommerceValidationPlan = Get-EcommerceCapabilityPlan @ecommerceArguments
+    if ($ecommerceValidationPlan.Config.subscriptionId -ine $subscriptionId) {
+        throw 'Combined deployment requires the e-commerce subscriptionId to match the active foundation subscription. No resource writes were performed.'
+    }
     if ($ecommerceValidationPlan.Config.Contains('tenantId')) {
         $ecommerceAccount = ((Invoke-AzureCli @('account', 'show', '--subscription',
             $ecommerceValidationPlan.Config.subscriptionId, '--output', 'json')) -join "`n") | ConvertFrom-Json

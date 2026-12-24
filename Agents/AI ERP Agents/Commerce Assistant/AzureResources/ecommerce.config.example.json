@@ -11,7 +11,6 @@
   "storefrontOrigins": [],
   "mcpServerUrl": "https://<retail-server-host>/mcp?channelId=<online-channel-record-id>",
   "enableGuestAccess": false,
-  "promptPath": "ecommerce-assistant-instructions.txt",
   "maxRequestBytes": 65536,
   "maxOutputTokens": 4096,
   "rateLimitCalls": 100,

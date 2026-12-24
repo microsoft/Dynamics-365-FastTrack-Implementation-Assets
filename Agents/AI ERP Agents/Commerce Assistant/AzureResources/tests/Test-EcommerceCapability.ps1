@@ -195,6 +195,14 @@ try {
         $combinedFile = Join-Path $work "combined-$modelSource.json"
         $combinedConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $combinedFile
         $global:EcommerceMock.Calls.Clear()
+        $newInstallConfig = Copy-Config $combinedConfig
+        foreach ($name in @('resourceGroup', 'apimServiceName', 'storageAccountName', 'foundryAccountName', 'foundryProjectName')) { $newInstallConfig[$name] = '<foundation-resource>' }
+        $newInstallFile = Join-Path $work "new-install-$modelSource.json"
+        $newInstallConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $newInstallFile
+        $newInstallPreview = & (Join-Path $root 'deploy.ps1') -ParametersFile $foundationFile -EcommerceConfigFile $newInstallFile -PlanOnly
+        Assert ($global:EcommerceMock.Calls.Count -eq 0 -and
+            $newInstallPreview.Config.modelDeploymentName -eq $expectedModel -and
+            $newInstallPreview.Endpoint -like 'https://retailtest01-apim.*') 'The actual combined PlanOnly entry point resolves local foundation resource/model defaults without Azure calls'
         & (Join-Path $root 'deploy.ps1') -ParametersFile $foundationFile -EcommerceConfigFile $combinedFile | Out-Null
         Assert ($global:EcommerceMock.DeployedEcommercePolicy.Contains('["model"] = "' + $expectedModel + '"')) "Actual combined entry point fills $modelSource model without a nonexistent ARM output"
         Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -eq 'deployment' -and $_[2] -eq 'create' }).Count -eq 2) 'Combined entry point executes one mocked foundation and one mocked add-on deployment'
@@ -205,6 +213,13 @@ try {
     $global:EcommerceMock.Calls.Clear()
     Assert-Throws { & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -EcommerceConfigFile $tenantMismatchFile } 'expected tenantId'
     Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -in @('deployment', 'storage', 'resource', 'group') }).Count -eq 0) 'Combined explicit tenant mismatch fails before any foundation or prompt writes'
+    $subscriptionMismatch = Copy-Config $config
+    $subscriptionMismatch.subscriptionId = '99999999-2222-4333-8444-555555555555'
+    $subscriptionMismatchFile = Join-Path $work 'combined-wrong-subscription.json'
+    $subscriptionMismatch | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $subscriptionMismatchFile
+    $global:EcommerceMock.Calls.Clear()
+    Assert-Throws { & (Join-Path $root 'deploy.ps1') -ParametersFile $legacyFile -EcommerceConfigFile $subscriptionMismatchFile } 'match the active foundation subscription'
+    Assert (@($global:EcommerceMock.Calls | Where-Object { $_[0] -in @('deployment', 'storage', 'resource', 'group') }).Count -eq 0) 'A combined subscription mismatch fails before any resource or prompt write'
     Remove-Item Function:\Invoke-RestMethod
     $global:EcommerceMock.Mode = 'deny'
     $global:EcommerceMock.Calls.Clear()
@@ -287,6 +302,14 @@ try {
     $businessConfig.apiId = 'commerce-assistant-ecommerce-b2b'
     $businessConfig.shopperMode = 'business'
     $businessPlan = New-EcommerceCapabilityPlan $businessConfig
+    $exampleBusiness = Get-Content -LiteralPath (Join-Path $root 'ecommerce.config.example.json') -Raw | ConvertFrom-Json -AsHashtable
+    foreach ($key in $config.Keys) {
+        if ($exampleBusiness[$key] -is [string] -and $exampleBusiness[$key].Contains('<')) { $exampleBusiness[$key] = $config[$key] }
+    }
+    $exampleBusiness.tenantId = $global:EcommerceMock.Tenant
+    $exampleBusiness.identityProfiles = $config.identityProfiles
+    $exampleBusiness.shopperMode = 'business'
+    Assert ((New-EcommerceCapabilityPlan $exampleBusiness).PromptPath.EndsWith('ecommerce-b2b-assistant-instructions.txt')) 'Switching the documented example to business mode selects the bundled business prompt'
     $businessPolicy = [xml]$businessPlan.Policy
     Assert ($businessPlan.Template.resources[0].properties.displayName -cne
         $discoveryPlan.Template.resources[0].properties.displayName) 'Business and consumer API display names do not collide in a shared APIM'
@@ -585,6 +608,9 @@ public static class ${typeName}Extensions {
         Assert ($businessBody.tools[0].require_approval -ceq 'never' -and
             $businessBody.instructions -match "selected distributor's returned channelId" -and
             $businessBody.instructions -match 'explicit confirmation') 'Business purchases use chat confirmation while retaining Commerce entitlement boundaries'
+        Assert ($businessBody.instructions -match 'organization/outlet, distributor/channel and catalog BEFORE' -and
+            $businessBody.instructions -match 'never use catalogId 0 as a business fallback' -and
+            $businessBody.instructions -match 'outlet/channel switch revalidate') 'Only the business profile carries outlet-scoped catalog-first constraints before product and cart tools'
     }
     foreach ($authorization in @($null, 'Bearer shopper', 'Bearer external')) {
         $fixture = New-Fixture
@@ -592,6 +618,7 @@ public static class ${typeName}Extensions {
         Assert ((Run-Inbound $fixture $inbound) -eq 0) 'Guest/B2C/External ID path succeeds with mocked services'
         $body = $fixture.Request.Body.Json | ConvertFrom-Json -AsHashtable
         Assert ($body.input[1].content -ceq 'find a bike' -and $body.input[0].content -match 'Untrusted storefront UI context') 'Message is preserved separately from allowlisted UI data'
+        Assert ($body.instructions -notmatch 'organization/outlet, distributor/channel and catalog BEFORE|never use catalogId 0 as a business fallback') 'Consumer requests do not inherit business catalog or outlet selection requirements'
         Assert ($body.tools.Count -eq 1 -and $body.tools[0].server_url -ceq $config.mcpServerUrl) 'One canonical channel-bound Commerce MCP tool; no Search/IQ'
         Assert (($body.tools[0].allowed_tools -join ',') -ceq 'search_products,get_product_by_id') 'Existing configs remain product-only until authenticated tools are explicitly enabled'
         Assert ($body.tools[0].Contains('headers') -eq [bool]$authorization) 'Only shopper Authorization is sent to Commerce'
@@ -780,12 +807,16 @@ public static class ${typeName}Extensions {
     $continuationValue = $cachedContinuation | ConvertFrom-Json
     Assert ($continuationKey -eq "ecommerce-continuation|$($fixture.Variables['callerKey'])|$publicId" -and
         $continuationValue.foundryId -eq 'resp_result' -and $continuationValue.channel -eq '12345') 'Opaque response mapping is scoped to caller/API/channel and held only in server cache'
-    Assert (-not $continuationValue.PSObject.Properties['instructions']) 'Each public handle caches only a small binding, not another full prompt copy'
+    Assert ($continuationValue.instructions -ceq 'trusted e-commerce instructions') 'The server continuation retains only the original trusted base prompt, not expanded model/context instructions'
     $relay = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
     Assert ($relay -notmatch 'mcp_call|secret|evil\.test|%2e|resp_result') 'Relay strips raw Foundry IDs, tool payload/metadata and unsafe product images'
     $response = $relay | ConvertFrom-Json
     Assert ($response.id -eq $publicId -and $response.id -cmatch '\Aresp_[a-f0-9]{32}\z' -and $response.output[0].content[0].type -eq 'output_text') 'Opaque Foundry-style id and assistant output_text contract'
     Assert ($response.output[0].content[0].text -match 'https://images-test.*search\?fileName=/Products/bike_1.png') 'Safe relative product image resolves against restricted Commerce CMS root'
+    $fixture.Response.Body.Json = @{ output = @(@{ type = 'message'; role = 'assistant'; content = @(@{ type = 'output_text'; text = '![coat](Products/Mens%20Coat.png) ![dotted](Products/Coats/coat.front.avif) ![bad](Products/a/../bad.png) ![bad](Products/%2e%2e/bad.png) ![bad](Products/%252e%252e/bad.png) ![bad](https://evil.test/pixel.png)' }) }) } | ConvertTo-Json -Depth 15
+    $imageReply = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
+    Assert ($imageReply -match 'Products/Mens%20Coat.png' -and $imageReply -match 'Products/Coats/coat.front.avif') 'Gateway images preserve renderer-supported encoded spaces, dotted filenames and product subdirectories'
+    Assert ($imageReply -notmatch 'bad.png|evil.test|%252e') 'Decoded and double-encoded traversal and external product images are stripped'
     $originalContext = $fixture.Variables['storefrontContext']
     $fixture.Variables['storefrontContext'] = [string](@{ apiSettings = @{ baseImageUrl = ('https://images-test.cms.commerce.dynamics.com/cms/api/' + ('a' * 2050) + '/imageFileData/') } } | ConvertTo-Json -Compress)
     $fixture.Response.Body.Json = '{"id":"resp_result","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"![bike](Products/bike_1.png)"}]}]}'
@@ -799,8 +830,10 @@ public static class ${typeName}Extensions {
     $next.Previous.Body.Json = @{ metadata = @{ commerce_identity = $fixture.Variables['callerKey']; commerce_channel = '12345' } } | ConvertTo-Json
     Assert ((Run-Inbound $next $inbound) -eq 0 -and
         ($next.Request.Body.Json | ConvertFrom-Json).previous_response_id -eq 'resp_result') 'Generated public handle round-trips through cache and Foundry ownership check without exposing raw ID'
+    Assert (-not $next.Variables.ContainsKey('promptResponse') -and
+        $next.Variables['instructions'] -ceq 'trusted e-commerce instructions') 'A warm caller-bound continuation restores the prompt without a Blob request or second cache lookup'
 
-    foreach ($question in @('what tools do you have access to right now', 'then what all tools do you have access to', 'show me all tools you have access', 'which Commerce MCP tools are available?')) {
+    foreach ($question in @('what tools do you have access to right now', 'then what all tools do you have access to', 'show me all tools you have access', 'which Commerce MCP tools are available?', 'what tools do you have in the mcp discovery', 'you should be having 27 tools right', 'you must have 99 tools right?')) {
         $inventory = New-Fixture
         $inventory.Request.Headers['Authorization'] = 'Bearer shopper'
         $inventory.Request.Body.Json = @{ message = $question } | ConvertTo-Json
@@ -821,16 +854,136 @@ public static class ${typeName}Extensions {
         $followup.Request.Headers['Authorization'] = 'Bearer shopper'
         $followup.Request.Body.Json = @{ message = 'show me all tools you have access to'; previous_response_id = 'resp_inventory' } | ConvertTo-Json
         Assert ((Run-Inbound $followup $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0) 'Tool inventory retains the caller-bound conversation'
+        $followupBody = $followup.Request.Body.Json | ConvertFrom-Json
+        Assert ($followupBody.instructions -match 'Server-owned built-in Commerce MCP inventory' -and
+            $followupBody.instructions -match 'search_orders' -and $followupBody.instructions -match 'get_available_catalogs') 'Follow-up model instructions include the actual server-bound inventory, not an earlier assistant extension subset'
         $followup.Response.Body.Json = '{"id":"resp_next","output":[]}'
         $retainedNames = Evaluate $followup $discoveryPolicy.SelectSingleNode('/policies/outbound//set-variable[@name="availableToolNames"]').GetAttribute('value')
         Assert (($retainedNames | ConvertFrom-Json).Count -eq 4) 'A reused native MCP manifest retains its verified names through the server-owned continuation'
     }
-    foreach ($normalRequest in @('Show me tools for my workshop', 'What tools do you have and add a coat to my cart', 'Show my previous orders')) {
+    foreach ($normalRequest in @('Show me tools for my workshop', 'What tools do you have and add a coat to my cart', 'Show my previous orders', 'You should have 27 tools for my workshop', 'what tools do you have in the mcp discovery and buy a coat')) {
         $ordinary = New-Fixture
         $ordinary.Request.Body.Json = @{ message = $normalRequest } | ConvertTo-Json
         Assert ((Run-Inbound $ordinary $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0 -and
             -not ($ordinary.Request.Body.Json | ConvertFrom-Json -AsHashtable).Contains('tool_choice')) 'Product browsing and compound action requests are not mistaken for tool-inventory-only questions'
     }
+
+    $businessInbound = $businessPolicy.SelectSingleNode('/policies/inbound').ChildNodes
+    $catalogStateExpression = $businessPolicy.SelectSingleNode('/policies/outbound//set-variable[@name="businessCatalogState"]').GetAttribute('value')
+    $businessRelayExpression = $businessPolicy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
+    $businessStore = $businessPolicy.SelectSingleNode('/policies/outbound//cache-store-value')
+    $catalogFixture = New-Fixture
+    $catalogFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $catalogFixture.Request.Body.Json = '{"message":"Reorder my latest order"}'
+    Assert ((Run-Inbound $catalogFixture $businessInbound) -eq 0) 'Business reorder starts normally without a selected catalog'
+    $catalogBody = $catalogFixture.Request.Body.Json | ConvertFrom-Json
+    Assert ($catalogBody.tool_choice.type -ceq 'allowed_tools' -and
+        $catalogBody.tool_choice.tools.name -contains 'search_orders' -and
+        $catalogBody.tool_choice.tools.name -contains 'get_available_catalogs' -and
+        $catalogBody.tool_choice.tools.name -notcontains 'get_product_by_id' -and
+        $catalogBody.tool_choice.tools.name -notcontains 'create_cart' -and
+        $catalogBody.tool_choice.tools.name -notcontains 'submit_order' -and
+        $catalogBody.tool_choice.tools.name -notcontains 'invoke_extension_tool') 'Before catalog selection the model can read orders and entitlements, but cannot execute product/cart/checkout or extension actions'
+    Assert (-not $catalogBody.tools[0].PSObject.Properties['allowed_tools']) 'Catalog readiness restricts tool choice without shrinking the authenticated MCP manifest'
+    $catalogOutput = @(
+        @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_distributors'; status = 'completed'; arguments = '{"channelId":12345}'; output = '{"distributors":[{"channelId":12345},{"channelId":67890}]}' },
+        @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'completed'; arguments = '{"channelId":12345}'; output = '{"catalogs":[{"catalogId":22,"name":"First Catalog"},{"catalogId":23,"name":"Second Catalog"}]}' },
+        @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'completed'; arguments = '{"channelId":67890,"customerAccountNumber":"OTHER-OUTLET"}'; output = '{"catalogs":[{"catalogId":22,"name":"First Catalog"}]}' },
+        @{ type = 'message'; role = 'assistant'; content = @(@{ type = 'output_text'; text = 'Catalog access is denied.' }) }
+    )
+    $catalogFixture.Response.Body.Json = @{ id = 'resp_catalog'; status = 'completed'; output = $catalogOutput } | ConvertTo-Json -Depth 20
+    $catalogFixture.Variables['publicResponseId'] = 'resp_catalogchoice'
+    $catalogFixture.Variables['foundryResponseId'] = 'resp_catalog'
+    $catalogFixture.Variables['businessCatalogState'] = Evaluate $catalogFixture $catalogStateExpression
+    $catalogState = $catalogFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+    Assert ($catalogState.options.Count -eq 3 -and $catalogState.awaitingChoice -and -not $catalogState.selected) 'Catalog IDs remain distinct across returned outlet/channel/account contexts and no multiple-choice catalog is silently selected'
+    $catalogReply = (Evaluate $catalogFixture $businessRelayExpression) | ConvertFrom-Json
+    Assert ($catalogReply.output[0].content[0].text -match '1\. First Catalog.*12345' -and
+        $catalogReply.output[0].content[0].text -match '3\. First Catalog.*67890' -and
+        $catalogReply.output[0].content[0].text -notmatch 'access is denied|approval') 'The server renders actual catalog choices instead of a hallucinated access denial or technical decision UI'
+    $catalogKey = Evaluate $catalogFixture $businessStore.GetAttribute('key')
+    $script:PolicyCache[$catalogKey] = Evaluate $catalogFixture $businessStore.GetAttribute('value')
+    foreach ($selection in @('1', 'catalog 23', 'Second Catalog')) {
+        $selectedFixture = New-Fixture
+        $selectedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $selectedFixture.Request.Body.Json = @{ message = $selection; previous_response_id = 'resp_catalogchoice' } | ConvertTo-Json
+        Assert ((Run-Inbound $selectedFixture $businessInbound) -eq 0) 'A normal chat catalog selection continues the caller-bound conversation'
+        $selectedBody = $selectedFixture.Request.Body.Json | ConvertFrom-Json
+        $selectedState = $selectedFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+        Assert (-not $selectedBody.PSObject.Properties['tool_choice'] -and $selectedState.selected.channelId -eq '12345' -and
+            $selectedBody.instructions -match 'Shopper-selected business catalog previously returned by Commerce') 'Only an unambiguous previously returned catalog selection releases normal tools and carries the selected context to the model'
+        Assert ($selectedBody.input[2].role -ceq 'developer' -and
+            $selectedBody.input[2].content -match 'not a number from an earlier' -and
+            $selectedBody.input[2].content -match 'not confirmation to submit an order') 'The selection turn carries the actual server-rendered choice and unfinished request forward without inventing transaction consent'
+    }
+    foreach ($selection in @('First Catalog', '99', 'catalog 999', 'switch to another outlet')) {
+        $unselectedFixture = New-Fixture
+        $unselectedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $unselectedFixture.Request.Body.Json = @{ message = $selection; previous_response_id = 'resp_catalogchoice' } | ConvertTo-Json
+        Assert ((Run-Inbound $unselectedFixture $businessInbound) -eq 0 -and
+            ($unselectedFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'Ambiguous names, invalid indices, invented catalogs and outlet switches do not release product/cart tools'
+    }
+    $selectedFixture.Variables['publicResponseId'] = 'resp_selectedcatalog'
+    $selectedFixture.Variables['foundryResponseId'] = 'resp_selected'
+    $script:PolicyCache[(Evaluate $selectedFixture $businessStore.GetAttribute('key'))] = Evaluate $selectedFixture $businessStore.GetAttribute('value')
+    $switchedFixture = New-Fixture
+    $switchedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $switchedFixture.Request.Body.Json = '{"message":"Switch to another outlet","previous_response_id":"resp_selectedcatalog"}'
+    Assert ((Run-Inbound $switchedFixture $businessInbound) -eq 0 -and
+        ($switchedFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools' -and
+        -not ($switchedFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected) 'An explicit outlet switch clears the selected context before the next model call'
+    $catalogsFixture = New-Fixture
+    $catalogsFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $catalogsFixture.Request.Body.Json = '{"message":"Show available catalogs","previous_response_id":"resp_selectedcatalog"}'
+    Assert ((Run-Inbound $catalogsFixture $businessInbound) -eq 0 -and
+        ($catalogsFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'Plural catalog requests also reopen contextual selection instead of silently retaining the old choice'
+    foreach ($sameContextQuestion in @('Search my current catalog for boots', 'Does this catalog contain item 63301?', 'Show shirts in my selected catalog',
+        'Change my cart quantity to 2', 'Change the quantity of my catalog item to 2', 'Select a shirt from this catalog', 'Use my current catalog to find boots')) {
+        $sameContextFixture = New-Fixture
+        $sameContextFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $sameContextFixture.Request.Body.Json = @{ message = $sameContextQuestion; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
+        Assert ((Run-Inbound $sameContextFixture $businessInbound) -eq 0 -and
+            -not ($sameContextFixture.Request.Body.Json | ConvertFrom-Json).PSObject.Properties['tool_choice'] -and
+            ($sameContextFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected.catalogId -eq '23') 'Ordinary same-catalog product questions preserve the selected context and callable product tools'
+    }
+    foreach ($unfinishedStatus in @('incomplete', 'failed')) {
+        $catalogFixture.Variables['completionStatus'] = $unfinishedStatus
+        $catalogFixture.Variables['publicResponseId'] = "resp_${unfinishedStatus}catalog"
+        $catalogFixture.Variables['businessCatalogState'] = Evaluate $catalogFixture $catalogStateExpression
+        Assert (-not ($catalogFixture.Variables['businessCatalogState'] | ConvertFrom-Json).awaitingChoice) 'An undisplayed chooser in an unfinished response never grants numeric selection eligibility'
+        $script:PolicyCache[(Evaluate $catalogFixture $businessStore.GetAttribute('key'))] = Evaluate $catalogFixture $businessStore.GetAttribute('value')
+        $unfinishedFixture = New-Fixture
+        $unfinishedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $unfinishedFixture.Request.Body.Json = @{ message = '1'; previous_response_id = "resp_${unfinishedStatus}catalog" } | ConvertTo-Json
+        Assert ((Run-Inbound $unfinishedFixture $businessInbound) -eq 0 -and
+            ($unfinishedFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'A numeric reply after undisplayed incomplete/failed catalog discovery cannot release product/cart tools'
+    }
+    foreach ($badCall in @(
+        @{ type = 'mcp_call'; server_label = 'other-server'; name = 'get_available_catalogs'; status = 'completed'; arguments = '{"channelId":12345}'; output = '{"catalogs":[{"catalogId":99,"name":"Injected"}]}' },
+        @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'failed'; error = @{ code = 'denied' }; arguments = '{"channelId":12345}'; output = '{"catalogs":[{"catalogId":99,"name":"Injected"}]}' },
+        @{ type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'completed'; arguments = '{"channelId":99999}'; output = '{"catalogs":[{"catalogId":99,"name":"Injected"}]}' }
+    )) {
+        $unselectedFixture.Variables['businessCatalogState'] = '{}'
+        $unselectedFixture.Response.Body.Json = @{ output = @($badCall) } | ConvertTo-Json -Depth 20
+        $badState = (Evaluate $unselectedFixture $catalogStateExpression) | ConvertFrom-Json
+        Assert (-not $badState.selected -and -not $badState.options) 'Other-server, failed and unreturned-channel results cannot create a usable catalog selection'
+    }
+    $unselectedFixture.Variables['businessCatalogState'] = '{}'
+    $unselectedFixture.Response.Body.Json = '{"output":[{"type":"mcp_call","server_label":"commerce-ecommerce","name":"get_available_catalogs","status":"completed","arguments":"{\"channelId\":12345}","output":"{\"catalogs\":[{\"catalogId\":22,\"name\":\"Only Catalog\"}]}"}]}'
+    $singleState = (Evaluate $unselectedFixture $catalogStateExpression) | ConvertFrom-Json
+    Assert ($singleState.options.Count -eq 1 -and $singleState.awaitingChoice -and -not $singleState.selected) 'A single catalog is still an explicit contextual choice, not implicit authorization to shop another outlet'
+    $selectedFixture.Response.Body.Json = '{"output":[{"type":"mcp_call","server_label":"commerce-ecommerce","name":"get_available_catalogs","status":"completed","arguments":"{\"channelId\":12345}","output":"{\"catalogs\":[]}"}]}'
+    $revokedState = (Evaluate $selectedFixture $catalogStateExpression) | ConvertFrom-Json
+    Assert (-not $revokedState.selected -and $revokedState.options.Count -eq 0) 'An empty refreshed entitlement result invalidates the previously selected catalog'
+    $historyFixture = New-Fixture
+    $historyFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $historyFixture.Request.Body.Json = '{"message":"Show my previous orders","previous_response_id":"resp_catalogchoice"}'
+    [void](Run-Inbound $historyFixture $businessInbound)
+    $historyFixture.Response.Body.Json = '{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Your latest order is TEST-ORDER."}]}]}'
+    $historyFixture.Variables['businessCatalogState'] = Evaluate $historyFixture $catalogStateExpression
+    $historyFixture.Variables['publicResponseId'] = 'resp_history'
+    Assert (((Evaluate $historyFixture $businessRelayExpression) | ConvertFrom-Json).output[0].content[0].text -ceq 'Your latest order is TEST-ORDER.') 'Pending catalog choice does not hide a separate own-order-history answer'
+    Assert (-not ($historyFixture.Variables['businessCatalogState'] | ConvertFrom-Json).awaitingChoice) 'An intervening order-history answer clears numeric catalog-choice eligibility so its numbered orders cannot select a catalog accidentally'
 
     foreach ($completion in @('completed', 'incomplete', 'failed', 'unexpected')) {
         $fixture = New-Fixture
