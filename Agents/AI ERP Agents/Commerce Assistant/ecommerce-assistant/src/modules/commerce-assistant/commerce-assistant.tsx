@@ -543,10 +543,13 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             const incomplete = reply.status === 'incomplete' || reply.status === 'failed';
             // A successful chat reply is not evidence that an earlier uncertain action was reconciled.
             this._uncertainOutcome = priorUncertainty || incomplete || !reply.text;
-            this._lastAssistantTurn =
-                reply.responseId && reply.text
-                    ? { responseId: reply.responseId, text: reply.text, expiresAt: Date.now() + ASSISTANT_TURN_TTL_MS }
-                    : undefined;
+            this._lastAssistantTurn = reply.responseId
+                ? {
+                      responseId: reply.responseId,
+                      text: reply.text || (incomplete ? resources.incompleteResponseText : resources.uncertainOutcomeText),
+                      expiresAt: Date.now() + ASSISTANT_TURN_TTL_MS
+                  }
+                : undefined;
             this._persistConversation();
             this.setState(previous => ({
                 entries: [
