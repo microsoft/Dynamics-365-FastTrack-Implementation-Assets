@@ -115,6 +115,7 @@
     <set-variable name="businessCatalogState" value='@{
       var state = JObject.Parse((string)context.Variables["businessCatalogState"]);
       if (!__BUSINESS_MODE__ || !__DISCOVER_TOOLS__ || !(bool)context.Variables["hasShopperToken"]) { return "{}"; }
+      if ((int?)state["provenanceVersion"] != 1) { state = new JObject { ["provenanceVersion"] = 1 }; }
       var options = state["options"] as JArray ?? new JArray();
       state["showChoices"] = false;
       state["selectionRecorded"] = false;
@@ -149,9 +150,19 @@
       } else if ((bool?)state["awaitingChoice"] == true &amp;&amp; (numericChoice || ambiguousChoice)) {
         state["showChoices"] = true;
       } else if (!(bool)context.Variables["toolInventoryOnly"] &amp;&amp; (namedContextSwitch || identifiedContextSwitch || System.Text.RegularExpressions.Regex.IsMatch(message, @"\b(?:switch|change|choose|select)\s+(?:(?:to|from|a|an|the|my|our|another|different|other|new|business|current|selected|eligible|authorized)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?!\s+(?:items?|products?|lines?)\b)|\buse\s+(?:another|different|the\s+other|a\s+new)\s+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b|\A(?:please\s+)?(?:show|list|display)(?:\s+me)?\s+(?:(?:all|the|my|our|available|eligible|current|other)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)(?:\s+(?:again|options|choices))?\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) {
+        var current = state["selected"] as JObject;
+        var sameBuyerSwitch = current != null &amp;&amp; System.Text.RegularExpressions.Regex.IsMatch(message, @"\A(?:please\s+)?(?:switch|change)\s+to\s+(?:(?:the|my|our|another|different|eligible|authorized)\s+)*distributor\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+          &amp;&amp; !System.Text.RegularExpressions.Regex.IsMatch(message, @"\b(?:outlets?|organi[sz]ations?|accounts?|buyers?)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var proven = state["distributorContexts"] as JArray ?? new JArray();
+        var buyerIds = sameBuyerSwitch ? proven.Where(item => (string)item["channelId"] == (string)current["channelId"]
+          &amp;&amp; (string.IsNullOrEmpty((string)current["customerAccountNumber"]) ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == (string)current["customerAccountNumber"]))
+          .Select(item => (string)item["buyerAccountNumber"]).Distinct().ToArray() : new string[0];
+        var retained = buyerIds.Length == 1 ? new JArray(proven.Where(item => (string)item["buyerAccountNumber"] == buyerIds[0])) : new JArray();
         state["selected"] = null;
         state["options"] = new JArray();
-        state["channels"] = new JArray();
+        state["channels"] = new JArray(retained.Select(item => (string)item["channelId"]).Distinct());
+        state["buyerContexts"] = buyerIds.Length == 1 ? new JArray((state["buyerContexts"] as JArray ?? new JArray()).Where(item => (string)item["buyerAccountNumber"] == buyerIds[0])) : new JArray();
+        state["distributorContexts"] = retained;
         state["awaitingChoice"] = false;
       }
       return state.ToString(Newtonsoft.Json.Formatting.None);
@@ -331,47 +342,73 @@
         <set-variable name="businessCatalogState" value='@{
           var state = JObject.Parse(context.Variables.GetValueOrDefault&lt;string&gt;("businessCatalogState", "{}"));
           if (!__BUSINESS_MODE__ || !__DISCOVER_TOOLS__ || !(bool)context.Variables["hasShopperToken"]) { return "{}"; }
+          if ((int?)state["provenanceVersion"] != 1) { state = new JObject { ["provenanceVersion"] = 1 }; }
           var output = context.Response.Body.As&lt;JObject&gt;(preserveContent: true)["output"] as JArray ?? new JArray();
-          var channels = new JArray((state["channels"] as JArray ?? new JArray()).Select(channel => (string)channel));
-          if (!channels.Any(channel => (string)channel == "__CHANNEL__")) { channels.Add("__CHANNEL__"); }
-          foreach (var call in output.Where(item => (string)item["type"] == "mcp_call" &amp;&amp; (string)item["name"] == "get_distributors" &amp;&amp; (string)item["server_label"] == "commerce-ecommerce" &amp;&amp; (string)item["status"] == "completed" &amp;&amp; (item["error"] == null || item["error"].Type == JTokenType.Null))) {
-            try {
-              var result = JObject.Parse((string)call["output"] ?? "");
-              foreach (var distributor in result["distributors"] as JArray ?? new JArray()) {
-                var channel = (string)distributor["channelId"];
-                long number;
-                if (long.TryParse(channel, out number) &amp;&amp; number &gt; 0 &amp;&amp; !channels.Any(item => (string)item == channel) &amp;&amp; channels.Count &lt; 50) { channels.Add(channel); }
-              }
-            } catch { }
-          }
+          var buyers = state["buyerContexts"] as JArray ?? new JArray();
+          var distributors = state["distributorContexts"] as JArray ?? new JArray();
           var options = new JArray();
           var catalogAttempted = false;
-          foreach (var call in output.Where(item => (string)item["type"] == "mcp_call" &amp;&amp; (string)item["name"] == "get_available_catalogs" &amp;&amp; (string)item["server_label"] == "commerce-ecommerce")) {
-            catalogAttempted = true;
+          foreach (var call in output.Where(item => (string)item["type"] == "mcp_call" &amp;&amp; (string)item["server_label"] == "commerce-ecommerce")) {
             try {
-              if ((string)call["status"] != "completed" || (call["error"] != null &amp;&amp; call["error"].Type != JTokenType.Null)) { continue; }
+              var tool = (string)call["name"];
+              if (tool != "get_buyer_organizations" &amp;&amp; tool != "get_distributors" &amp;&amp; tool != "get_available_catalogs") { continue; }
+              if (tool == "get_available_catalogs") { catalogAttempted = true; }
               var arguments = JObject.Parse((string)call["arguments"] ?? "");
-              var channel = (string)arguments["channelId"];
-              if (!channels.Any(item => (string)item == channel)) { continue; }
+              var channel = (string)arguments["channelId"] ?? "";
               var account = (string)arguments["customerAccountNumber"] ?? "";
-              if (account.Length &gt; 256) { continue; }
+              long number;
+              if (!long.TryParse(channel, out number) || number &lt;= 0 || account.Length &gt; 256) { continue; }
+              var completed = (string)call["status"] == "completed" &amp;&amp; (call["error"] == null || call["error"].Type == JTokenType.Null);
+              distributors = new JArray(distributors.Where(item => buyers.Any(parent => (string)parent["channelId"] == (string)item["sourceChannelId"] &amp;&amp; (string)parent["buyerAccountNumber"] == (string)item["buyerAccountNumber"] &amp;&amp; ((bool?)item["defaultAccount"] != true || (bool?)parent["defaultAccount"] == true))));
+              if (tool == "get_buyer_organizations") {
+                if (channel != "__CHANNEL__" &amp;&amp; !distributors.Any(item => (string)item["channelId"] == channel &amp;&amp; (account.Length == 0 ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == account))) { continue; }
+                buyers = new JArray(buyers.Where(item => (string)item["channelId"] != channel || (string)item["requestAccount"] != account));
+                if (!completed) { continue; }
+                var buyerResult = JObject.Parse((string)call["output"] ?? "");
+                var buyer = buyerResult["buyerAccountNumber"]?.Type == JTokenType.String ? (string)buyerResult["buyerAccountNumber"] : "";
+                var organizations = buyerResult["organizations"] as JArray ?? new JArray();
+                if (buyer.Length == 0 || buyer.Length &gt; 256 || (account.Length != 0 &amp;&amp; account != buyer)
+                  || !organizations.Any(item => item is JObject &amp;&amp; new [] { "businessPartnerId", "name" }.All(key => item[key]?.Type == JTokenType.String &amp;&amp; !string.IsNullOrWhiteSpace((string)item[key])))) { continue; }
+                if (buyers.Count &lt; 50) { buyers.Add(new JObject { ["channelId"] = channel, ["requestAccount"] = account, ["buyerAccountNumber"] = buyer, ["defaultAccount"] = account.Length == 0 }); }
+                continue;
+              }
+              if (tool == "get_distributors") {
+                var parents = buyers.Where(item => (string)item["channelId"] == channel &amp;&amp; (account.Length == 0 ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == account)).Select(item => (string)item["buyerAccountNumber"]).Distinct().ToArray();
+                if (parents.Length != 1) { continue; }
+                var buyer = parents[0];
+                distributors = new JArray(distributors.Where(item => (string)item["sourceChannelId"] != channel || (string)item["buyerAccountNumber"] != buyer));
+                if (!completed) { continue; }
+                var distributorResult = JObject.Parse((string)call["output"] ?? "");
+                foreach (var distributor in distributorResult["distributors"] as JArray ?? new JArray()) {
+                  var target = (string)distributor["channelId"];
+                  if (!long.TryParse(target, out number) || number &lt;= 0 || distributors.Count &gt;= 50) { continue; }
+                  if (!distributors.Any(item => (string)item["channelId"] == target &amp;&amp; (string)item["sourceChannelId"] == channel &amp;&amp; (string)item["buyerAccountNumber"] == buyer)) {
+                    distributors.Add(new JObject { ["channelId"] = target, ["sourceChannelId"] = channel, ["buyerAccountNumber"] = buyer, ["defaultAccount"] = buyers.Any(parent => (string)parent["channelId"] == channel &amp;&amp; (string)parent["buyerAccountNumber"] == buyer &amp;&amp; (bool?)parent["defaultAccount"] == true) });
+                  }
+                }
+                continue;
+              }
+              if (!completed || !distributors.Any(item => (string)item["channelId"] == channel &amp;&amp; (account.Length == 0 ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == account))) { continue; }
               var result = JObject.Parse((string)call["output"] ?? "");
               foreach (var catalog in result["catalogs"] as JArray ?? new JArray()) {
                 var id = (string)catalog["catalogId"];
                 var name = (string)catalog["name"] ?? "";
-                long number;
                 if (!long.TryParse(id, out number) || number &lt;= 0 || name.Length == 0 || name.Length &gt; 256 || options.Count &gt;= 50) { continue; }
                 if (options.Any(option => (string)option["catalogId"] == id &amp;&amp; (string)option["channelId"] == channel &amp;&amp; (string)option["customerAccountNumber"] == account)) { continue; }
                 options.Add(new JObject { ["catalogId"] = id, ["channelId"] = channel, ["customerAccountNumber"] = account, ["name"] = name });
               }
             } catch { }
           }
-          state["channels"] = channels;
+          distributors = new JArray(distributors.Where(item => buyers.Any(parent => (string)parent["channelId"] == (string)item["sourceChannelId"] &amp;&amp; (string)parent["buyerAccountNumber"] == (string)item["buyerAccountNumber"] &amp;&amp; ((bool?)item["defaultAccount"] != true || (bool?)parent["defaultAccount"] == true))));
+          state["buyerContexts"] = buyers;
+          state["distributorContexts"] = distributors;
+          state["channels"] = new JArray(distributors.Select(item => (string)item["channelId"]).Distinct());
           if (catalogAttempted) {
             state["options"] = options;
-            var selected = state["selected"] as JObject;
-            if (selected != null &amp;&amp; !options.Any(option => JToken.DeepEquals(option, selected))) { state["selected"] = null; }
           }
+          state["options"] = new JArray((state["options"] as JArray ?? new JArray()).Where(option => distributors.Any(item => (string)item["channelId"] == (string)option["channelId"] &amp;&amp; (string.IsNullOrEmpty((string)option["customerAccountNumber"]) ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == (string)option["customerAccountNumber"]))));
+          var selected = state["selected"] as JObject;
+          if (selected != null &amp;&amp; !((JArray)state["options"]).Any(option => JToken.DeepEquals(option, selected))) { state["selected"] = null; }
           state["showChoices"] = (bool?)state["showChoices"] == true || options.Count != 0;
           state["awaitingChoice"] = !(state["selected"] is JObject) &amp;&amp; (state["options"] as JArray ?? new JArray()).Count != 0 &amp;&amp; (bool?)state["showChoices"] == true &amp;&amp; !(bool)context.Variables["toolInventoryOnly"] &amp;&amp; (string)context.Variables["completionStatus"] == "completed";
           return state.ToString(Newtonsoft.Json.Formatting.None);
