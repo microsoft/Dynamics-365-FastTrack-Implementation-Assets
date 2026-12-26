@@ -148,6 +148,7 @@ holds the assistant instructions.
 | --- | --- |
 | [AzureResources](AzureResources/README.md) | Azure deployment template, deployment script, gateway policies, and assistant instructions. |
 | [AzureResources/docs](AzureResources/docs/README.md) | Guides for models, instructions, documents, and other Azure settings. |
+| [ecommerce-assistant](ecommerce-assistant/README.md) | Optional online storefront chat module and its add-on API. |
 | [Extensions](Extensions/README.md) | POS and Commerce Runtime source with CSU and Windows installer projects. |
 | [Extensions/Build-ExtensionArtifacts.ps1](Extensions/Build-ExtensionArtifacts.ps1) | The single entry point for building the deployment packages. |
 | [docs/using-commerce-assistant.md](docs/using-commerce-assistant.md) | Associate scenarios, configuration, and troubleshooting. |
