@@ -9,7 +9,10 @@ import * as React from 'react';
 
 import { assistantStyles } from '../commerce-assistant.styles';
 
-const INLINE_MARKDOWN_PATTERN = /!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|\*\*(.+?)\*\*|https:\/\/[^\s<>]+/g;
+// Delimiter-bounded alternatives never rescan past another possible opener.
+// Consume escaped punctuation first so it cannot become a formatting opener.
+const INLINE_MARKDOWN_PATTERN = /(\\[!-/:-@[-`{-~])|!\[((?:\\.|[^[\]\\])*)\]\(([^()[\]\s]+)\)|\[((?:\\.|[^[\]\\])+)\]\(([^()[\]\s]+)\)|\*\*((?:\\.|[^*\\])+)\*\*|https:\/\/[^\s<>]+/g;
+const decodeEscapedPunctuation = (value: string): string => value.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 const PRODUCT_IMAGE_PATH_PATTERN = /^\/?Products\/[A-Za-z0-9 ._/-]+\.(?:png|jpe?g|webp|gif|avif)$/i;
 
 const getProductImageUrl = (imagePath: string, apiSettings: ICommerceApiSettings): string | undefined => {
@@ -95,24 +98,27 @@ export const renderAssistantText = (text: string, apiSettings: ICommerceApiSetti
         INLINE_MARKDOWN_PATTERN.lastIndex = 0;
         while ((match = INLINE_MARKDOWN_PATTERN.exec(line)) !== null) {
             if (match.index > lastIndex) {
-                content.push(line.slice(lastIndex, match.index));
+                content.push(decodeEscapedPunctuation(line.slice(lastIndex, match.index)));
             }
 
             if (match[1] !== undefined) {
-                const imageUrl = getProductImageUrl(match[2], apiSettings);
+                content.push(decodeEscapedPunctuation(match[1]));
+            } else if (match[2] !== undefined) {
+                const imageUrl = getProductImageUrl(match[3], apiSettings);
+                const label = decodeEscapedPunctuation(match[2]);
                 content.push(
                     imageUrl ? (
-                        <img key={`${lineIndex}-${segmentIndex}`} src={imageUrl} alt={match[1]} style={assistantStyles.productImage} />
+                        <img key={`${lineIndex}-${segmentIndex}`} src={imageUrl} alt={label} style={assistantStyles.productImage} />
                     ) : (
-                        match[1]
+                        label
                     )
                 );
-            } else if (match[5] !== undefined) {
-                content.push(<strong key={`${lineIndex}-${segmentIndex}`}>{match[5]}</strong>);
+            } else if (match[6] !== undefined) {
+                content.push(<strong key={`${lineIndex}-${segmentIndex}`}>{decodeEscapedPunctuation(match[6])}</strong>);
             } else {
-                const isMarkdownLink = match[3] !== undefined;
-                const rawUrl = isMarkdownLink ? match[4] : match[0].replace(/[.,;:!?)\]]+$/, '');
-                const label = isMarkdownLink ? match[3] : rawUrl;
+                const isMarkdownLink = match[4] !== undefined;
+                const rawUrl = isMarkdownLink ? match[5] : match[0].replace(/[.,;:!?)\]]+$/, '');
+                const label = isMarkdownLink ? decodeEscapedPunctuation(match[4]) : rawUrl;
                 const href = getLinkUrl(rawUrl);
                 content.push(
                     href ? (
@@ -139,7 +145,7 @@ export const renderAssistantText = (text: string, apiSettings: ICommerceApiSetti
         }
 
         if (lastIndex < line.length) {
-            content.push(line.slice(lastIndex));
+            content.push(decodeEscapedPunctuation(line.slice(lastIndex)));
         }
 
         return (

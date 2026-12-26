@@ -16,7 +16,7 @@ if (mode === 'production') {
     entry = path.join(__dirname, 'build', 'server.js');
     args = [];
 } else if (mode === 'build' || mode === 'start') {
-    env.NODE_OPTIONS = '--max_old_space_size=4096 --openssl-legacy-provider';
+    env.NODE_OPTIONS = ['--max_old_space_size=4096 --openssl-legacy-provider', env.NODE_OPTIONS].filter(Boolean).join(' ');
     const manifestPath = require.resolve('@msdyn365-commerce/bootloader/package.json');
     const manifest = require(manifestPath);
     const bin = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin.msdyn365b;

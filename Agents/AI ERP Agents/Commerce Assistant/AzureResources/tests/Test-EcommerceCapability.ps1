@@ -1049,6 +1049,46 @@ public static class ${typeName}Extensions {
         $retainedNames = Evaluate $followup $discoveryPolicy.SelectSingleNode('/policies/outbound//set-variable[@name="availableToolNames"]').GetAttribute('value')
         Assert (($retainedNames | ConvertFrom-Json).Count -eq 4) 'A reused native MCP manifest retains its verified names through the server-owned continuation'
     }
+    foreach ($manifestSize in @(100, 101, 250)) {
+        $manifestTools = @(1..$manifestSize | ForEach-Object { @{ name = ('tool_{0:d6}' -f $_) + ('x' * 117) } })
+        $largeInventory = New-Fixture
+        $largeInventory.Request.Headers['Authorization'] = 'Bearer shopper'
+        $largeInventory.Request.Body.Json = '{"message":"which Commerce MCP tools are available?"}'
+        [void](Run-Inbound $largeInventory $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes)
+        $largeInventory.Variables['publicResponseId'] = "resp_inventory$manifestSize"
+        $largeInventory.Variables['foundryResponseId'] = "resp_nativeinventory$manifestSize"
+        $largeInventory.Response.Body.Json = @{ status = 'completed'; output = @(
+            @{ type = 'mcp_list_tools'; server_label = 'commerce-ecommerce'; tools = $manifestTools }
+        ) } | ConvertTo-Json -Depth 20
+        $largeInventory.Variables['availableToolNames'] = Evaluate $largeInventory $discoveryPolicy.SelectSingleNode('/policies/outbound//set-variable[@name="availableToolNames"]').GetAttribute('value')
+        Assert (($largeInventory.Variables['availableToolNames'] | ConvertFrom-Json).Count -eq $manifestSize) 'Valid native manifests retain every tool name, including tools beyond 100'
+        $largeInventoryReply = (Evaluate $largeInventory $discoveryPolicy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText) | ConvertFrom-Json
+        Assert ($largeInventoryReply.output[0].content[0].text.Contains("these $manifestSize built-in tools") -and
+            $largeInventoryReply.output[0].content[0].text.Contains($manifestTools[-1].name)) 'The gateway inventory displays the actual full count and final imported tool, not a truncated subset'
+        $largeInventoryStored = Evaluate $largeInventory $inventoryStore.GetAttribute('value')
+        Assert (($largeInventoryStored | ConvertFrom-Json).toolNames.Count -eq $manifestSize) 'Caller/channel-bound continuation storage retains the full verified manifest'
+        $script:PolicyCache[(Evaluate $largeInventory $inventoryStore.GetAttribute('key'))] = $largeInventoryStored
+        $largeFollowup = New-Fixture
+        $largeFollowup.Request.Headers['Authorization'] = 'Bearer shopper'
+        $largeFollowup.Request.Body.Json = @{ message = 'which Commerce MCP tools are available?'; previous_response_id = "resp_inventory$manifestSize" } | ConvertTo-Json
+        Assert ((Run-Inbound $largeFollowup $discoveryPolicy.SelectSingleNode('/policies/inbound').ChildNodes) -eq 0 -and
+            -not ($largeFollowup.Request.Body.Json | ConvertFrom-Json).tools[0].PSObject.Properties['allowed_tools']) 'Large inventory continuations preserve unrestricted native schema discovery'
+        $largeInstructions = ($largeFollowup.Request.Body.Json | ConvertFrom-Json).instructions
+        if ($manifestSize -gt 100) {
+            Assert ($largeInstructions.Contains("first 100 of $manifestSize tools") -and
+                $largeInstructions.Contains('not the complete built-in inventory') -and
+                -not $largeInstructions.Contains($manifestTools[-1].name)) 'Only model prompt text is bounded to an explicitly incomplete 100-name excerpt'
+        } else {
+            Assert ($largeInstructions.Contains('complete built-in inventory') -and
+                $largeInstructions.Contains($manifestTools[-1].name)) 'A 100-tool prompt may accurately describe its complete inventory'
+        }
+        if ($manifestSize -eq 101) { $boundedInventoryPromptLength = $largeInstructions.Length }
+        if ($manifestSize -eq 250) {
+            Assert ($largeInstructions.Length -eq $boundedInventoryPromptLength) 'Increasing manifest size beyond 100 does not increase model prompt names or their bounded text length'
+        }
+        $largeFollowup.Response.Body.Json = '{"output":[]}'
+        Assert (((Evaluate $largeFollowup $discoveryPolicy.SelectSingleNode('/policies/outbound//set-variable[@name="availableToolNames"]').GetAttribute('value')) | ConvertFrom-Json).Count -eq $manifestSize) 'Native continuation reuse preserves all names even when no new manifest appears'
+    }
     foreach ($normalRequest in @('Show me tools for my workshop', 'What tools do you have and add a coat to my cart', 'Show my previous orders', 'You should have 27 tools for my workshop', 'what tools do you have in the mcp discovery and buy a coat')) {
         $ordinary = New-Fixture
         $ordinary.Request.Body.Json = @{ message = $normalRequest } | ConvertTo-Json

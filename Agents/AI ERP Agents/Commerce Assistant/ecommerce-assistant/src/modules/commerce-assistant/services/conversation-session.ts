@@ -14,12 +14,42 @@ export interface IAssistantSession {
     guestSessionId?: string;
     uncertain?: boolean;
     lastAssistantTurn?: IAssistantTurn;
+
+    // Read-only local recovery evidence; never a continuation or an authentication claim.
+    uncertaintyHandoffScopes?: string[];
+    pendingOutcomeScope?: boolean;
 }
 
 export const ASSISTANT_TURN_TTL_MS: number = 60 * 60 * 1000;
 
 const ACTIVE_SESSION_KEY = 'commerce-assistant:active';
 const ACTIVE_OUTCOME_KEY = 'commerce-assistant:active-outcome';
+
+const getHandoffScopes = (value: unknown): string[] | undefined =>
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= 4 &&
+    value.every(scope => typeof scope === 'string' && /^commerce-assistant:[a-f0-9]{64}$/.test(scope))
+        ? value
+        : undefined;
+
+const readOutcomeHandoff = (handoffScope: string): IAssistantSession | undefined => {
+    const activeKey = window.sessionStorage.getItem(ACTIVE_OUTCOME_KEY);
+    const active = activeKey && /^commerce-assistant:[a-f0-9]{64}$/.test(activeKey) ? window.sessionStorage.getItem(activeKey) : undefined;
+    if (!active) {
+        return undefined;
+    }
+    const saved = JSON.parse(active) as { uncertain?: boolean; handoffScopes?: unknown };
+    if (saved.uncertain !== true) {
+        return undefined;
+    }
+    const scopes = getHandoffScopes(saved.handoffScopes);
+    if (scopes?.includes(handoffScope)) {
+        return { uncertain: true, uncertaintyHandoffScopes: scopes };
+    }
+    // Legacy state cannot prove a shopper/store match; wait for exact profile restoration.
+    return scopes ? undefined : { pendingOutcomeScope: true };
+};
 
 const activateSession = (key: string, activeKey: string = ACTIVE_SESSION_KEY): void => {
     const previous = window.sessionStorage.getItem(activeKey);
@@ -66,16 +96,31 @@ export const getConversationStorageKeyAsync = async (scope: string): Promise<str
 export const readConversationSession = (
     key?: string,
     outcomeKey?: string,
-    deferMissingScopeActivation: boolean = false
+    deferMissingScopeActivation: boolean = false,
+    handoffScope?: string
 ): IAssistantSession | undefined => {
     try {
         let uncertain = false;
+        let uncertaintyHandoffScopes: string[] | undefined;
+        let pendingOutcomeScope = false;
         if (outcomeKey) {
             const outcome = window.sessionStorage.getItem(outcomeKey);
+            if (!outcome && deferMissingScopeActivation && handoffScope) {
+                const recovery = readOutcomeHandoff(handoffScope);
+                uncertain = recovery?.uncertain === true;
+                uncertaintyHandoffScopes = recovery?.uncertaintyHandoffScopes;
+                pendingOutcomeScope = recovery?.pendingOutcomeScope === true;
+            }
             if (!deferMissingScopeActivation || outcome) {
                 activateSession(outcomeKey, ACTIVE_OUTCOME_KEY);
             }
-            uncertain = !!outcome && (JSON.parse(outcome) as IAssistantSession).uncertain === true;
+            if (outcome) {
+                const saved = JSON.parse(outcome) as { uncertain?: boolean; inheritedHandoff?: boolean; handoffScopes?: unknown };
+                uncertain = uncertain || saved.uncertain === true;
+                if (saved.inheritedHandoff === true) {
+                    uncertaintyHandoffScopes = getHandoffScopes(saved.handoffScopes);
+                }
+            }
         }
         const value = key ? window.sessionStorage.getItem(key) : undefined;
         // An unresolved profile lookup must not erase the saved known scope before hydration.
@@ -84,7 +129,13 @@ export const readConversationSession = (
             activateSession(key);
         }
         if (!value) {
-            return uncertain ? { uncertain: true } : undefined;
+            return uncertain || pendingOutcomeScope
+                ? {
+                      ...(uncertain ? { uncertain: true } : {}),
+                      ...(uncertaintyHandoffScopes ? { uncertaintyHandoffScopes } : {}),
+                      ...(pendingOutcomeScope ? { pendingOutcomeScope: true } : {})
+                  }
+                : undefined;
         }
         const session = JSON.parse(value) as IAssistantSession;
         const lastAssistantTurn = getRestorableAssistantTurn(session);
@@ -99,20 +150,35 @@ export const readConversationSession = (
                 typeof session.guestSessionId === 'string' && /^[a-f0-9-]{36}$/.test(session.guestSessionId)
                     ? session.guestSessionId
                     : undefined,
-            uncertain: uncertain || session.uncertain === true
+            uncertain: uncertain || session.uncertain === true,
+            ...(uncertaintyHandoffScopes ? { uncertaintyHandoffScopes } : {}),
+            ...(pendingOutcomeScope ? { pendingOutcomeScope } : {})
         };
     } catch {
         return undefined;
     }
 };
 
-export const writeConversationSession = (key: string | undefined, session?: IAssistantSession, outcomeKey?: string): void => {
+export const writeConversationSession = (
+    key: string | undefined,
+    session?: IAssistantSession,
+    outcomeKey?: string,
+    handoffScopes?: string[],
+    inheritedHandoff: boolean = false
+): void => {
     try {
         if (outcomeKey) {
             activateSession(outcomeKey, ACTIVE_OUTCOME_KEY);
             // Stable outcome scope carries only a warning, never locale-specific continuation.
             if (session?.uncertain) {
-                window.sessionStorage.setItem(outcomeKey, JSON.stringify({ uncertain: true }));
+                window.sessionStorage.setItem(
+                    outcomeKey,
+                    JSON.stringify({
+                        uncertain: true,
+                        handoffScopes: getHandoffScopes(handoffScopes),
+                        ...(inheritedHandoff ? { inheritedHandoff: true } : {})
+                    })
+                );
             } else {
                 window.sessionStorage.removeItem(outcomeKey);
             }

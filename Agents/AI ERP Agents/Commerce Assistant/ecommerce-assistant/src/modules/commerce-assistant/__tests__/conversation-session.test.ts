@@ -98,6 +98,45 @@ describe('Commerce assistant tab session continuity', () => {
         expect(readConversationSession(first)).toBeUndefined();
     });
 
+    it('hands off only a warning to compatible scoped hydration, never a hidden continuation', async () => {
+        const known = await getConversationStorageKeyAsync('known-account-store');
+        const knownOutcome = await getConversationStorageKeyAsync('outcome-known-account-store');
+        const unknown = await getConversationStorageKeyAsync('unknown-account-store');
+        const unknownOutcome = await getConversationStorageKeyAsync('outcome-unknown-account-store');
+        const handoff = (await getConversationStorageKeyAsync('same-shopper-store-unknown-profile')) as string;
+        const other = (await getConversationStorageKeyAsync('other-shopper-store')) as string;
+        writeConversationSession(
+            known,
+            {
+                responseId: 'saved',
+                lastAssistantTurn: { responseId: 'saved', text: 'Saved order context', expiresAt: Date.now() + 3600000 },
+                uncertain: true
+            },
+            knownOutcome,
+            [handoff]
+        );
+        expect(readConversationSession(unknown, unknownOutcome, true, handoff)).toEqual({
+            uncertain: true,
+            uncertaintyHandoffScopes: [handoff]
+        });
+        expect(readConversationSession(unknown, unknownOutcome, true, other)).toBeUndefined();
+        expect(window.sessionStorage.getItem(known as string)).toContain('saved');
+        writeConversationSession(unknown, { uncertain: true }, unknownOutcome, [handoff], true);
+        expect(readConversationSession(unknown, unknownOutcome, true, handoff)).toEqual({
+            uncertain: true,
+            uncertaintyHandoffScopes: [handoff]
+        });
+    });
+
+    it('requires exact profile restoration before executing against an unbound legacy warning', async () => {
+        const known = await getConversationStorageKeyAsync('legacy-account-store');
+        const unknown = await getConversationStorageKeyAsync('unknown-account-store');
+        const handoff = (await getConversationStorageKeyAsync('same-shopper-store-unknown-profile')) as string;
+        writeConversationSession(undefined, { uncertain: true }, known);
+        expect(readConversationSession(undefined, unknown, true, handoff)).toEqual({ pendingOutcomeScope: true });
+        expect(readConversationSession(undefined, known)?.uncertain).toBe(true);
+    });
+
     it('defers only missing-scope activation until an unresolved profile can select its exact saved scope', async () => {
         const known = await getConversationStorageKeyAsync('known-account-store');
         const knownOutcome = await getConversationStorageKeyAsync('outcome-known-account-store');

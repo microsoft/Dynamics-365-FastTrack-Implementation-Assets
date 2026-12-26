@@ -187,6 +187,98 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         }
     });
 
+    it('preserves a saved same-shopper/store order warning through an unknown-profile request and later hydration', async () => {
+        const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+        const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
+        const keySpy = jest.spyOn(sessions, 'getConversationStorageKeyAsync').mockImplementation(
+            async scope =>
+                `commerce-assistant:${createHash('sha256')
+                    .update(scope)
+                    .digest('hex')}`
+        );
+        (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+        (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+        try {
+            const known = propsFor(token('shopper'));
+            Object.assign(known.context.request.user, { customerAccountNumber: 'A', catalogId: 10 });
+            const first = await mount(known);
+            fetchMock.mockRejectedValueOnce(new Error('Order response lost'));
+            await send(first, 'Place the order');
+            await act(async () => first.unmount());
+            const second = await mount(propsFor(token('shopper')));
+            fetchMock.mockResolvedValue(response('colors', [message('Blue is available')], 'completed'));
+            await send(second, 'Which colors are available?');
+            expect(second.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            await act(async () => second.unmount());
+            const resumed = await mount(propsFor(token('shopper')));
+            await act(async () => resumed.update(<CommerceAssistant {...known} />));
+            expect(resumed.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            await act(async () => resumed.unmount());
+            const third = await mount(propsFor(token('shopper')));
+            const other = propsFor(token('shopper'));
+            Object.assign(other.context.request.user, { customerAccountNumber: 'B', catalogId: 20 });
+            await act(async () => third.update(<CommerceAssistant {...other} />));
+            expect(third.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+            await send(third, 'New question');
+            expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBeUndefined();
+        } finally {
+            keySpy.mockRestore();
+        }
+    });
+
+    it('does not dispatch while a legacy warning awaits its exact profile scope', async () => {
+        const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+        const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
+        const keySpy = jest.spyOn(sessions, 'getConversationStorageKeyAsync').mockImplementation(
+            async scope =>
+                `commerce-assistant:${createHash('sha256')
+                    .update(scope)
+                    .digest('hex')}`
+        );
+        (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+        (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+        try {
+            const known = propsFor(token('shopper'));
+            Object.assign(known.context.request.user, { customerAccountNumber: 'A', catalogId: 10 });
+            const first = await mount(known);
+            fetchMock.mockRejectedValueOnce(new Error('Order response lost'));
+            await send(first, 'Place the order');
+            const outcomeKey = (writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][2];
+            window.sessionStorage.setItem(outcomeKey, '{"uncertain":true}');
+            await act(async () => first.unmount());
+            const second = await mount(propsFor(token('shopper')));
+            await send(second, 'Which colors are available?');
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(second.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.requestRejectedText);
+            expect(window.sessionStorage.getItem(outcomeKey)).toBe('{"uncertain":true}');
+            await act(async () => second.update(<CommerceAssistant {...known} />));
+            expect(second.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+        } finally {
+            keySpy.mockRestore();
+        }
+    });
+
+    it.each(['isSignedIn', 'isAuthenticated', 'nested-signed', 'nested-auth'])(
+        'rejects an SDK %s shopper without a token before guest execution',
+        async field => {
+            const props = propsFor();
+            if (field.startsWith('nested')) {
+                Object.assign(props.context.request, {
+                    storefront: { [field === 'nested-signed' ? 'IsSignedIn' : 'IsAuthenticated']: true }
+                });
+            } else {
+                Object.assign(props.context.request.user, { [field]: true });
+            }
+            const renderer = await mount(props);
+            await send(renderer, 'Place the order');
+            expect(fetchMock).not.toHaveBeenCalled();
+            expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.requestRejectedText);
+            expect((writeConversationSession as jest.Mock).mock.calls.some(call => call[1]?.guestSessionId)).toBe(false);
+        }
+    );
+
     it.each(['uncertainOutcomeText', 'incompleteResponseText', 'conversationUnavailableText'])(
         'uses cart-mode-neutral recovery resource %s',
         resource => {

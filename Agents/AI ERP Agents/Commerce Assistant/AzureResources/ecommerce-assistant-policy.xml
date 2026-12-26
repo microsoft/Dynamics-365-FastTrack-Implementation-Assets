@@ -275,7 +275,11 @@
       };
       var knownTools = JArray.Parse(context.Variables.GetValueOrDefault&lt;string&gt;("previousToolNames", "[]"));
       if (knownTools.Count != 0) {
-        body["instructions"] = (string)body["instructions"] + " Server-owned built-in Commerce MCP inventory previously imported for this caller/channel: " + knownTools.ToString(Newtonsoft.Json.Formatting.None) + ". A new imported MCP schema takes precedence if it changes. When asked about available tools, use this complete built-in inventory, not only recently invoked tools or the optional extensions returned by find_extension_tool. Do not repeat an earlier assistant claim that an extension subset is the complete inventory.";
+        var promptTools = new JArray(knownTools.Take(100));
+        var inventoryScope = knownTools.Count &gt; 100
+          ? " This prompt lists only the first 100 of " + knownTools.Count.ToString() + " tools, not the complete built-in inventory. Do not infer that omitted tools are unavailable; the gateway answers inventory questions using the full server-owned list."
+          : " This is the complete built-in inventory.";
+        body["instructions"] = (string)body["instructions"] + " Server-owned built-in Commerce MCP inventory previously imported for this caller/channel: " + promptTools.ToString(Newtonsoft.Json.Formatting.None) + "." + inventoryScope + " A new imported MCP schema takes precedence if it changes. Use native imported MCP schemas for available actions, not only recently invoked tools or the optional extensions returned by find_extension_tool. Do not repeat an earlier assistant claim that an extension subset is the complete inventory.";
       }
       if (businessMode &amp;&amp; authenticated &amp;&amp; discoverTools) {
         var catalogState = JObject.Parse((string)context.Variables["businessCatalogState"]);
@@ -342,7 +346,7 @@
           var names = manifest == null
             ? JArray.Parse(context.Variables.GetValueOrDefault&lt;string&gt;("previousToolNames", "[]"))
             : new JArray((manifest["tools"] as JArray ?? new JArray()).Select(tool => tool["name"]));
-          return new JArray(names.Where(name => name.Type == JTokenType.String &amp;&amp; System.Text.RegularExpressions.Regex.IsMatch((string)name, @"\A[A-Za-z][A-Za-z0-9_-]{0,127}\z")).Select(name => (string)name).Distinct().OrderBy(name => name).Take(100)).ToString(Newtonsoft.Json.Formatting.None);
+          return new JArray(names.Where(name => name.Type == JTokenType.String &amp;&amp; System.Text.RegularExpressions.Regex.IsMatch((string)name, @"\A[A-Za-z][A-Za-z0-9_-]{0,127}\z")).Select(name => (string)name).Distinct().OrderBy(name => name)).ToString(Newtonsoft.Json.Formatting.None);
         }' />
         <set-variable name="businessCatalogState" value='@{
           var state = JObject.Parse(context.Variables.GetValueOrDefault&lt;string&gt;("businessCatalogState", "{}"));

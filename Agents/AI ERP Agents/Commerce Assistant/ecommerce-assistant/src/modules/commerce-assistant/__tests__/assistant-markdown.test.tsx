@@ -14,6 +14,31 @@ const apiSettings = {
 } as ICommerceApiSettings;
 
 describe('commerce assistant markdown rendering', () => {
+    it('decodes escaped punctuation in plain names and formatted labels without enabling escaped formatting', () => {
+        const markup = renderToStaticMarkup(
+            <>
+                {renderAssistantText(
+                    'Wholesale\\_2026 **Wholesale\\_2026** [Wholesale\\_2026](/catalog) \\*\\*literal\\*\\* \\[literal\\](/catalog)',
+                    apiSettings
+                )}
+            </>
+        );
+        expect(markup).not.toContain('\\');
+        expect(markup).toContain('Wholesale_2026 <strong>Wholesale_2026</strong>');
+        expect(markup).toContain('>Wholesale_2026</a>');
+        expect(markup).toContain('**literal** [literal](/catalog)');
+        expect(markup).not.toContain('<strong>literal</strong>');
+    });
+
+    it.each(['['.repeat(32768), '[name](missing'.repeat(2500).slice(0, 32768)])(
+        'renders a bounded malformed line without quadratic delimiter rescanning',
+        text => {
+            const start = Date.now();
+            const markup = renderToStaticMarkup(<>{renderAssistantText(text, apiSettings)}</>);
+            expect(markup).toContain(text);
+            expect(Date.now() - start).toBeLessThan(500);
+        }
+    );
     it('renders Commerce product image markdown using the storefront media URL', () => {
         const markup = renderToStaticMarkup(
             <>{renderAssistantText("1. ![Fastik Kid's Shirt](Products/63301_000_001.png)", apiSettings)}</>

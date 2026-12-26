@@ -12,7 +12,7 @@ const source = readFileSync(path.join(root, 'commerce-runtime.js'), 'utf8');
 const manifestPath = path.join(root, 'node_modules', '@msdyn365-commerce', 'bootloader', 'package.json');
 const sdkEntry = path.resolve(path.dirname(manifestPath), 'scripts/runner.js');
 
-const launch = (mode: string, extra: string[]): { spawnSync: jest.Mock; exitCode?: number } => {
+const launch = (mode: string, extra: string[], inheritedOptions?: string): { spawnSync: jest.Mock; exitCode?: number } => {
     const spawnSync = jest.fn().mockReturnValue({ status: 0 });
     const mockRequire = Object.assign(
         (name: string): unknown => {
@@ -31,7 +31,7 @@ const launch = (mode: string, extra: string[]): { spawnSync: jest.Mock; exitCode
     );
     const childProcess = {
         argv: ['node', 'commerce-runtime.js', mode, ...extra],
-        env: { NODE_ENV: 'development' },
+        env: { NODE_ENV: 'development', NODE_OPTIONS: inheritedOptions },
         execPath: 'node.exe',
         exitCode: undefined as number | undefined
     };
@@ -40,6 +40,11 @@ const launch = (mode: string, extra: string[]): { spawnSync: jest.Mock; exitCode
 };
 
 describe('Commerce runtime launcher argument forwarding', () => {
+    it.each(['build', 'start'])('preserves inherited certificate/preload options after defaults for %s', mode => {
+        const inherited = '--use-system-ca --require="fixture with spaces.cjs" --max-old-space-size=512';
+        const result = launch(mode, [], inherited);
+        expect(result.spawnSync.mock.calls[0][2].env.NODE_OPTIONS).toBe(`--max_old_space_size=4096 --openssl-legacy-provider ${inherited}`);
+    });
     it.each<[string, string[], string[]]>([
         ['build', ['--warnings'], [sdkEntry, 'build', '--use-eslint', '--warnings']],
         ['start', ['--inspect-brk'], [sdkEntry, 'start', 'local', '--use-eslint', '--inspect-brk']],
