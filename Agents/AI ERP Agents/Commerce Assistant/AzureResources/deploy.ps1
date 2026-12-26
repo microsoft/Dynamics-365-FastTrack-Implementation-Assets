@@ -469,6 +469,23 @@ if ($deployEcommerce) {
     }
 }
 
+$null = & az group show --name $ResourceGroup --query id --output none 2>$null
+$resourceGroupExists = $LASTEXITCODE -eq 0
+if (-not $resourceGroupExists) {
+    $resourceGroupOwner = [string]$parameterDocument.parameters.apimPublisherEmail.value
+    if ([string]::IsNullOrWhiteSpace($resourceGroupOwner)) {
+        throw "apimPublisherEmail is required to set the resource group's Owner tag."
+    }
+
+    Invoke-AzureCli @(
+        "group", "create",
+        "--name", $ResourceGroup,
+        "--location", $ResourceGroupLocation,
+        "--tags", "Owner=$resourceGroupOwner",
+        "--output", "none"
+    ) | Out-Null
+}
+
 $collisionSuffix = Get-CollisionSuffix -Value "$subscriptionId/$ResourceGroup"
 $apimServiceName = Resolve-GlobalResourceName `
     -Service "apim" `
@@ -494,36 +511,6 @@ $searchServiceName = Resolve-GlobalResourceName `
     -BaseName "$resourceNamePrefix-search" `
     -SubscriptionId $subscriptionId `
     -Suffix $collisionSuffix
-
-if ($deployEcommerce) {
-    # Compare concrete inputs with the final names, not provisional names that may collide.
-    $ecommerceArguments.Defaults.apimServiceName = $apimServiceName
-    $ecommerceArguments.Defaults.storageAccountName = $storageAccountName
-    $ecommerceArguments.Defaults.foundryAccountName = $foundryAccountName
-    $ecommerceValidationPlan = Get-EcommerceCapabilityPlan @ecommerceArguments
-    foreach ($target in $ecommerceArguments.Defaults.Keys) {
-        if ($ecommerceValidationPlan.Config[$target] -ine $ecommerceArguments.Defaults[$target]) {
-            throw "Combined deployment requires the e-commerce $target to match the resolved foundation target '$($ecommerceArguments.Defaults[$target])'. No resource writes were performed."
-        }
-    }
-}
-
-$null = & az group show --name $ResourceGroup --query id --output none 2>$null
-$resourceGroupExists = $LASTEXITCODE -eq 0
-if (-not $resourceGroupExists) {
-    $resourceGroupOwner = [string]$parameterDocument.parameters.apimPublisherEmail.value
-    if ([string]::IsNullOrWhiteSpace($resourceGroupOwner)) {
-        throw "apimPublisherEmail is required to set the resource group's Owner tag."
-    }
-
-    Invoke-AzureCli @(
-        "group", "create",
-        "--name", $ResourceGroup,
-        "--location", $ResourceGroupLocation,
-        "--tags", "Owner=$resourceGroupOwner",
-        "--output", "none"
-    ) | Out-Null
-}
 
 $publisherPrincipalId = Invoke-AzureCli @(
     "ad", "signed-in-user", "show",

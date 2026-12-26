@@ -42,12 +42,6 @@ purchases select only organizations, distributors and catalogs returned by
 authorized Commerce tools. Business mode uses the distinct APIM display name
 **Ecommerce Chat Assistant (B2B)**.
 
-The gateway requires current organization/distributor discovery before catalog
-selection. The selected channel/account/catalog is passed as model guidance;
-Commerce enforces entitlement, not a match to this recorded choice. Deterministic
-execution binding requires a separately agreed MCP execution proxy or contract.
-Organizations sharing identical supported selectors cannot be distinguished.
-
 The example configures 100 requests per minute for guests and authenticated
 shoppers, with a separate 100/minute aggregate API budget and a shared
 100/minute model budget across these APIs on the same gateway. Verify the
