@@ -111,6 +111,8 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
     private _lastAssistantTurn?: IAssistantTurn;
 
+    private _restoredContinuationContextKey?: string;
+
     private _restoreVersion: number = 0;
 
     private _outcomeHandoffScopes: string[] = [];
@@ -194,6 +196,17 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         } else if (hydrated) {
             this._contextKey = contextKey;
             this._outcomeScopeKey = outcomeScopeKey;
+            if (this._restoredContinuationContextKey && this._restoredContinuationContextKey !== contextKey) {
+                // A stored unknown profile cannot prove that its backend cart/catalog belongs
+                // to a newly known account. Fresh in-memory conversations retain the hydration rule.
+                this._previousResponseId = undefined;
+                this._guestSessionId = undefined;
+                this._lastAssistantTurn = undefined;
+                this._conversationVersion++;
+                this._resetTranscript();
+                this._restoreConversationAsync(false).catch((): void => undefined);
+                return;
+            }
             const hasLiveConversation =
                 this._requestInFlight || !!this._lastAssistantTurn || this.state.entries.some(entry => entry.role === 'user');
             if (!hasLiveConversation) {
@@ -251,6 +264,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
     private _resetTranscript(): void {
         this._requestInFlight = false;
+        this._restoredContinuationContextKey = undefined;
         this.setState({
             inputValue: '',
             isSending: false,
@@ -324,6 +338,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             this._inheritedOutcomeScopes = session?.uncertaintyHandoffScopes;
             this._pendingOutcomeScope = session?.pendingOutcomeScope === true;
             this._lastAssistantTurn = getRestorableAssistantTurn(session);
+            this._restoredContinuationContextKey = this._lastAssistantTurn ? this._contextKey : undefined;
             this._uncertainOutcome = priorUncertainty || session?.uncertain === true;
             this._previousResponseId = this._lastAssistantTurn?.responseId;
             this._guestSessionId = this._shopperToken ? undefined : session?.guestSessionId;

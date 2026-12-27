@@ -436,6 +436,98 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         }
     );
 
+    it.each([
+        ['unknown', 'A', false],
+        ['unknown', 'B', false],
+        ['unknown-warning', 'B', false],
+        ['known-account', 'A', false],
+        ['known', 'A', true],
+        ['known', 'B', false]
+    ])('carries a restored %s continuation into account %s only with an exact proven scope', async (scope, account, expected) => {
+        const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+        const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
+        const keySpy = jest.spyOn(sessions, 'getConversationStorageKeyAsync').mockImplementation(
+            async value =>
+                `commerce-assistant:${createHash('sha256')
+                    .update(value)
+                    .digest('hex')}`
+        );
+        (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+        (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+        try {
+            const original = propsFor(token('shopper'));
+            if (scope === 'known') {
+                Object.assign(original.context.request.user, { customerAccountNumber: 'A', catalogId: 10 });
+            } else if (scope === 'known-account') {
+                Object.assign(original.context.request.user, { customerAccountNumber: 'A' });
+            }
+            fetchMock.mockResolvedValue(
+                response('account-a', [message('Account A cart context')], scope === 'unknown-warning' ? 'incomplete' : 'completed')
+            );
+            const first = await mount(original);
+            await send(first, 'Prepare cart');
+            await act(async () => first.unmount());
+            const second = await mount(original);
+            expect(JSON.stringify(second.toJSON())).toContain('Account A cart context');
+            const hydrated = propsFor(token('shopper'));
+            Object.assign(hydrated.context.request.user, { customerAccountNumber: account, catalogId: 10 });
+            await act(async () => second.update(<CommerceAssistant {...hydrated} />));
+            const activeKey = window.sessionStorage.getItem('commerce-assistant:active') as string;
+            const saved = window.sessionStorage.getItem(activeKey);
+            expect(saved?.includes('"responseId":"account-a"') === true).toBe(expected);
+            await act(async () => second.unmount());
+            const third = await mount(hydrated);
+            expect(JSON.stringify(third.toJSON()).includes('Account A cart context')).toBe(expected);
+            if (scope === 'unknown-warning') {
+                expect(third.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            }
+            fetchMock.mockResolvedValue(response('next', [message('Current scope reply')], 'completed'));
+            await send(third, 'Check cart');
+            expect(JSON.parse(fetchMock.mock.calls[1][1].body).previous_response_id).toBe(expected ? 'account-a' : undefined);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally {
+            keySpy.mockRestore();
+        }
+    });
+
+    it('invalidates an in-flight restored unknown continuation on hydration without losing this turn uncertainty', async () => {
+        const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+        const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
+        const keySpy = jest.spyOn(sessions, 'getConversationStorageKeyAsync').mockImplementation(
+            async value =>
+                `commerce-assistant:${createHash('sha256')
+                    .update(value)
+                    .digest('hex')}`
+        );
+        (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+        (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+        try {
+            fetchMock.mockResolvedValue(response('account-a', [message('Account A cart context')], 'completed'));
+            const original = propsFor(token('shopper'));
+            const first = await mount(original);
+            await send(first, 'Prepare cart');
+            await act(async () => first.unmount());
+            const second = await mount(original);
+            let finish: (value: Partial<Response>) => void = () => undefined;
+            fetchMock.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
+            await send(second, 'Place order');
+            expect(JSON.parse(fetchMock.mock.calls[1][1].body).previous_response_id).toBe('account-a');
+            const hydrated = propsFor(token('shopper'));
+            Object.assign(hydrated.context.request.user, { customerAccountNumber: 'B', catalogId: 10 });
+            await act(async () => second.update(<CommerceAssistant {...hydrated} />));
+            expect(second.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            await act(async () => finish(response('old-reply', [message('Old scope reply')], 'completed')));
+            expect(JSON.stringify(second.toJSON())).not.toContain('Old scope reply');
+            fetchMock.mockResolvedValue(response('new', [message('Checked without replay')], 'completed'));
+            await send(second, 'Check outcome without repeating order');
+            expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBeUndefined();
+            expect(second.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            expect(fetchMock).toHaveBeenCalledTimes(3);
+        } finally {
+            keySpy.mockRestore();
+        }
+    });
+
     it('does not dispatch while a legacy warning awaits its exact profile scope', async () => {
         const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
         const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
