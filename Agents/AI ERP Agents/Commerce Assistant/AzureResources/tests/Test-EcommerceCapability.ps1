@@ -1827,6 +1827,100 @@ public static class ${typeName}Extensions {
         Assert ($unprovenAliasResult.selected.customerAccountNumber -ceq 'BUYER' -and
             $unprovenAliasResult.selected.catalogId -eq '22') 'Unknown or ambiguous discovery proof cannot infer an account alias and revoke another explicit buyer selection'
     }
+    $organizationAliasState = Copy-Config $aliasState
+    $explicitParent = Copy-Config $organizationAliasState.buyerContexts[0]
+    $explicitParent.requestAccount = 'BUYER'
+    $explicitParent.defaultAccount = $false
+    $independentParent = Copy-Config $explicitParent
+    $independentParent.channelId = '67890'
+    $organizationAliasState.buyerContexts = @($organizationAliasState.buyerContexts) + @($explicitParent, $independentParent)
+    $organizationAliasState.distributorContexts = @($organizationAliasState.distributorContexts) + @(@{
+        channelId = '67890'; sourceChannelId = '67890'; buyerAccountNumber = 'BUYER'; defaultAccount = $false
+    })
+    $independentCatalog = Copy-Config $explicitBuyerOption
+    $independentCatalog.channelId = '67890'
+    $independentCatalog.catalogId = '27'
+    $organizationAliasState.options = @($organizationAliasState.options) + @($independentCatalog)
+    foreach ($organizationRefreshAccount in @('BUYER', '')) {
+        foreach ($hasOrganizations in @($false, $true)) {
+            $organizationRefresh = New-Fixture
+            $organizationRefresh.Request.Headers['Authorization'] = 'Bearer shopper'
+            [void](Run-Inbound $organizationRefresh $businessInbound)
+            $organizationState = Copy-Config $organizationAliasState
+            $organizationState.selected = $organizationState.options[0]
+            $organizationRefresh.Variables['businessCatalogState'] = [string]($organizationState | ConvertTo-Json -Depth 30 -Compress)
+            $organizationArguments = @{ channelId = 12345 }
+            if ($organizationRefreshAccount) { $organizationArguments.customerAccountNumber = $organizationRefreshAccount }
+            $organizationResult = @{ buyerAccountNumber = 'BUYER'; organizations = @() }
+            if ($hasOrganizations) { $organizationResult.organizations = @(@{ businessPartnerId = 'ORG-REFRESH'; name = 'Refreshed Outlet'; sellerChannelId = '' }) }
+            $organizationRefresh.Response.Body.Json = @{ output = @(@{
+                type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_buyer_organizations'; status = 'completed'
+                arguments = ($organizationArguments | ConvertTo-Json -Compress); output = ($organizationResult | ConvertTo-Json -Depth 10 -Compress)
+            }) } | ConvertTo-Json -Depth 20
+            $organizationRefreshedState = (Evaluate $organizationRefresh $catalogStateExpression) | ConvertFrom-Json
+            $sameSourceParents = @($organizationRefreshedState.buyerContexts | Where-Object { $_.channelId -eq '12345' -and $_.buyerAccountNumber -eq 'BUYER' })
+            if (-not $hasOrganizations) {
+                Assert (-not $organizationRefreshedState.selected -and $sameSourceParents.Count -eq 0 -and
+                    @($organizationRefreshedState.distributorContexts | Where-Object { $_.sourceChannelId -eq '12345' -and $_.buyerAccountNumber -eq 'BUYER' }).Count -eq 0 -and
+                    @($organizationRefreshedState.options | Where-Object { $_.channelId -eq '12345' -and $_.buyerAccountNumber -eq 'BUYER' }).Count -eq 0) "Empty organization refresh account '$organizationRefreshAccount' revokes all proven aliases and dependent distributors/catalog selection"
+            } else {
+                Assert ($organizationRefreshedState.selected.catalogId -eq '22' -and
+                    $organizationRefreshedState.selected.customerAccountNumber -ceq '' -and $sameSourceParents.Count -eq 1 -and
+                    $sameSourceParents[0].defaultAccount -and $sameSourceParents[0].requestAccount -ceq $organizationRefreshAccount) 'Successful same-buyer organization refresh replaces aliases while carrying only the previously proved default-account provenance'
+            }
+            Assert (@($organizationRefreshedState.options | Where-Object { $_.buyerAccountNumber -eq 'OTHER-OUTLET' -and $_.channelId -eq '12345' }).Count -eq 1 -and
+                @($organizationRefreshedState.options | Where-Object catalogId -eq '27').Count -eq 1) 'Organization refresh preserves unrelated buyers and independently proved organization/distributor/catalog contexts on another source channel'
+            $organizationRefresh.Variables['businessCatalogState'] = [string]($organizationRefreshedState | ConvertTo-Json -Depth 30 -Compress)
+            $organizationRefresh.Variables['publicResponseId'] = 'resp_organizationalias'
+            $organizationRefresh.Variables['foundryResponseId'] = 'resp_nativeorganizationalias'
+            $script:PolicyCache[(Evaluate $organizationRefresh $businessStore.GetAttribute('key'))] = Evaluate $organizationRefresh $businessStore.GetAttribute('value')
+            $organizationFollowup = New-Fixture
+            $organizationFollowup.Request.Headers['Authorization'] = 'Bearer shopper'
+            $organizationFollowup.Request.Body.Json = '{"message":"Find shirts","previous_response_id":"resp_organizationalias"}'
+            Assert ((Run-Inbound $organizationFollowup $businessInbound) -eq 0 -and
+                ([bool]($organizationFollowup.Request.Body.Json | ConvertFrom-Json).tool_choice -eq (-not $hasOrganizations))) 'Next-turn product/cart readiness follows organization refresh validity, not a surviving stale alias'
+        }
+    }
+    foreach ($organizationProofCase in @('unknown-account', 'new-explicit-buyer', 'ambiguous-default', 'no-default-proof')) {
+        $organizationProofFixture = New-Fixture
+        $organizationProofFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        [void](Run-Inbound $organizationProofFixture $businessInbound)
+        $proofState = Copy-Config $organizationAliasState
+        $proofState.selected = $proofState.options[0]
+        $proofArguments = @{ channelId = 12345; customerAccountNumber = 'UNKNOWN' }
+        $proofResult = @{ buyerAccountNumber = 'BUYER'; organizations = @() }
+        if ($organizationProofCase -eq 'new-explicit-buyer') {
+            $proofArguments.customerAccountNumber = 'NEW-BUYER'
+            $proofResult.buyerAccountNumber = 'NEW-BUYER'
+            $proofResult.organizations = @(@{ businessPartnerId = 'ORG-NEW'; name = 'New Explicit Outlet' })
+        } elseif ($organizationProofCase -eq 'ambiguous-default') {
+            $proofArguments.Remove('customerAccountNumber')
+            foreach ($parentProof in $proofState.buyerContexts) { if ($parentProof.channelId -eq '12345') { $parentProof.defaultAccount = $true } }
+        } elseif ($organizationProofCase -eq 'no-default-proof') {
+            $proofArguments.customerAccountNumber = 'BUYER'
+            $proofResult.organizations = @(@{ businessPartnerId = 'ORG-EXPLICIT'; name = 'Explicit Outlet' })
+            foreach ($parentProof in $proofState.buyerContexts) { if ($parentProof.buyerAccountNumber -eq 'BUYER') { $parentProof.defaultAccount = $false } }
+            foreach ($distributorProof in $proofState.distributorContexts) { if ($distributorProof.buyerAccountNumber -eq 'BUYER') { $distributorProof.defaultAccount = $false } }
+            $proofState.selected = $explicitBuyerOption
+        }
+        $organizationProofFixture.Variables['businessCatalogState'] = [string]($proofState | ConvertTo-Json -Depth 30 -Compress)
+        $organizationProofFixture.Response.Body.Json = @{ output = @(@{
+            type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_buyer_organizations'; status = 'completed'
+            arguments = ($proofArguments | ConvertTo-Json -Compress); output = ($proofResult | ConvertTo-Json -Depth 10 -Compress)
+        }) } | ConvertTo-Json -Depth 20
+        $organizationProofResult = (Evaluate $organizationProofFixture $catalogStateExpression) | ConvertFrom-Json
+        if ($organizationProofCase -eq 'unknown-account') {
+            Assert ($organizationProofResult.selected.catalogId -eq '22' -and
+                @($organizationProofResult.buyerContexts | Where-Object { $_.channelId -eq '12345' -and $_.buyerAccountNumber -eq 'BUYER' }).Count -eq 2) 'Unknown account arguments and mismatched returned buyer data cannot revoke another proven buyer alias'
+        } elseif ($organizationProofCase -eq 'ambiguous-default') {
+            Assert (@($organizationProofResult.buyerContexts | Where-Object { $_.channelId -eq '12345' -and $_.requestAccount -eq 'BUYER' }).Count -eq 1 -and
+                @($organizationProofResult.buyerContexts | Where-Object { $_.channelId -eq '12345' -and $_.requestAccount -eq 'OTHER-OUTLET' }).Count -eq 1) 'Ambiguous default discovery removes only the requested form without inferring which explicit buyer aliases to revoke'
+        } else {
+            $explicitResultBuyer = $(if ($organizationProofCase -eq 'new-explicit-buyer') { 'NEW-BUYER' } else { 'BUYER' })
+            Assert (@($organizationProofResult.buyerContexts | Where-Object { $_.channelId -eq '12345' -and $_.buyerAccountNumber -eq $explicitResultBuyer -and $_.defaultAccount }).Count -eq 0 -and
+                $organizationProofResult.selected.catalogId -eq '22') 'A successful explicit organization refresh never grants new default-account provenance without an existing proof for that exact buyer'
+        }
+    }
     $lastEmptyCatalog = Copy-Config $fixedCatalogProbe
     $lastEmptyCatalog.output = '{"catalogs":[]}'
     $repeatedFixture = New-Fixture

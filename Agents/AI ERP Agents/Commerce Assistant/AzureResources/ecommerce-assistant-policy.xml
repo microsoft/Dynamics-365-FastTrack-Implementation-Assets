@@ -387,14 +387,17 @@
               var completed = (string)call["status"] == "completed" &amp;&amp; (call["error"] == null || call["error"].Type == JTokenType.Null);
               if (tool == "get_buyer_organizations") {
                 if (channel != "__CHANNEL__" &amp;&amp; !distributors.Any(item => (string)item["channelId"] == channel &amp;&amp; (account.Length == 0 ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == account))) { continue; }
-                buyers = new JArray(buyers.Where(item => (string)item["channelId"] != channel || (string)item["requestAccount"] != account));
+                var previousBuyers = buyers.Where(item => (string)item["channelId"] == channel &amp;&amp; (account.Length == 0 ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == account)).Select(item => (string)item["buyerAccountNumber"]).Distinct().ToArray();
+                var retainedDefault = previousBuyers.Length == 1 &amp;&amp; buyers.Any(item => (string)item["channelId"] == channel &amp;&amp; (string)item["buyerAccountNumber"] == previousBuyers[0] &amp;&amp; (bool?)item["defaultAccount"] == true);
+                buyers = new JArray(buyers.Where(item => (string)item["channelId"] != channel
+                  || ((string)item["requestAccount"] != account &amp;&amp; !(previousBuyers.Length == 1 &amp;&amp; (string)item["buyerAccountNumber"] == previousBuyers[0]))));
                 if (!completed) { continue; }
                 var buyerResult = JObject.Parse((string)call["output"] ?? "");
                 var buyer = buyerResult["buyerAccountNumber"]?.Type == JTokenType.String ? (string)buyerResult["buyerAccountNumber"] : "";
                 var organizations = buyerResult["organizations"] as JArray ?? new JArray();
                 if (buyer.Length == 0 || buyer.Length &gt; 256 || (account.Length != 0 &amp;&amp; account != buyer)
                   || !organizations.Any(item => item is JObject &amp;&amp; new [] { "businessPartnerId", "name" }.All(key => item[key]?.Type == JTokenType.String &amp;&amp; !string.IsNullOrWhiteSpace((string)item[key])))) { continue; }
-                if (buyers.Count &lt; 50) { buyers.Add(new JObject { ["channelId"] = channel, ["requestAccount"] = account, ["buyerAccountNumber"] = buyer, ["defaultAccount"] = account.Length == 0 }); }
+                if (buyers.Count &lt; 50) { buyers.Add(new JObject { ["channelId"] = channel, ["requestAccount"] = account, ["buyerAccountNumber"] = buyer, ["defaultAccount"] = account.Length == 0 || (retainedDefault &amp;&amp; buyer == previousBuyers[0]) }); }
                 continue;
               }
               if (tool == "get_distributors") {
