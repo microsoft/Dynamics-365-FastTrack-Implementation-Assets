@@ -374,11 +374,17 @@
               var account = (string)arguments["customerAccountNumber"] ?? "";
               long number;
               if (!long.TryParse(channel, out number) || number &lt;= 0 || account.Length &gt; 256) { continue; }
+              distributors = new JArray(distributors.Where(item => buyers.Any(parent => (string)parent["channelId"] == (string)item["sourceChannelId"] &amp;&amp; (string)parent["buyerAccountNumber"] == (string)item["buyerAccountNumber"] &amp;&amp; ((bool?)item["defaultAccount"] != true || (bool?)parent["defaultAccount"] == true))));
               if (tool == "get_available_catalogs") {
-                options = new JArray(options.Where(option => (string)option["channelId"] != channel || (string)option["customerAccountNumber"] != account));
+                var refreshBuyers = distributors.Where(item => (string)item["channelId"] == channel &amp;&amp; (account.Length == 0 ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == account)).Select(item => (string)item["buyerAccountNumber"]).Distinct().ToArray();
+                options = new JArray(options.Where(option => (string)option["channelId"] != channel
+                  || ((string)option["customerAccountNumber"] != account &amp;&amp; !(refreshBuyers.Length == 1
+                    &amp;&amp; (string)option["buyerAccountNumber"] == refreshBuyers[0]
+                    &amp;&amp; (string.IsNullOrEmpty((string)option["customerAccountNumber"])
+                      ? distributors.Any(item => (string)item["channelId"] == channel &amp;&amp; (string)item["buyerAccountNumber"] == refreshBuyers[0] &amp;&amp; (bool?)item["defaultAccount"] == true)
+                      : (string)option["customerAccountNumber"] == refreshBuyers[0])))));
               }
               var completed = (string)call["status"] == "completed" &amp;&amp; (call["error"] == null || call["error"].Type == JTokenType.Null);
-              distributors = new JArray(distributors.Where(item => buyers.Any(parent => (string)parent["channelId"] == (string)item["sourceChannelId"] &amp;&amp; (string)parent["buyerAccountNumber"] == (string)item["buyerAccountNumber"] &amp;&amp; ((bool?)item["defaultAccount"] != true || (bool?)parent["defaultAccount"] == true))));
               if (tool == "get_buyer_organizations") {
                 if (channel != "__CHANNEL__" &amp;&amp; !distributors.Any(item => (string)item["channelId"] == channel &amp;&amp; (account.Length == 0 ? (bool?)item["defaultAccount"] == true : (string)item["buyerAccountNumber"] == account))) { continue; }
                 buyers = new JArray(buyers.Where(item => (string)item["channelId"] != channel || (string)item["requestAccount"] != account));

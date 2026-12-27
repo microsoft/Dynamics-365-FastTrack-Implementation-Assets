@@ -1753,6 +1753,80 @@ public static class ${typeName}Extensions {
         $badNumberState = $badNumberFixture.Variables['businessCatalogState'] | ConvertFrom-Json
         Assert (-not $badNumberState.selected -and $badNumberState.awaitingChoice -and $badNumberState.showChoices) 'Invalid bounded chooser replies redisplay actual choices without granting an invented name/ID or consuming the chooser'
     }
+    $aliasState = $catalogState | ConvertTo-Json -Depth 30 | ConvertFrom-Json -AsHashtable
+    $explicitBuyerOption = Copy-Config $aliasState.options[0]
+    $explicitBuyerOption.customerAccountNumber = 'BUYER'
+    $otherChannelOption = Copy-Config $aliasState.options[0]
+    $otherChannelOption.channelId = '67890'
+    $otherChannelOption.catalogId = '24'
+    $otherBuyerOption = Copy-Config $explicitBuyerOption
+    $otherBuyerOption.customerAccountNumber = 'OTHER-OUTLET'
+    $otherBuyerOption.buyerAccountNumber = 'OTHER-OUTLET'
+    $otherBuyerOption.catalogId = '25'
+    $aliasState.options = @($aliasState.options) + @($explicitBuyerOption, $otherChannelOption, $otherBuyerOption)
+    $aliasState.distributorContexts = @($aliasState.distributorContexts) + @(@{
+        channelId = '12345'; sourceChannelId = '12345'; buyerAccountNumber = 'OTHER-OUTLET'; defaultAccount = $false
+    })
+    foreach ($refreshAccount in @('BUYER', '')) {
+        foreach ($refreshCatalogs in @('{"catalogs":[]}', '{"catalogs":[{"catalogId":26,"name":"Replacement Catalog"}]}')) {
+            $aliasFixture = New-Fixture
+            $aliasFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+            [void](Run-Inbound $aliasFixture $businessInbound)
+            $selectedAliasState = Copy-Config $aliasState
+            $selectedAliasState.selected = $(if ($refreshAccount) { $selectedAliasState.options[0] } else { $explicitBuyerOption })
+            $selectedAliasState.awaitingChoice = $false
+            $aliasFixture.Variables['businessCatalogState'] = [string]($selectedAliasState | ConvertTo-Json -Depth 30 -Compress)
+            $refreshArguments = @{ channelId = 12345 }
+            if ($refreshAccount) { $refreshArguments.customerAccountNumber = $refreshAccount }
+            $aliasFixture.Response.Body.Json = @{ output = @(@{
+                type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'completed'
+                arguments = ($refreshArguments | ConvertTo-Json -Compress); output = $refreshCatalogs
+            }) } | ConvertTo-Json -Depth 20
+            $refreshedAliasState = (Evaluate $aliasFixture $catalogStateExpression) | ConvertFrom-Json
+            Assert (-not $refreshedAliasState.selected -and
+                @($refreshedAliasState.options | Where-Object { $_.channelId -eq '12345' -and $_.buyerAccountNumber -eq 'BUYER' -and $_.catalogId -eq '22' }).Count -eq 0) "Refresh account '$refreshAccount' revokes both proven default/explicit buyer forms, including the opposite-form selection"
+            Assert (@($refreshedAliasState.options | Where-Object { $_.buyerAccountNumber -eq 'OTHER-OUTLET' -and $_.channelId -eq '12345' }).Count -eq 1 -and
+                @($refreshedAliasState.options | Where-Object { $_.buyerAccountNumber -eq 'BUYER' -and $_.channelId -eq '67890' }).Count -eq 1) 'Buyer-equivalent refresh preserves other buyers on this channel and the same buyer on another channel'
+            $replacementOptions = @($refreshedAliasState.options | Where-Object { $_.channelId -eq '12345' -and $_.buyerAccountNumber -eq 'BUYER' })
+            Assert ($replacementOptions.Count -eq $(if ($refreshCatalogs -match 'Replacement') { 1 } else { 0 }) -and
+                ($replacementOptions.Count -eq 0 -or $replacementOptions[0].customerAccountNumber -ceq $refreshAccount)) 'Nonempty alias refresh replaces both old forms with only returned catalogs and preserves the actual optional-account argument'
+            $aliasFixture.Variables['businessCatalogState'] = [string]($refreshedAliasState | ConvertTo-Json -Depth 30 -Compress)
+            $aliasFixture.Variables['publicResponseId'] = 'resp_aliasrefresh'
+            $aliasFixture.Variables['foundryResponseId'] = 'resp_nativealiasrefresh'
+            $script:PolicyCache[(Evaluate $aliasFixture $businessStore.GetAttribute('key'))] = Evaluate $aliasFixture $businessStore.GetAttribute('value')
+            $aliasFollowup = New-Fixture
+            $aliasFollowup.Request.Headers['Authorization'] = 'Bearer shopper'
+            $aliasFollowup.Request.Body.Json = '{"message":"Find shirts","previous_response_id":"resp_aliasrefresh"}'
+            Assert ((Run-Inbound $aliasFollowup $businessInbound) -eq 0 -and
+                ($aliasFollowup.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools' -and
+                -not ($aliasFollowup.Variables['businessCatalogState'] | ConvertFrom-Json).selected) 'Both account-form refresh directions keep product/cart readiness gated on the next caller-bound turn'
+        }
+    }
+    foreach ($unprovenAlias in @('unknown-explicit', 'unknown-default', 'ambiguous-default')) {
+        $unprovenAliasFixture = New-Fixture
+        $unprovenAliasFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        [void](Run-Inbound $unprovenAliasFixture $businessInbound)
+        $unprovenAliasState = Copy-Config $aliasState
+        $unprovenAliasState.selected = $explicitBuyerOption
+        if ($unprovenAlias -ne 'unknown-explicit') {
+            foreach ($proof in $unprovenAliasState.distributorContexts) {
+                if ($proof.channelId -eq '12345') { $proof.defaultAccount = ($unprovenAlias -eq 'ambiguous-default') }
+            }
+        }
+        if ($unprovenAlias -eq 'ambiguous-default') {
+            foreach ($parentProof in $unprovenAliasState.buyerContexts) { $parentProof.defaultAccount = $true }
+        }
+        $unprovenAliasFixture.Variables['businessCatalogState'] = [string]($unprovenAliasState | ConvertTo-Json -Depth 30 -Compress)
+        $unprovenAliasArguments = @{ channelId = 12345 }
+        if ($unprovenAlias -eq 'unknown-explicit') { $unprovenAliasArguments.customerAccountNumber = 'UNKNOWN' }
+        $unprovenAliasFixture.Response.Body.Json = @{ output = @(@{
+            type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'completed'
+            arguments = ($unprovenAliasArguments | ConvertTo-Json -Compress); output = '{"catalogs":[]}'
+        }) } | ConvertTo-Json -Depth 20
+        $unprovenAliasResult = (Evaluate $unprovenAliasFixture $catalogStateExpression) | ConvertFrom-Json
+        Assert ($unprovenAliasResult.selected.customerAccountNumber -ceq 'BUYER' -and
+            $unprovenAliasResult.selected.catalogId -eq '22') 'Unknown or ambiguous discovery proof cannot infer an account alias and revoke another explicit buyer selection'
+    }
     $lastEmptyCatalog = Copy-Config $fixedCatalogProbe
     $lastEmptyCatalog.output = '{"catalogs":[]}'
     $repeatedFixture = New-Fixture
