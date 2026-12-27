@@ -1276,8 +1276,38 @@ public static class ${typeName}Extensions {
     $selectedFixture.Variables['publicResponseId'] = 'resp_selectedcatalog'
     $selectedFixture.Variables['foundryResponseId'] = 'resp_selected'
     $script:PolicyCache[(Evaluate $selectedFixture $businessStore.GetAttribute('key'))] = Evaluate $selectedFixture $businessStore.GetAttribute('value')
+    foreach ($directDistributorMessage in @('Switch me to distributor B', 'Switch us to distributor B',
+        'Please change me to distributor B', 'Can you change us to the business distributor B')) {
+        $directDistributor = New-Fixture
+        $directDistributor.Request.Headers['Authorization'] = 'Bearer shopper'
+        $directDistributor.Request.Body.Json = @{ message = $directDistributorMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
+        Assert ((Run-Inbound $directDistributor $businessInbound) -eq 0) 'A direct me/us distributor switch remains ordinary chat'
+        $directDistributorState = $directDistributor.Variables['businessCatalogState'] | ConvertFrom-Json
+        Assert (-not $directDistributorState.selected -and $directDistributorState.options.Count -eq 0 -and
+            $directDistributorState.buyerContexts.Count -eq 1 -and $directDistributorState.distributorContexts.Count -eq 2 -and
+            ($directDistributor.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') "'$directDistributorMessage' invalidates the catalog while retaining only server-proven same-buyer distributors"
+        $directDistributor.Response.Body.Json = @{ output = @(@{
+            type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'completed'
+            arguments = '{"channelId":67890}'; output = '{"catalogs":[{"catalogId":99,"name":"Fresh Distributor Catalog"}]}'
+        }) } | ConvertTo-Json -Depth 20
+        $directDistributorState = (Evaluate $directDistributor $catalogStateExpression) | ConvertFrom-Json
+        Assert ($directDistributorState.awaitingChoice -and -not $directDistributorState.selected -and
+            $directDistributorState.options.Count -eq 1) 'A me/us distributor switch still requires fresh catalogs and explicit selection on a proven same-buyer channel'
+        foreach ($unprovenDistributorArguments in @(@{ channelId = 99999 }, @{ channelId = 67890; customerAccountNumber = 'OTHER-OUTLET' })) {
+            $directDistributor.Response.Body.Json = @{ output = @(@{
+                type = 'mcp_call'; server_label = 'commerce-ecommerce'; name = 'get_available_catalogs'; status = 'completed'
+                arguments = ($unprovenDistributorArguments | ConvertTo-Json -Compress)
+                output = '{"catalogs":[{"catalogId":99,"name":"Unproven Distributor Catalog"}]}'
+            }) } | ConvertTo-Json -Depth 20
+            $unprovenDistributorState = (Evaluate $directDistributor $catalogStateExpression) | ConvertFrom-Json
+            Assert (-not $unprovenDistributorState.selected -and $unprovenDistributorState.options.Count -eq 0 -and
+                -not $unprovenDistributorState.awaitingChoice) 'Me/us same-buyer retention cannot authorize an unknown distributor channel or a different buyer account'
+        }
+    }
     foreach ($accountSwitchMessage in @('Switch to account OTHER-OUTLET', 'Use account B',
-        'Switch to buyer OTHER-OUTLET', 'Use buyer B')) {
+        'Switch to buyer OTHER-OUTLET', 'Use buyer B',
+        'Switch to business account OTHER-OUTLET', 'Change me to business account B',
+        'Please switch us to business buyer B', 'Can you change us to business account B')) {
         $accountSwitch = New-Fixture
         $accountSwitch.Request.Headers['Authorization'] = 'Bearer shopper'
         $accountSwitch.Request.Body.Json = @{ message = $accountSwitchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1314,7 +1344,8 @@ public static class ${typeName}Extensions {
         'Use outlet New York', 'Use outlet Berlin and reorder my last purchase',
         'Can you switch to another outlet', "Let's switch outlets", "I'd like to switch to another outlet",
         'Could you please switch to the Berlin outlet', 'Would you switch to another outlet',
-        'Let us switch outlets', "We'd like to switch to the Berlin outlet")) {
+        'Let us switch outlets', "We'd like to switch to the Berlin outlet",
+        'Switch me to another outlet', 'Please change us to another business catalog')) {
         $switchedFixture = New-Fixture
         $switchedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $switchedFixture.Request.Body.Json = @{ message = $switchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1451,7 +1482,11 @@ public static class ${typeName}Extensions {
         'Do not switch to account OTHER-OUTLET', 'Do not use account B',
         "Don't switch to buyer OTHER-OUTLET", 'Can you not use buyer B',
         'Did I use account B for my last order?', 'Show my order history for account OTHER-OUTLET',
-        'Use a blue shirt from my current catalog')) {
+        'Use a blue shirt from my current catalog',
+        'Do not switch me to distributor B', 'Can you not change us to distributor B',
+        'Do not switch to business account OTHER-OUTLET', "Don't change me to business account B",
+        'Did you switch us to business account B yesterday?', 'Show my order history for business account B',
+        'Switch me to the blue shirt', 'Change us to the red shirt in my current catalog')) {
         $sameContextFixture = New-Fixture
         $sameContextFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $sameContextFixture.Request.Body.Json = @{ message = $sameContextQuestion; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
