@@ -355,6 +355,87 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it.each(['isSignedIn', 'isAuthenticated'])('defers %s token restoration until the exact shopper scope is available', async field => {
+        const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+        const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
+        const keySpy = jest.spyOn(sessions, 'getConversationStorageKeyAsync').mockImplementation(
+            async scope =>
+                `commerce-assistant:${createHash('sha256')
+                    .update(scope)
+                    .digest('hex')}`
+        );
+        (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+        (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+        try {
+            const known = propsFor(token('shopper'));
+            Object.assign(known.context.request.user, { customerAccountNumber: 'A', catalogId: 10, [field]: true });
+            const first = await mount(known);
+            await send(first, 'Prepare checkout');
+            fetchMock.mockRejectedValueOnce(new Error('Order response lost'));
+            await send(first, 'Place order');
+            const saved = (writeConversationSession as jest.Mock).mock.calls.slice(-1)[0];
+            await act(async () => first.unmount());
+            const waiting = propsFor();
+            Object.assign(waiting.context.request.user, { customerAccountNumber: 'A', catalogId: 10, [field]: true });
+            const second = await mount(waiting);
+            expect(window.sessionStorage.getItem(saved[0])).toContain('public-1');
+            expect(window.sessionStorage.getItem(saved[2])).toContain('"uncertain":true');
+            await send(second, 'Check order');
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            await act(async () => second.update(<CommerceAssistant {...known} />));
+            expect(second.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            expect(JSON.stringify(second.toJSON())).toContain('Would you like to add');
+            fetchMock.mockResolvedValue(response('checked', [message('Checked without replay')], 'completed'));
+            await send(second, 'Check order');
+            expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBe('public-1');
+            expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe(`Bearer ${token('shopper')}`);
+            expect(fetchMock.mock.calls[2][1].headers['X-Commerce-Assistant-Session']).toBeUndefined();
+        } finally {
+            keySpy.mockRestore();
+        }
+    });
+
+    it.each(['guest', 'signout', 'other-shopper'])(
+        'isolates saved shopper state from %s during delayed token restoration',
+        async boundary => {
+            const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+            const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
+            const keySpy = jest.spyOn(sessions, 'getConversationStorageKeyAsync').mockImplementation(
+                async scope =>
+                    `commerce-assistant:${createHash('sha256')
+                        .update(scope)
+                        .digest('hex')}`
+            );
+            (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+            (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+            try {
+                const known = propsFor(token('shopper'));
+                const first = await mount(known);
+                await send(first, 'Prepare checkout');
+                fetchMock.mockRejectedValueOnce(new Error('Order response lost'));
+                await send(first, 'Place order');
+                await act(async () => first.unmount());
+                const waiting = propsFor();
+                Object.assign(waiting.context.request.user, { isSignedIn: boundary !== 'guest' });
+                const second = await mount(waiting);
+                if (boundary !== 'guest') {
+                    const next = propsFor(boundary === 'other-shopper' ? token('other') : undefined);
+                    await act(async () => second.update(<CommerceAssistant {...next} />));
+                }
+                expect(second.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+                expect(JSON.stringify(second.toJSON())).not.toContain('Would you like to add');
+                fetchMock.mockResolvedValue(response('new', [message('New conversation')], 'completed'));
+                await send(second, 'New question');
+                expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBeUndefined();
+                expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe(
+                    boundary === 'other-shopper' ? `Bearer ${token('other')}` : undefined
+                );
+            } finally {
+                keySpy.mockRestore();
+            }
+        }
+    );
+
     it('does not dispatch while a legacy warning awaits its exact profile scope', async () => {
         const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
         const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');

@@ -119,6 +119,8 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
     private _pendingOutcomeScope: boolean = false;
 
+    private _awaitingShopperToken: boolean = false;
+
     public constructor(props: ICommerceAssistantProps<ICommerceAssistantData>) {
         super(props);
 
@@ -155,7 +157,17 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             JSON.stringify({ ...previousContext, AccountNumber: undefined, UserCatalogId: undefined }) ===
                 JSON.stringify({ ...nextContext, AccountNumber: undefined, UserCatalogId: undefined });
         this._shopperToken = shopperToken;
-        if (
+        if (this._awaitingShopperToken && (shopperToken || !this._hasSignedInShopper())) {
+            // No guest scope was activated while credentials were pending. Restore only
+            // the now-proven exact scope; a real guest/signout still activates its own isolated scope.
+            this._awaitingShopperToken = false;
+            this._shopperIdentity = shopperIdentity;
+            this._contextKey = contextKey;
+            this._outcomeScopeKey = outcomeScopeKey;
+            this._conversationVersion++;
+            this._resetTranscript();
+            this._restoreConversationAsync(false).catch((): void => undefined);
+        } else if (
             shopperIdentity !== this._shopperIdentity ||
             (contextKey !== this._contextKey && !hydrated) ||
             prevProps.config.apimChatEndpoint !== this.props.config.apimChatEndpoint ||
@@ -232,6 +244,11 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         return this.props.context.request.user?.token ?? undefined;
     }
 
+    private _hasSignedInShopper(): boolean {
+        const shopper = getAssistantContext(this.props.context.request, true);
+        return shopper.IsSignedIn === true || shopper.IsAuthenticated === true;
+    }
+
     private _resetTranscript(): void {
         this._requestInFlight = false;
         this.setState({
@@ -245,6 +262,11 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
     }
 
     private async _restoreConversationAsync(reset: boolean, preserve: boolean = false, onRestored?: () => void): Promise<void> {
+        if (!this._shopperToken && this._hasSignedInShopper()) {
+            this._awaitingShopperToken = true;
+            this.setState({ isRestoring: false, errorMessage: this.props.resources.requestRejectedText });
+            return;
+        }
         const version = this._conversationVersion;
         const restoreVersion = ++this._restoreVersion;
         const { apimChatEndpoint, useStorefrontCart } = this.props.config;

@@ -1276,6 +1276,34 @@ public static class ${typeName}Extensions {
     $selectedFixture.Variables['publicResponseId'] = 'resp_selectedcatalog'
     $selectedFixture.Variables['foundryResponseId'] = 'resp_selected'
     $script:PolicyCache[(Evaluate $selectedFixture $businessStore.GetAttribute('key'))] = Evaluate $selectedFixture $businessStore.GetAttribute('value')
+    foreach ($accountSwitchMessage in @('Switch to account OTHER-OUTLET', 'Use account B',
+        'Switch to buyer OTHER-OUTLET', 'Use buyer B')) {
+        $accountSwitch = New-Fixture
+        $accountSwitch.Request.Headers['Authorization'] = 'Bearer shopper'
+        $accountSwitch.Request.Body.Json = @{ message = $accountSwitchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
+        Assert ((Run-Inbound $accountSwitch $businessInbound) -eq 0) 'An affirmative account/buyer switch remains ordinary chat'
+        $accountSwitchState = $accountSwitch.Variables['businessCatalogState'] | ConvertFrom-Json
+        $accountSwitchBody = $accountSwitch.Request.Body.Json | ConvertFrom-Json
+        Assert (-not $accountSwitchState.selected -and $accountSwitchState.options.Count -eq 0 -and
+            $accountSwitchState.buyerContexts.Count -eq 0 -and $accountSwitchState.distributorContexts.Count -eq 0 -and
+            $accountSwitchState.channels.Count -eq 0 -and -not $accountSwitchState.awaitingChoice -and
+            $accountSwitchBody.tool_choice.type -ceq 'allowed_tools' -and
+            $accountSwitchBody.tool_choice.tools.name -contains 'get_buyer_organizations' -and
+            $accountSwitchBody.tool_choice.tools.name -contains 'get_distributors' -and
+            $accountSwitchBody.tool_choice.tools.name -contains 'get_available_catalogs' -and
+            $accountSwitchBody.tool_choice.tools.name -notcontains 'create_cart') "'$accountSwitchMessage' clears all dependent buyer/distributor/catalog proof before tools are released"
+        $accountSwitch.Response.Body.Json = @{ output = @($catalogOutput | Where-Object name -eq 'get_available_catalogs') } | ConvertTo-Json -Depth 30
+        $accountSwitch.Variables['businessCatalogState'] = Evaluate $accountSwitch $catalogStateExpression
+        $unprovenAccountState = $accountSwitch.Variables['businessCatalogState'] | ConvertFrom-Json
+        Assert (-not $unprovenAccountState.selected -and $unprovenAccountState.options.Count -eq 0 -and
+            $unprovenAccountState.buyerContexts.Count -eq 0 -and $unprovenAccountState.distributorContexts.Count -eq 0) 'Catalog-only replies cannot restore stale account-switch eligibility without fresh parent discovery'
+        $accountSwitch.Response.Body.Json = @{ output = @($catalogOutput | Where-Object type -eq 'mcp_call') } | ConvertTo-Json -Depth 30
+        $accountSwitch.Variables['businessCatalogState'] = Evaluate $accountSwitch $catalogStateExpression
+        $freshAccountState = $accountSwitch.Variables['businessCatalogState'] | ConvertFrom-Json
+        Assert (-not $freshAccountState.selected -and $freshAccountState.awaitingChoice -and
+            $freshAccountState.options.Count -eq 3 -and $freshAccountState.buyerContexts.Count -gt 0 -and
+            $freshAccountState.distributorContexts.Count -gt 0) 'Fresh server-returned buyer/distributor/catalog discovery restores an explicit chooser, never automatic account selection'
+    }
     foreach ($switchMessage in @('Switch to another outlet', 'Switch to the Berlin outlet', 'Use the Berlin outlet',
         'Switch to the New York outlet', 'Use the Berlin channel', 'Switch to the Berlin catalog',
         'Use catalog 22', 'Switch to the Berlin outlet and reorder my last purchase',
@@ -1419,13 +1447,22 @@ public static class ${typeName}Extensions {
         'Can you not switch to another outlet', "Let's not switch outlets", "I'd like to not switch to another outlet",
         'Could you please not switch to the Berlin outlet', 'Would you not switch to another outlet',
         'Did you switch to another outlet yesterday?', 'I would have liked to switch outlets yesterday',
-        'Can you switch to the blue shirt', "Let's switch to the red shirt in my current catalog")) {
+        'Can you switch to the blue shirt', "Let's switch to the red shirt in my current catalog",
+        'Do not switch to account OTHER-OUTLET', 'Do not use account B',
+        "Don't switch to buyer OTHER-OUTLET", 'Can you not use buyer B',
+        'Did I use account B for my last order?', 'Show my order history for account OTHER-OUTLET',
+        'Use a blue shirt from my current catalog')) {
         $sameContextFixture = New-Fixture
         $sameContextFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $sameContextFixture.Request.Body.Json = @{ message = $sameContextQuestion; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
         Assert ((Run-Inbound $sameContextFixture $businessInbound) -eq 0 -and
             -not ($sameContextFixture.Request.Body.Json | ConvertFrom-Json).PSObject.Properties['tool_choice'] -and
             ($sameContextFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected.catalogId -eq '23') 'Ordinary same-catalog product questions preserve the selected context and callable product tools'
+        if ($sameContextQuestion -match '\b(?:account|buyer)\b') {
+            $unchangedBuyerState = $sameContextFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+            Assert ($unchangedBuyerState.buyerContexts.Count -eq 2 -and
+                $unchangedBuyerState.distributorContexts.Count -eq 3) 'Negated account/buyer commands and historical questions preserve existing parent eligibility proof'
+        }
     }
     foreach ($unfinishedStatus in @('incomplete', 'failed')) {
         $catalogFixture.Variables['completionStatus'] = $unfinishedStatus
