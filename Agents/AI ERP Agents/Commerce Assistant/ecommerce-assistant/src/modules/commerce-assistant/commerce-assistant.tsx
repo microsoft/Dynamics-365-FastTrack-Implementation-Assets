@@ -280,9 +280,9 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         this._outcomeHandoffScopes = handoffKeys.filter((scope): scope is string => !!scope);
         if (this._inheritedOutcomeScopes && !this._inheritedOutcomeScopes.includes(this._outcomeHandoffScopes[0])) {
             // An inherited warning is valid only for the compatible known profile, not another account/catalog.
-            this._uncertainOutcome = false;
+            this._uncertainOutcome = this._requestInFlight;
             this._inheritedOutcomeScopes = undefined;
-            this.setState({ errorMessage: undefined });
+            this.setState({ errorMessage: this._uncertainOutcome ? this.props.resources.uncertainOutcomeText : undefined });
         }
         this._pendingOutcomeScope = false;
         if (preserve) {
@@ -613,6 +613,31 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         }
     }
 
+    private async _isPriorOutcomeCurrentAsync(priorUncertainty: boolean, inheritedScopes?: string[]): Promise<boolean> {
+        if (!priorUncertainty || !inheritedScopes) {
+            return priorUncertainty;
+        }
+        const context = this._outcomeScopeKey;
+        const key = await getConversationStorageKeyAsync(
+            JSON.stringify([
+                'outcome-handoff',
+                this.props.config.apimChatEndpoint,
+                this.props.config.useStorefrontCart === true,
+                JSON.parse(context),
+                this._shopperIdentity
+            ])
+        );
+        // Initial hydration may finish while hashing; compare only the final current scope.
+        return context === this._outcomeScopeKey
+            ? !!key && inheritedScopes.includes(key)
+            : this._isPriorOutcomeCurrentAsync(priorUncertainty, inheritedScopes);
+    }
+
+    private _setScopedOutcome(priorUncertainty: boolean, inheritedScopes?: string[], ownUncertainty: boolean = false): void {
+        this._uncertainOutcome = priorUncertainty || ownUncertainty;
+        this._inheritedOutcomeScopes = ownUncertainty || !priorUncertainty ? undefined : inheritedScopes;
+    }
+
     private async _sendToApimAsync(message: string): Promise<void> {
         const { config, resources } = this.props;
         const conversationVersion = this._conversationVersion;
@@ -637,7 +662,6 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 return;
             }
             this._uncertainOutcome = true;
-            this._inheritedOutcomeScopes = undefined;
             this._persistConversation();
 
             const reply = await sendAssistantMessageAsync(
@@ -652,6 +676,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 this._previousResponseId
             );
 
+            const currentPriorUncertainty = await this._isPriorOutcomeCurrentAsync(priorUncertainty, inheritedOutcomeScopes);
             if (conversationVersion !== this._conversationVersion) {
                 return;
             }
@@ -661,8 +686,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             const incomplete = reply.status === 'incomplete' || reply.status === 'failed';
             const replyUncertain = incomplete || !reply.text;
             // A successful chat reply is not evidence that an earlier uncertain action was reconciled.
-            this._uncertainOutcome = priorUncertainty || replyUncertain;
-            this._inheritedOutcomeScopes = replyUncertain ? undefined : inheritedOutcomeScopes;
+            this._setScopedOutcome(currentPriorUncertainty, inheritedOutcomeScopes, replyUncertain);
             this._lastAssistantTurn = reply.responseId
                 ? {
                       responseId: reply.responseId,
@@ -688,6 +712,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 this._refreshCartAsync(cartState, conversationVersion, turnVersion).catch((): void => undefined);
             }
         } catch (error) {
+            const currentPriorUncertainty = await this._isPriorOutcomeCurrentAsync(priorUncertainty, inheritedOutcomeScopes);
             if (conversationVersion !== this._conversationVersion) {
                 return;
             }
@@ -696,8 +721,12 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             this.props.telemetry?.error('Commerce assistant gateway call failed.');
             const rejected = error instanceof AssistantGatewayError && error.preExecutionRejected;
             if (rejected) {
-                this._uncertainOutcome = priorUncertainty;
-                this._inheritedOutcomeScopes = inheritedOutcomeScopes;
+                this._setScopedOutcome(currentPriorUncertainty, inheritedOutcomeScopes);
+                this._persistConversation();
+            } else {
+                // This dispatched turn has its own unknown outcome, independent of inherited profile state.
+                this._uncertainOutcome = true;
+                this._inheritedOutcomeScopes = undefined;
                 this._persistConversation();
             }
             const rejectionMessage =
@@ -710,7 +739,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 isSending: false,
                 canStartNewChat: rejected && error.status === 409,
                 errorMessage: rejected
-                    ? priorUncertainty
+                    ? currentPriorUncertainty
                         ? `${resources.uncertainOutcomeText} ${rejectionMessage}`
                         : rejectionMessage
                     : resources.uncertainOutcomeText

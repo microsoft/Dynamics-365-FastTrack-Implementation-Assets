@@ -228,6 +228,92 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         }
     });
 
+    it.each([
+        ['completed', 'A', true],
+        ['rejected', 'A', true],
+        ['completed', 'B', false],
+        ['rejected', 'B', false],
+        ['lost', 'B', true]
+    ])('revalidates inherited warning after pending hydration (%s, account=%s)', async (outcome, account, expected) => {
+        const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+        const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
+        const keySpy = jest.spyOn(sessions, 'getConversationStorageKeyAsync').mockImplementation(
+            async scope =>
+                `commerce-assistant:${createHash('sha256')
+                    .update(scope)
+                    .digest('hex')}`
+        );
+        (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+        (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+        try {
+            const original = propsFor(token('shopper'));
+            Object.assign(original.context.request.user, { customerAccountNumber: 'A', catalogId: 10 });
+            const first = await mount(original);
+            fetchMock.mockRejectedValueOnce(new Error('Order response lost'));
+            await send(first, 'Place order');
+            await act(async () => first.unmount());
+            const second = await mount(propsFor(token('shopper')));
+            let finish: (value: Partial<Response>) => void = () => undefined;
+            let fail: (error: Error) => void = () => undefined;
+            fetchMock.mockImplementationOnce(
+                () =>
+                    new Promise((resolve, reject) => {
+                        finish = resolve;
+                        fail = reject;
+                    })
+            );
+            await send(second, 'Which colors are available?');
+            const hydrated = propsFor(token('shopper'));
+            Object.assign(hydrated.context.request.user, { customerAccountNumber: account, catalogId: 10 });
+            await act(async () => second.update(<CommerceAssistant {...hydrated} />));
+            expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+            await act(async () => {
+                if (outcome === 'lost') {
+                    fail(new Error('New request response lost'));
+                } else {
+                    finish(
+                        outcome === 'completed'
+                            ? response('colors', [message('Blue is available')], 'completed')
+                            : {
+                                  ok: false,
+                                  status: 503,
+                                  text: async () => '{"error":{"code":"gateway_pre_execution_rejected","message":"Unavailable"}}'
+                              }
+                    );
+                }
+            });
+            const alert = second.root
+                .findAllByProps({ role: 'alert' })
+                .map(node => node.children.join(''))
+                .join('');
+            expect(alert.includes(resources.uncertainOutcomeText)).toBe(expected);
+            expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(expected);
+            await act(async () => second.unmount());
+            const third = await mount(hydrated);
+            expect(
+                third.root.findAllByProps({ role: 'alert' }).some(node => node.children.join('').includes(resources.uncertainOutcomeText))
+            ).toBe(expected);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally {
+            keySpy.mockRestore();
+        }
+    });
+
+    it('keeps a fresh unknown-profile dispatched outcome conservative through hydration', async () => {
+        const second = await mount(propsFor(token('shopper')));
+        let fail: (error: Error) => void = () => undefined;
+        fetchMock.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+        await send(second, 'Place order');
+        const hydrated = propsFor(token('shopper'));
+        Object.assign(hydrated.context.request.user, { customerAccountNumber: 'B', catalogId: 10 });
+        await act(async () => second.update(<CommerceAssistant {...hydrated} />));
+        expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+        await act(async () => fail(new Error('Response lost')));
+        expect(second.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.uncertainOutcomeText);
+        expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('does not dispatch while a legacy warning awaits its exact profile scope', async () => {
         const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
         const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
