@@ -1305,7 +1305,8 @@ public static class ${typeName}Extensions {
     $script:PolicyCache[(Evaluate $selectedFixture $businessStore.GetAttribute('key'))] = Evaluate $selectedFixture $businessStore.GetAttribute('value')
     foreach ($directDistributorMessage in @('Switch me to distributor B', 'Switch us to distributor B',
         'Please change me to distributor B', 'Can you change us to the business distributor B',
-        'Can I switch my distributor to B?', 'Could we change our distributor to B?')) {
+        'Can I switch my distributor to B?', 'Could we change our distributor to B?',
+        'Please move me to distributor B instead', 'Move us to the business distributor B')) {
         $directDistributor = New-Fixture
         $directDistributor.Request.Headers['Authorization'] = 'Bearer shopper'
         $directDistributor.Request.Body.Json = @{ message = $directDistributorMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1335,7 +1336,8 @@ public static class ${typeName}Extensions {
     foreach ($accountSwitchMessage in @('Switch to account OTHER-OUTLET', 'Use account B',
         'Switch to buyer OTHER-OUTLET', 'Use buyer B',
         'Switch to business account OTHER-OUTLET', 'Change me to business account B',
-        'Please switch us to business buyer B', 'Can you change us to business account B')) {
+        'Please switch us to business buyer B', 'Can you change us to business account B',
+        'Please move me to business account B instead', 'Move us to buyer OTHER-OUTLET')) {
         $accountSwitch = New-Fixture
         $accountSwitch.Request.Headers['Authorization'] = 'Bearer shopper'
         $accountSwitch.Request.Body.Json = @{ message = $accountSwitchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1374,7 +1376,9 @@ public static class ${typeName}Extensions {
         'Could you please switch to the Berlin outlet', 'Would you switch to another outlet',
         'Let us switch outlets', "We'd like to switch to the Berlin outlet",
         'Switch me to another outlet', 'Please change us to another business catalog',
-        'I want to shop at the Berlin outlet instead', 'We would like to shop at the New York outlet instead')) {
+        'I want to shop at the Berlin outlet instead', 'We would like to shop at the New York outlet instead',
+        'Switch to the Berlin outlet instead', 'Please move me to the Berlin outlet and reorder my last purchase',
+        'Please move us to another outlet instead', 'Change to the Berlin channel instead')) {
         $switchedFixture = New-Fixture
         $switchedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $switchedFixture.Request.Body.Json = @{ message = $switchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1388,13 +1392,13 @@ public static class ${typeName}Extensions {
             $switchedBody.tool_choice.tools.name -notcontains 'create_cart' -and
             $switchedBody.tool_choice.tools.name -notcontains 'submit_order' -and
             -not $switchedBody.tools[0].PSObject.Properties['allowed_tools']) "'$switchMessage' clears stale context and requires fresh entitlements/catalog choice before product/cart tools"
-        if ($switchMessage -match '\bshop at\b') {
+        if ($switchMessage -match '\b(?:shop at|move|instead)\b') {
             Assert ($switchedState.buyerContexts.Count -eq 0 -and $switchedState.distributorContexts.Count -eq 0 -and
-                $switchedState.channels.Count -eq 0) 'An affirmative shop-at-outlet request clears buyer/distributor provenance, not only the selected catalog'
+                $switchedState.channels.Count -eq 0) 'An affirmative context change clears buyer/distributor provenance, not only the selected catalog'
             $switchedFixture.Response.Body.Json = @{ output = @($catalogOutput | Where-Object name -eq 'get_available_catalogs') } | ConvertTo-Json -Depth 30
             $unprovenShopState = (Evaluate $switchedFixture $catalogStateExpression) | ConvertFrom-Json
             Assert (-not $unprovenShopState.selected -and $unprovenShopState.options.Count -eq 0 -and
-                -not $unprovenShopState.awaitingChoice) 'Shop-at-outlet requests cannot reuse old catalog-only replies without fresh parent discovery'
+                -not $unprovenShopState.awaitingChoice) 'Changed outlet/channel/catalog requests cannot reuse old catalog-only replies without fresh parent discovery'
         }
         $switchedFixture.Variables['publicResponseId'] = 'resp_switchedcatalog'
         $switchedFixture.Variables['foundryResponseId'] = 'resp_switched'
@@ -1526,7 +1530,10 @@ public static class ${typeName}Extensions {
         'Switch me to the blue shirt', 'Change us to the red shirt in my current catalog',
         'Can I not switch my distributor to B?', 'Could we not change our distributor to B?',
         'I do not want to shop at the Berlin outlet instead', 'I wanted to shop at the Berlin outlet yesterday',
-        'Did I shop at the Berlin outlet for my last order?', 'I want to shop for a blue shirt instead')) {
+        'Did I shop at the Berlin outlet for my last order?', 'I want to shop for a blue shirt instead',
+        'Do not switch to the Berlin outlet instead', 'Please do not move me to the Berlin outlet',
+        "Don't move us to another outlet instead", 'Did you move me to the Berlin outlet for my last order?',
+        'Move me to the blue shirt instead', 'Please move us to the red shirt in my current catalog')) {
         $sameContextFixture = New-Fixture
         $sameContextFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $sameContextFixture.Request.Body.Json = @{ message = $sameContextQuestion; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
