@@ -126,13 +126,15 @@
       JToken chosen = null;
       var ambiguousChoice = false;
       var numericChoice = System.Text.RegularExpressions.Regex.IsMatch(message, @"\A[0-9]+\z");
-      var contextCommandStart = @"(?:\A|[;.!?]\s*|,\s*(?:(?:and|then|but)\s+)?|\b(?:and(?:\s+then)?|then|but)\s+)(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?|let(?:[\x27\u2019]s|\s+us)\s+(?:please\s+)?|(?:I|we)[\x27\u2019]d\s+like\s+to\s+|(?:I|we)\s+(?:want|need|would\s+like)\s+to\s+)?";
+      var contextCommandStart = @"(?:\A|[;.!?]\s*|,\s*(?:(?:and|then|but)\s+)?|\b(?:and(?:\s+then)?|then|but)\s+)(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?|(?:can|could|may)\s+(?:I|we)\s+(?:please\s+)?|let(?:[\x27\u2019]s|\s+us)\s+(?:please\s+)?|(?:I|we)[\x27\u2019]d\s+like\s+to\s+|(?:I|we)\s+(?:want|need|would\s+like)\s+to\s+)?";
       var contextSwitchVerb = @"(?:switch|change)\s+(?:(?:me|us)\s+)?";
       var contextAction = @"(?:" + contextSwitchVerb + @"(?:to\s+)?|(?:use|choose|select)\s+)";
       var contextNameWord = @"(?!(?:to|from|in|for|with|my|our|this|that|current|selected|items?|products?|lines?)\b)[\p{L}\p{N}][\p{L}\p{M}\p{N}\x27._&amp;-]*";
       var namedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:" + contextSwitchVerb + @"to\s+|(?:use|choose|select)\s+)(?:(?:the|my|our|business)\s+)*(?:" + contextNameWord + @"\s+)+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?=\s*(?:\z|[,;.!?]|\b(?:and|then|but|to)\b))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
       var identifiedContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + contextAction + @"(?:(?:the|my|our|business)\s+)*(?:outlet|organi[sz]ation|distributor|channel|catalog(?:ue)?)\s+(?:[0-9]+\b|" + contextNameWord + @"(?:\s+" + contextNameWord + @")*(?=\s*(?:\z|[,;.!?]|\b(?:and|then|but|to)\b)))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
       var accountBuyerSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + contextAction + @"(?:(?:the|my|our|another|different|other|new|a|an|business)\s+)*(?:accounts?|buyers?)\b(?!\s+(?:items?|products?|lines?)\b)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+      var objectContextSwitch = System.Text.RegularExpressions.Regex.Match(message, contextCommandStart + contextSwitchVerb + @"(?:(?:the|my|our|business)\s+)*(?&lt;kind&gt;outlet|organi[sz]ation|distributor|channel|catalog(?:ue)?|account|buyer)\s+to\s+(?:" + contextNameWord + @"\s+)*" + contextNameWord + @"(?=\s*(?:\z|[,;.!?]|\b(?:and|then|but)\b))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+      var shopContextSwitch = System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"shop\s+at\s+(?:(?:the|my|our)\s+)?(?:" + contextNameWord + @"\s+)+(?:outlet|organi[sz]ation|channel|catalog(?:ue)?)\b(?:\s+instead)?(?=\s*(?:\z|[,;.!?]|\b(?:and|then|but)\b))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
       if ((bool?)state["awaitingChoice"] == true) {
         if (numericChoice) {
           int index;
@@ -155,9 +157,10 @@
         state["selectionRecorded"] = true;
       } else if ((bool?)state["awaitingChoice"] == true &amp;&amp; (numericChoice || ambiguousChoice || System.Text.RegularExpressions.Regex.IsMatch(message, @"\Aoption\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) {
         state["showChoices"] = true;
-      } else if (!(bool)context.Variables["toolInventoryOnly"] &amp;&amp; (namedContextSwitch || identifiedContextSwitch || accountBuyerSwitch || System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:(?:" + contextSwitchVerb + @"|(?:choose|select)\s+)(?:(?:to|from|a|an|the|my|our|another|different|other|new|business|current|selected|eligible|authorized)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?!\s+(?:items?|products?|lines?)\b)|use\s+(?:another|different|the\s+other|a\s+new)\s+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b)|\A(?:please\s+)?(?:show|list|display)(?:\s+me)?\s+(?:(?:all|the|my|our|available|eligible|current|other)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)(?:\s+(?:again|options|choices))?\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) {
+      } else if (!(bool)context.Variables["toolInventoryOnly"] &amp;&amp; (namedContextSwitch || identifiedContextSwitch || accountBuyerSwitch || objectContextSwitch.Success || shopContextSwitch || System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + @"(?:(?:" + contextSwitchVerb + @"|(?:choose|select)\s+)(?:(?:to|from|a|an|the|my|our|another|different|other|new|business|current|selected|eligible|authorized)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b(?!\s+(?:items?|products?|lines?)\b)|use\s+(?:another|different|the\s+other|a\s+new)\s+(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)\b)|\A(?:please\s+)?(?:show|list|display)(?:\s+me)?\s+(?:(?:all|the|my|our|available|eligible|current|other)\s+)*(?:outlets?|organi[sz]ations?|distributors?|channels?|catalog(?:ue)?s?)(?:\s+(?:again|options|choices))?\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) {
         var current = state["selected"] as JObject;
-        var sameBuyerSwitch = current != null &amp;&amp; System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + contextSwitchVerb + @"to\s+(?:(?:the|my|our|another|different|eligible|authorized|business)\s+)*distributor\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        var sameBuyerSwitch = current != null &amp;&amp; (System.Text.RegularExpressions.Regex.IsMatch(message, contextCommandStart + contextSwitchVerb + @"to\s+(?:(?:the|my|our|another|different|eligible|authorized|business)\s+)*distributor\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+          || (objectContextSwitch.Success &amp;&amp; string.Equals(objectContextSwitch.Groups["kind"].Value, "distributor", StringComparison.OrdinalIgnoreCase)))
           &amp;&amp; !System.Text.RegularExpressions.Regex.IsMatch(message, @"\b(?:outlets?|organi[sz]ations?|accounts?|buyers?)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         var proven = state["distributorContexts"] as JArray ?? new JArray();
         var buyerIds = sameBuyerSwitch ? proven.Where(item => (string)item["channelId"] == (string)current["channelId"]
@@ -454,8 +457,8 @@
             foreach (var part in item["content"] as JArray ?? new JArray()) {
               if ((string)part["type"] != "output_text") { continue; }
               var text = (string)part["text"] ?? "";
-              text = System.Text.RegularExpressions.Regex.Replace(text, @"&lt;/?(?:img|picture|source)\b[^&gt;]*&gt;", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-              foreach (System.Text.RegularExpressions.Match image in System.Text.RegularExpressions.Regex.Matches(text, @"!\[[^\]\r\n]*\]\((?&lt;url&gt;[^)\r\n]*)\)")) {
+              text = System.Text.RegularExpressions.Regex.Replace(text, @"&lt;/?(?:img|picture|source)\b[^&lt;&gt;]*&gt;", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+              foreach (System.Text.RegularExpressions.Match image in System.Text.RegularExpressions.Regex.Matches(text, @"!\[[^\[\]\r\n]*\]\((?&lt;url&gt;[^(\[)\r\n]*)\)")) {
                 var path = image.Groups["url"].Value;
                 var decoded = Uri.UnescapeDataString(path);
                 var segments = decoded.TrimStart('/').Split('/');

@@ -1005,6 +1005,33 @@ public static class ${typeName}Extensions {
     $imageReply = Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText
     Assert ($imageReply -match 'Products/Mens%20Coat.png' -and $imageReply -match 'Products/Coats/coat.front.avif') 'Gateway images preserve renderer-supported encoded spaces, dotted filenames and product subdirectories'
     Assert ($imageReply -notmatch 'bad.png|evil.test|%252e') 'Decoded and double-encoded traversal and external product images are stripped'
+    $imageRegexes = [regex]::Matches($policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText,
+        'Regex\.(?:Replace|Matches)\(text, @"(?<pattern>[^"]*)"')
+    foreach ($malformedImage in @(
+        @{ Pattern = $imageRegexes[0].Groups['pattern'].Value; Text = '<img broken <img src="unsafe.png">'; Expected = '<img src="unsafe.png">' },
+        @{ Pattern = $imageRegexes[1].Groups['pattern'].Value; Text = '![broken ![bike](Products/bike_1.png)'; Expected = '![bike](Products/bike_1.png)' },
+        @{ Pattern = $imageRegexes[1].Groups['pattern'].Value; Text = '![x](broken ![bike](Products/bike_1.png)'; Expected = '![bike](Products/bike_1.png)' }
+    )) {
+        $boundedImageMatches = [regex]::Matches($malformedImage.Text, $malformedImage.Pattern)
+        Assert ($boundedImageMatches.Count -eq 1 -and $boundedImageMatches[0].Value -ceq $malformedImage.Expected) 'Malformed image openers never consume the next opening delimiter or its valid image'
+    }
+    foreach ($imageOpener in @('<img ', '![', '![x](')) {
+        $adversarialImageText = ($imageOpener * 32768).Substring(0, 32768)
+        $imagePattern = $imageRegexes[$(if ($imageOpener -eq '<img ') { 0 } else { 1 })].Groups['pattern'].Value
+        $imageScanWatch = [Diagnostics.Stopwatch]::StartNew()
+        $adversarialImageMatches = [regex]::Matches($adversarialImageText, $imagePattern,
+            [Text.RegularExpressions.RegexOptions]::IgnoreCase, [TimeSpan]::FromMilliseconds(500))
+        Assert ($adversarialImageMatches.Count -eq 0 -and $imageScanWatch.ElapsedMilliseconds -lt 1000) 'Repeated unmatched 32768-character image openers complete within the bounded regex budget'
+        $fixture.Response.Body.Json = @{ output = @(@{ type = 'message'; role = 'assistant'; content = @(
+            @{ type = 'output_text'; text = $adversarialImageText + ' preserved-marker ![bike](Products/bike_1.png) <img src="unsafe.png">' }
+        ) }) } | ConvertTo-Json -Depth 15
+        $imageRelayWatch = [Diagnostics.Stopwatch]::StartNew()
+        $adversarialImageReply = (Evaluate $fixture $policy.SelectSingleNode('/policies/outbound/choose/when/set-body').InnerText) | ConvertFrom-Json
+        Assert ($imageRelayWatch.ElapsedMilliseconds -lt 1500 -and
+            $adversarialImageReply.output[0].content[0].text.Contains('preserved-marker') -and
+            $adversarialImageReply.output[0].content[0].text.Contains('search?fileName=/Products/bike_1.png') -and
+            -not $adversarialImageReply.output[0].content[0].text.Contains('unsafe.png')) 'Adversarial outbound text remains bounded while preserving later safe images/text and stripping complete raw image tags'
+    }
     $originalContext = $fixture.Variables['storefrontContext']
     $fixture.Variables['storefrontContext'] = [string](@{ apiSettings = @{ baseImageUrl = ('https://images-test.cms.commerce.dynamics.com/cms/api/' + ('a' * 2050) + '/imageFileData/') } } | ConvertTo-Json -Compress)
     $fixture.Response.Body.Json = '{"id":"resp_result","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"![bike](Products/bike_1.png)"}]}]}'
@@ -1277,7 +1304,8 @@ public static class ${typeName}Extensions {
     $selectedFixture.Variables['foundryResponseId'] = 'resp_selected'
     $script:PolicyCache[(Evaluate $selectedFixture $businessStore.GetAttribute('key'))] = Evaluate $selectedFixture $businessStore.GetAttribute('value')
     foreach ($directDistributorMessage in @('Switch me to distributor B', 'Switch us to distributor B',
-        'Please change me to distributor B', 'Can you change us to the business distributor B')) {
+        'Please change me to distributor B', 'Can you change us to the business distributor B',
+        'Can I switch my distributor to B?', 'Could we change our distributor to B?')) {
         $directDistributor = New-Fixture
         $directDistributor.Request.Headers['Authorization'] = 'Bearer shopper'
         $directDistributor.Request.Body.Json = @{ message = $directDistributorMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1345,7 +1373,8 @@ public static class ${typeName}Extensions {
         'Can you switch to another outlet', "Let's switch outlets", "I'd like to switch to another outlet",
         'Could you please switch to the Berlin outlet', 'Would you switch to another outlet',
         'Let us switch outlets', "We'd like to switch to the Berlin outlet",
-        'Switch me to another outlet', 'Please change us to another business catalog')) {
+        'Switch me to another outlet', 'Please change us to another business catalog',
+        'I want to shop at the Berlin outlet instead', 'We would like to shop at the New York outlet instead')) {
         $switchedFixture = New-Fixture
         $switchedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $switchedFixture.Request.Body.Json = @{ message = $switchMessage; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
@@ -1359,6 +1388,14 @@ public static class ${typeName}Extensions {
             $switchedBody.tool_choice.tools.name -notcontains 'create_cart' -and
             $switchedBody.tool_choice.tools.name -notcontains 'submit_order' -and
             -not $switchedBody.tools[0].PSObject.Properties['allowed_tools']) "'$switchMessage' clears stale context and requires fresh entitlements/catalog choice before product/cart tools"
+        if ($switchMessage -match '\bshop at\b') {
+            Assert ($switchedState.buyerContexts.Count -eq 0 -and $switchedState.distributorContexts.Count -eq 0 -and
+                $switchedState.channels.Count -eq 0) 'An affirmative shop-at-outlet request clears buyer/distributor provenance, not only the selected catalog'
+            $switchedFixture.Response.Body.Json = @{ output = @($catalogOutput | Where-Object name -eq 'get_available_catalogs') } | ConvertTo-Json -Depth 30
+            $unprovenShopState = (Evaluate $switchedFixture $catalogStateExpression) | ConvertFrom-Json
+            Assert (-not $unprovenShopState.selected -and $unprovenShopState.options.Count -eq 0 -and
+                -not $unprovenShopState.awaitingChoice) 'Shop-at-outlet requests cannot reuse old catalog-only replies without fresh parent discovery'
+        }
         $switchedFixture.Variables['publicResponseId'] = 'resp_switchedcatalog'
         $switchedFixture.Variables['foundryResponseId'] = 'resp_switched'
         $script:PolicyCache[(Evaluate $switchedFixture $businessStore.GetAttribute('key'))] = Evaluate $switchedFixture $businessStore.GetAttribute('value')
@@ -1486,7 +1523,10 @@ public static class ${typeName}Extensions {
         'Do not switch me to distributor B', 'Can you not change us to distributor B',
         'Do not switch to business account OTHER-OUTLET', "Don't change me to business account B",
         'Did you switch us to business account B yesterday?', 'Show my order history for business account B',
-        'Switch me to the blue shirt', 'Change us to the red shirt in my current catalog')) {
+        'Switch me to the blue shirt', 'Change us to the red shirt in my current catalog',
+        'Can I not switch my distributor to B?', 'Could we not change our distributor to B?',
+        'I do not want to shop at the Berlin outlet instead', 'I wanted to shop at the Berlin outlet yesterday',
+        'Did I shop at the Berlin outlet for my last order?', 'I want to shop for a blue shirt instead')) {
         $sameContextFixture = New-Fixture
         $sameContextFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $sameContextFixture.Request.Body.Json = @{ message = $sameContextQuestion; previous_response_id = 'resp_selectedcatalog' } | ConvertTo-Json
