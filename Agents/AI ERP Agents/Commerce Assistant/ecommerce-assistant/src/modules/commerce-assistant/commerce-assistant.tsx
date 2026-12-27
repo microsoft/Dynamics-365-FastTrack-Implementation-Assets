@@ -662,6 +662,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 return;
             }
             this._uncertainOutcome = true;
+            this._inheritedOutcomeScopes = undefined;
             this._persistConversation();
 
             const reply = await sendAssistantMessageAsync(

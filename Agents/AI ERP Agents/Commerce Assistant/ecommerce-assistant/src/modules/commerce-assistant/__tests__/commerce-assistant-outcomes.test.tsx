@@ -299,6 +299,47 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         }
     });
 
+    it.each(['A', 'B'])('retains this turn own uncertainty after a pending reload then account %s hydration', async account => {
+        const persistence = jest.requireActual<typeof import('../services/conversation-session')>('../services/conversation-session');
+        const sessions: typeof import('../services/conversation-session') = jest.requireMock('../services/conversation-session');
+        const keySpy = jest.spyOn(sessions, 'getConversationStorageKeyAsync').mockImplementation(
+            async scope =>
+                `commerce-assistant:${createHash('sha256')
+                    .update(scope)
+                    .digest('hex')}`
+        );
+        (readConversationSession as jest.Mock).mockImplementation(persistence.readConversationSession);
+        (writeConversationSession as jest.Mock).mockImplementation(persistence.writeConversationSession);
+        try {
+            const original = propsFor(token('shopper'));
+            Object.assign(original.context.request.user, { customerAccountNumber: 'A', catalogId: 10 });
+            const first = await mount(original);
+            fetchMock.mockRejectedValueOnce(new Error('Earlier order response lost'));
+            await send(first, 'Place earlier order');
+            await act(async () => first.unmount());
+            const second = await mount(propsFor(token('shopper')));
+            let finish: (value: Partial<Response>) => void = () => undefined;
+            fetchMock.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
+            await send(second, 'Place new order');
+            await act(async () => second.unmount());
+            const third = await mount(propsFor(token('shopper')));
+            const hydrated = propsFor(token('shopper'));
+            Object.assign(hydrated.context.request.user, { customerAccountNumber: account, catalogId: 10 });
+            await act(async () => third.update(<CommerceAssistant {...hydrated} />));
+            expect(third.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+            await act(async () => third.unmount());
+            const fourth = await mount(hydrated);
+            expect(fourth.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            // A late completed reply from the unmounted requester cannot erase the persisted pending warning.
+            await act(async () => finish(response('late', [message('Order response')], 'completed')));
+            expect(fourth.root.findByProps({ role: 'alert' }).children.join('')).toContain(resources.uncertainOutcomeText);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally {
+            keySpy.mockRestore();
+        }
+    });
+
     it('keeps a fresh unknown-profile dispatched outcome conservative through hydration', async () => {
         const second = await mount(propsFor(token('shopper')));
         let fail: (error: Error) => void = () => undefined;
