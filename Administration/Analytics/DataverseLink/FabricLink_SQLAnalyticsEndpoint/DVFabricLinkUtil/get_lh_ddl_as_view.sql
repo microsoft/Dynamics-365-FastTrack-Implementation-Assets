@@ -199,7 +199,7 @@ CREATE TABLE #enumtranslationdist (
               SELECT 
                   parenttable,
                   childtable,
-                  'LEFT OUTER JOIN ' + childtable + ' AS ' + childtable + ' ON ' + parenttable + '.recid = ' + childtable + '.recid' AS joinclause,
+                  'LEFT OUTER JOIN $source_database_name$.$source_table_schema$.' + QUOTENAME(childtable) + ' AS ' + QUOTENAME(childtable) + ' ON ' + QUOTENAME(parenttable) + '.recid = ' + QUOTENAME(childtable) + '.recid' AS joinclause,
                   (
                       SELECT STRING_AGG(
                           CONVERT(VARCHAR(MAX), 
