@@ -119,6 +119,8 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
     private _inheritedOutcomeScopes?: string[];
 
+    private _pendingPriorOutcomeScopes?: string[];
+
     private _pendingOutcomeScope: boolean = false;
 
     private _awaitingShopperToken: boolean = false;
@@ -264,6 +266,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
     private _resetTranscript(): void {
         this._requestInFlight = false;
+        this._pendingPriorOutcomeScopes = undefined;
         this._restoredContinuationContextKey = undefined;
         this.setState({
             inputValue: '',
@@ -314,11 +317,14 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         this._storageKey = key;
         this._outcomeStorageKey = outcomeKey;
         this._outcomeHandoffScopes = handoffKeys.filter((scope): scope is string => !!scope);
-        if (this._inheritedOutcomeScopes && !this._inheritedOutcomeScopes.includes(this._outcomeHandoffScopes[0])) {
+        const inheritedScopes = this._inheritedOutcomeScopes ?? (this._requestInFlight ? this._pendingPriorOutcomeScopes : undefined);
+        if (inheritedScopes && !inheritedScopes.includes(this._outcomeHandoffScopes[0])) {
             // An inherited warning is valid only for the compatible known profile, not another account/catalog.
             this._uncertainOutcome = this._requestInFlight;
             this._inheritedOutcomeScopes = undefined;
-            this.setState({ errorMessage: this._uncertainOutcome ? this.props.resources.uncertainOutcomeText : undefined });
+            this._pendingPriorOutcomeScopes = undefined;
+            // Keep the pending turn recoverable without presenting it as an already-lost response.
+            this.setState({ errorMessage: undefined });
         }
         this._pendingOutcomeScope = false;
         if (preserve) {
@@ -514,11 +520,32 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
         }
 
         return (
-            <div className={`${this._className}__alert`} style={assistantStyles.alert} role='alert'>
-                {message}
+            <div className={`${this._className}__alert`} style={assistantStyles.alert}>
+                <div role='alert'>{message}</div>
+                {isSecureEndpoint(config.apimChatEndpoint) && (
+                    <button
+                        type='button'
+                        className={`${this._className}__dismiss-alert`}
+                        style={assistantStyles.alertCloseButton}
+                        aria-label={resources.dismissAlertAriaLabel}
+                        onClick={this._onDismissAlert}
+                    >
+                        &#10005;
+                    </button>
+                )}
             </div>
         );
     }
+
+    private readonly _onDismissAlert = (): void => {
+        this.setState({ errorMessage: undefined }, () => {
+            if (this._inputRef.current && !this._inputRef.current.disabled) {
+                this._inputRef.current.focus();
+            } else {
+                this._closeButtonRef.current?.focus();
+            }
+        });
+    };
 
     private readonly _onToggle = (): void => {
         this.setState(
@@ -626,13 +653,15 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             this._inputRef.current?.focus();
         }
 
+        // React may apply this update after dispatch marks the new turn as pending.
+        const errorMessage = this._uncertainOutcome ? this.props.resources.uncertainOutcomeText : undefined;
         this._requestInFlight = true;
         this.setState(previous => ({
             entries: [...previous.entries, { id: this._nextEntryId++, role: 'user' as AssistantRole, text: message }],
             inputValue: '',
             isSending: true,
             canStartNewChat: false,
-            errorMessage: this._uncertainOutcome ? this.props.resources.uncertainOutcomeText : undefined
+            errorMessage
         }));
 
         this._sendToApimAsync(message).catch((): void => undefined);
@@ -699,6 +728,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
                 return;
             }
             this._uncertainOutcome = true;
+            this._pendingPriorOutcomeScopes = inheritedOutcomeScopes;
             this._inheritedOutcomeScopes = undefined;
             this._persistConversation();
 
@@ -721,6 +751,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
 
             this._previousResponseId = reply.responseId ?? this._previousResponseId;
             this._requestInFlight = false;
+            this._pendingPriorOutcomeScopes = undefined;
             const incomplete = reply.status === 'incomplete' || reply.status === 'failed';
             const replyUncertain = incomplete || !reply.text;
             // A successful chat reply is not evidence that an earlier uncertain action was reconciled.
@@ -756,6 +787,7 @@ class CommerceAssistant extends React.Component<ICommerceAssistantProps<ICommerc
             }
 
             this._requestInFlight = false;
+            this._pendingPriorOutcomeScopes = undefined;
             this.props.telemetry?.error('Commerce assistant gateway call failed.');
             const rejected = error instanceof AssistantGatewayError && error.preExecutionRejected;
             if (rejected) {

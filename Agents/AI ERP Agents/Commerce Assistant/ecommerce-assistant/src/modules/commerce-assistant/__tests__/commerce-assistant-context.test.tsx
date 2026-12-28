@@ -453,7 +453,7 @@ describe('Commerce Assistant conversation context', () => {
                 renderer.root.findByType('input').props.onChange({ target: { value: message } });
             });
             await act(async () => {
-                renderer.root.findByType('button').props.onClick();
+                renderer.root.findByProps({ className: 'ms-commerce-assistant__send' }).props.onClick();
             });
         };
         await send('First question');
@@ -465,7 +465,7 @@ describe('Commerce Assistant conversation context', () => {
         await act(async () => {
             renderer.root.findByType('input').props.onChange({ target: { value: 'Check the order before I repeat anything' } });
         });
-        await act(async () => renderer.root.findByType('button').props.onClick());
+        await act(async () => renderer.root.findByProps({ className: 'ms-commerce-assistant__send' }).props.onClick());
 
         expect(fetchMock).toHaveBeenCalledTimes(3);
         expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string).previous_response_id).toBe('reply-1');

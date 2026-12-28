@@ -125,12 +125,26 @@ export const assistantStyles: Record<string, React.CSSProperties> = {
         color: '#605e5c'
     },
     alert: {
+        display: 'flex',
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+        gap: '8px',
         margin: '0 16px 12px',
         padding: '10px 12px',
         borderRadius: '4px',
         background: '#fde7e9',
         color: '#a80000',
         fontSize: '13px'
+    },
+    alertCloseButton: {
+        flexShrink: 0,
+        border: 'none',
+        background: 'transparent',
+        color: 'inherit',
+        cursor: 'pointer',
+        padding: '4px 8px',
+        fontSize: '16px',
+        lineHeight: 1
     },
     composer: {
         display: 'flex',

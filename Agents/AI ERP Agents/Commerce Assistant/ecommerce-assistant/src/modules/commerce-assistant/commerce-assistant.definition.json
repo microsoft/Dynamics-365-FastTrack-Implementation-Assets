@@ -146,7 +146,11 @@
 		},
 		"uncertainOutcomeText": {
 			"comment": "A lost response may follow a completed mutation; no automatic retry is safe",
-			"value": "The result could not be confirmed. An action may already have completed. Ask the assistant to check the cart used for this conversation or order, and check any payment, before repeating an action. Do not submit the same order or payment again."
+			"value": "Sorry, something went wrong with the assistant's response."
+		},
+		"dismissAlertAriaLabel": {
+			"comment": "Accessible label for dismissing an assistant notification",
+			"value": "Dismiss notification"
 		},
 		"requestRejectedText": {
 			"comment": "Known pre-execution gateway rejection, distinct from an uncertain transaction",

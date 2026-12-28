@@ -6,6 +6,8 @@
 import { getCartState } from '@msdyn365-commerce/global-state';
 import { createHash } from 'crypto';
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
+import { act as domAct, Simulate } from 'react-dom/test-utils';
 import TestRenderer, { act } from 'react-test-renderer';
 import CommerceAssistant, { ICommerceAssistantViewProps } from '../commerce-assistant';
 import { ICommerceAssistantData } from '../commerce-assistant.data';
@@ -100,6 +102,79 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         expect(JSON.stringify(renderer.toJSON())).not.toContain('Checkout');
         await send(renderer, 'New question');
         expect(JSON.parse(fetchMock.mock.calls[2][1].body).previous_response_id).toBeUndefined();
+    });
+
+    it.each([
+        [undefined, 'completed'],
+        [token('shopper'), 'completed'],
+        [undefined, 'lost'],
+        [token('shopper'), 'lost']
+    ])('does not flash an outcome warning during batched browser sends (%s, %s)', async (authorizationToken, outcome) => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        try {
+            await domAct(async () => {
+                ReactDOM.render(<CommerceAssistant {...propsFor(authorizationToken)} />, container);
+            });
+            const input = container.querySelector('input') as HTMLInputElement;
+            const button = container.querySelector('.ms-commerce-assistant__send') as HTMLButtonElement;
+            const prompts = ['hi', 'can you show me catalog'];
+            for (const [index, prompt] of prompts.entries()) {
+                let finish: (value: Partial<Response>) => void = () => undefined;
+                let fail: (error: Error) => void = () => undefined;
+                fetchMock.mockImplementationOnce(
+                    () =>
+                        new Promise((resolve, reject) => {
+                            finish = resolve;
+                            fail = reject;
+                        })
+                );
+                domAct(() => {
+                    input.value = prompt;
+                    Simulate.change(input);
+                });
+                domAct(() => {
+                    Simulate.click(button);
+                });
+                expect(container.querySelector('.ms-commerce-assistant__status')?.textContent).toBe(resources.thinkingText);
+                expect(container.querySelector('[role="alert"]')).toBeNull();
+                expect(button.disabled).toBe(true);
+                expect(fetchMock).toHaveBeenCalledTimes(index + 1);
+                expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+                if (index > 0) {
+                    expect(JSON.parse(fetchMock.mock.calls[index][1].body).previous_response_id).toBe('reply-0');
+                }
+                const lost = outcome === 'lost' && index > 0;
+                await domAct(async () => {
+                    if (lost) {
+                        fail(new TypeError('Failed to fetch'));
+                    } else {
+                        finish(response(`reply-${index}`, [message(`Reply to ${prompt}`)], 'completed'));
+                    }
+                });
+                expect(container.querySelector('.ms-commerce-assistant__status')).toBeNull();
+                if (lost) {
+                    expect(container.querySelector('[role="alert"]')?.textContent).toBe(resources.uncertainOutcomeText);
+                    expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+                    domAct(() => {
+                        Simulate.click(container.querySelector('.ms-commerce-assistant__dismiss-alert') as HTMLButtonElement);
+                    });
+                    expect(container.querySelector('[role="alert"]')).toBeNull();
+                    expect(document.activeElement).toBe(input);
+                    expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+                } else {
+                    expect(container.textContent).toContain(`Reply to ${prompt}`);
+                    expect(container.querySelector('[role="alert"]')).toBeNull();
+                    expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(false);
+                }
+                expect(fetchMock).toHaveBeenCalledTimes(index + 1);
+            }
+        } finally {
+            domAct(() => {
+                ReactDOM.unmountComponentAtNode(container);
+            });
+            container.remove();
+        }
     });
 
     it('keeps earlier uncertainty visible while pending and when rejecting an oversized draft', async () => {
@@ -267,6 +342,9 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
             Object.assign(hydrated.context.request.user, { customerAccountNumber: account, catalogId: 10 });
             await act(async () => second.update(<CommerceAssistant {...hydrated} />));
             expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+            expect(
+                second.root.findAllByProps({ role: 'alert' }).some(node => node.children.join('').includes(resources.uncertainOutcomeText))
+            ).toBe(account === 'A');
             await act(async () => {
                 if (outcome === 'lost') {
                     fail(new Error('New request response lost'));
@@ -579,13 +657,10 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         }
     );
 
-    it.each(['uncertainOutcomeText', 'incompleteResponseText', 'conversationUnavailableText'])(
-        'uses cart-mode-neutral recovery resource %s',
-        resource => {
-            expect(resources[resource]).toContain('cart used for this conversation');
-            expect(resources[resource]).not.toContain('assistant-managed cart');
-        }
-    );
+    it.each(['incompleteResponseText', 'conversationUnavailableText'])('uses cart-mode-neutral recovery resource %s', resource => {
+        expect(resources[resource]).toContain('cart used for this conversation');
+        expect(resources[resource]).not.toContain('assistant-managed cart');
+    });
 
     it.each([undefined, token('shopper')])('uses an ordinary confirmation turn with no technical controls for %s', async credential => {
         const renderer = await mount(propsFor(credential));
@@ -694,6 +769,21 @@ describe('Commerce assistant conversational confirmation and outcomes', () => {
         expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.uncertainOutcomeText);
         expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([429, 503])('dismisses the generic HTTP %s notice without forgetting recovery state or replaying', async status => {
+        fetchMock.mockResolvedValue({ ok: false, status, text: async () => '{"error":"Request failed"}' });
+        const renderer = await mount(propsFor(token('shopper')));
+        await send(renderer, 'Show my orders');
+        expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toBe(resources.uncertainOutcomeText);
+        await act(async () => renderer.root.findByProps({ 'aria-label': resources.dismissAlertAriaLabel }).props.onClick());
+        expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+        fetchMock.mockResolvedValue(response('colors', [message('Blue is available')], 'completed'));
+        await send(renderer, 'Which colors are available?');
+        expect((writeConversationSession as jest.Mock).mock.calls.slice(-1)[0][1].uncertain).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('retains a proven pre-execution 409 continuation for explicit recovery without automatic replay', async () => {
