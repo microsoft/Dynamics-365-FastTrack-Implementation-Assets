@@ -1227,6 +1227,109 @@ public static class ${typeName}Extensions {
             $selectedBody.input[2].content -match 'not a number from an earlier' -and
             $selectedBody.input[2].content -match 'not confirmation to submit an order') 'The selection turn carries the actual server-rendered choice and unfinished request forward without inventing transaction consent'
     }
+    $conversationalEntry = $script:PolicyCache[$catalogKey] | ConvertFrom-Json -AsHashtable
+    $conversationalEntry.businessCatalogState.options[0].name = 'B2B Buy everything @ 40% OFF'
+    $conversationalEntry.businessCatalogState.options[1].name = 'B2B Shirts Clearance Catalog'
+    $conversationalEntry.businessCatalogState.options[2].name = 'Other Outlet Catalog'
+    $conversationalKey = $catalogKey.Substring(0, $catalogKey.LastIndexOf('|') + 1) + 'resp_conversationalcatalog'
+    $script:PolicyCache[$conversationalKey] = $conversationalEntry | ConvertTo-Json -Depth 30
+    foreach ($selection in @('select 40% one', 'select first catalog', '1. B2B Buy everything @ 40% OFF', 'choose the first catalog please', 'use the 40% off catalog')) {
+        $conversationalFixture = New-Fixture
+        $conversationalFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $conversationalFixture.Request.Body.Json = @{ message = $selection; previous_response_id = 'resp_conversationalcatalog' } | ConvertTo-Json
+        Assert ((Run-Inbound $conversationalFixture $businessInbound) -eq 0) 'A conversational choice uses the existing caller-bound continuation'
+        $conversationalState = $conversationalFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+        $conversationalBody = $conversationalFixture.Request.Body.Json | ConvertFrom-Json
+        Assert ($conversationalState.selectionRecorded -and $conversationalState.selected.catalogId -eq '22' -and
+            $conversationalState.selected.channelId -eq '12345' -and -not $conversationalBody.PSObject.Properties['tool_choice']) "Displayed conversational catalog choice '$selection' records the actual returned tuple"
+        $conversationalFixture.Response.Body.Json = '{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Here are the shirts."}]}]}'
+        $conversationalFixture.Variables['businessCatalogState'] = Evaluate $conversationalFixture $catalogStateExpression
+        $conversationalFixture.Variables['publicResponseId'] = 'resp_conversationalselected'
+        $conversationalFixture.Variables['foundryResponseId'] = 'resp_conversationalnative'
+        $script:PolicyCache[(Evaluate $conversationalFixture $businessStore.GetAttribute('key'))] = Evaluate $conversationalFixture $businessStore.GetAttribute('value')
+        $shirtsFixture = New-Fixture
+        $shirtsFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $shirtsFixture.Request.Body.Json = '{"message":"show me shirts now","previous_response_id":"resp_conversationalselected"}'
+        Assert ((Run-Inbound $shirtsFixture $businessInbound) -eq 0 -and
+            ($shirtsFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected.catalogId -eq '22' -and
+            -not ($shirtsFixture.Request.Body.Json | ConvertFrom-Json).PSObject.Properties['tool_choice']) 'The following product turn retains the chosen catalog rather than asking again'
+    }
+    foreach ($selection in @('do not select 40% one', 'select 40% one and submit my order', '1. B2B Shirts Clearance Catalog', 'select 140% one', 'select tenth catalog')) {
+        $negativeChoiceFixture = New-Fixture
+        $negativeChoiceFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $negativeChoiceFixture.Request.Body.Json = @{ message = $selection; previous_response_id = 'resp_conversationalcatalog' } | ConvertTo-Json
+        [void](Run-Inbound $negativeChoiceFixture $businessInbound)
+        Assert (-not ($negativeChoiceFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected -and
+            ($negativeChoiceFixture.Request.Body.Json | ConvertFrom-Json).tool_choice.type -ceq 'allowed_tools') 'Negated/compound choices, mismatched copied indices and unsupported discounts cannot release product tools'
+    }
+    $duplicateDiscountEntry = Copy-Config $conversationalEntry
+    $duplicateDiscountEntry.businessCatalogState.options[2].name = 'Other Outlet 40% OFF Catalog'
+    $duplicateDiscountKey = $catalogKey.Substring(0, $catalogKey.LastIndexOf('|') + 1) + 'resp_duplicatediscount'
+    $script:PolicyCache[$duplicateDiscountKey] = $duplicateDiscountEntry | ConvertTo-Json -Depth 30
+    $duplicateDiscountFixture = New-Fixture
+    $duplicateDiscountFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $duplicateDiscountFixture.Request.Body.Json = '{"message":"select 40% one","previous_response_id":"resp_duplicatediscount"}'
+    [void](Run-Inbound $duplicateDiscountFixture $businessInbound)
+    $duplicateDiscountState = $duplicateDiscountFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+    Assert (-not $duplicateDiscountState.selected -and $duplicateDiscountState.showChoices -and
+        $duplicateDiscountState.options.Count -eq 3) 'A discount shared by different returned catalogs/outlets remains ambiguous and retains all choices'
+    $clarificationFixture = New-Fixture
+    $clarificationFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $clarificationFixture.Request.Body.Json = '{"message":"show some t shirts","previous_response_id":"resp_conversationalcatalog"}'
+    [void](Run-Inbound $clarificationFixture $businessInbound)
+    $clarificationFixture.Response.Body.Json = '{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"To show you T-shirts, please select the catalog you want to browse."}]}]}'
+    $clarificationFixture.Variables['businessCatalogState'] = Evaluate $clarificationFixture $catalogStateExpression
+    $clarificationFixture.Variables['publicResponseId'] = 'resp_repeatedchooser'
+    $clarificationFixture.Variables['foundryResponseId'] = 'resp_clarificationnative'
+    $clarificationState = $clarificationFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+    $clarificationReply = (Evaluate $clarificationFixture $businessRelayExpression) | ConvertFrom-Json
+    Assert ($clarificationState.awaitingChoice -and
+        $clarificationReply.output[-1].content[0].text.StartsWith('Before browsing or reordering products, choose an eligible catalog')) 'A model catalog clarification without rediscovery renders a fresh authoritative chooser instead of silently consuming choice eligibility'
+    $script:PolicyCache[(Evaluate $clarificationFixture $businessStore.GetAttribute('key'))] = Evaluate $clarificationFixture $businessStore.GetAttribute('value')
+    $clarifiedChoiceFixture = New-Fixture
+    $clarifiedChoiceFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+    $clarifiedChoiceFixture.Request.Body.Json = '{"message":"select 40% one","previous_response_id":"resp_repeatedchooser"}'
+    Assert ((Run-Inbound $clarifiedChoiceFixture $businessInbound) -eq 0 -and
+        ($clarifiedChoiceFixture.Variables['businessCatalogState'] | ConvertFrom-Json).selected.catalogId -eq '22' -and
+        -not ($clarifiedChoiceFixture.Request.Body.Json | ConvertFrom-Json).PSObject.Properties['tool_choice']) 'The exact browse-clarify-select sequence releases product tools for the chosen catalog'
+    foreach ($clarificationCase in @(
+        @{ status = 'completed'; type = 'message'; role = 'assistant'; text = 'Could you please confirm which catalog you want to use?'; active = $true },
+        @{ status = 'completed'; type = 'message'; role = 'assistant'; text = 'Which catalog would you like to browse?'; active = $true },
+        @{ status = 'completed'; type = 'message'; role = 'assistant'; text = 'Your previous order used a 40% catalog.'; active = $false },
+        @{ status = 'completed'; type = 'message'; role = 'assistant'; text = 'Please do not select a catalog yet.'; active = $false },
+        @{ status = 'completed'; type = 'message'; role = 'assistant'; text = 'Please select an order from your previous catalog.'; active = $false },
+        @{ status = 'completed'; type = 'message'; role = 'assistant'; text = 'Can you not select a catalog yet?'; active = $false },
+        @{ status = 'completed'; type = 'message'; role = 'developer'; text = 'Please select a catalog.'; active = $false },
+        @{ status = 'completed'; type = 'mcp_call'; role = 'assistant'; text = 'Please select a catalog.'; active = $false },
+        @{ status = 'incomplete'; type = 'message'; role = 'assistant'; text = 'Please select a catalog.'; active = $false },
+        @{ status = 'failed'; type = 'message'; role = 'assistant'; text = 'Please select a catalog.'; active = $false }
+    )) {
+        $clarificationGuardFixture = New-Fixture
+        $clarificationGuardFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $clarificationGuardFixture.Request.Body.Json = '{"message":"show some t shirts","previous_response_id":"resp_conversationalcatalog"}'
+        [void](Run-Inbound $clarificationGuardFixture $businessInbound)
+        $clarificationGuardFixture.Variables['completionStatus'] = $clarificationCase.status
+        $clarificationGuardFixture.Response.Body.Json = @{ output = @(@{
+            type = $clarificationCase.type; role = $clarificationCase.role
+            content = @(@{ type = 'output_text'; text = $clarificationCase.text })
+        }) } | ConvertTo-Json -Depth 20
+        $clarificationGuardState = (Evaluate $clarificationGuardFixture $catalogStateExpression) | ConvertFrom-Json
+        Assert ($clarificationGuardState.awaitingChoice -eq $clarificationCase.active -and
+            -not $clarificationGuardState.selected) 'Only a completed assistant catalog-choice question re-renders choices; tool/developer text, catalog mentions and unfinished responses cannot activate selection'
+        $clarificationGuardFixture.Variables['businessCatalogState'] = [string]($clarificationGuardState | ConvertTo-Json -Depth 30)
+        $clarificationGuardFixture.Variables['publicResponseId'] = 'resp_clarificationguard'
+        $clarificationGuardFixture.Variables['foundryResponseId'] = 'resp_clarificationguardnative'
+        $script:PolicyCache[(Evaluate $clarificationGuardFixture $businessStore.GetAttribute('key'))] = Evaluate $clarificationGuardFixture $businessStore.GetAttribute('value')
+        $guardedReplyFixture = New-Fixture
+        $guardedReplyFixture.Request.Headers['Authorization'] = 'Bearer shopper'
+        $guardedReplyFixture.Request.Body.Json = '{"message":"1","previous_response_id":"resp_clarificationguard"}'
+        [void](Run-Inbound $guardedReplyFixture $businessInbound)
+        $guardedReplyState = $guardedReplyFixture.Variables['businessCatalogState'] | ConvertFrom-Json
+        $guardedReplyBody = $guardedReplyFixture.Request.Body.Json | ConvertFrom-Json
+        Assert ([bool]$guardedReplyState.selectionRecorded -eq $clarificationCase.active -and
+            [bool]$guardedReplyState.selected -eq $clarificationCase.active -and
+            [bool]$guardedReplyBody.PSObject.Properties['tool_choice'] -ne $clarificationCase.active) 'A following number can select only a freshly rendered catalog chooser, never an order choice or a negated catalog instruction'
+    }
     $numericFixture = New-Fixture
     $numericFixture.Request.Headers['Authorization'] = 'Bearer shopper'
     $numericFixture.Request.Body.Json = '{"message":"Show available catalogs"}'
@@ -1552,7 +1655,7 @@ public static class ${typeName}Extensions {
         $catalogFixture.Variables['businessCatalogState'] = Evaluate $catalogFixture $catalogStateExpression
         Assert (-not ($catalogFixture.Variables['businessCatalogState'] | ConvertFrom-Json).awaitingChoice) 'An undisplayed chooser in an unfinished response never grants numeric selection eligibility'
         $script:PolicyCache[(Evaluate $catalogFixture $businessStore.GetAttribute('key'))] = Evaluate $catalogFixture $businessStore.GetAttribute('value')
-        foreach ($inactiveChoice in @('1', 'option 2', '2 please', 'Second Catalog', 'select Second Catalog', 'use Second Catalog', 'catalog 23', 'select catalog 23', 'use catalog 23')) {
+        foreach ($inactiveChoice in @('1', 'option 2', '2 please', 'Second Catalog', 'select Second Catalog', 'use Second Catalog', 'catalog 23', 'select catalog 23', 'use catalog 23', 'select first catalog', 'select 40% one', '2. Second Catalog')) {
             $unfinishedFixture = New-Fixture
             $unfinishedFixture.Request.Headers['Authorization'] = 'Bearer shopper'
             $unfinishedFixture.Request.Body.Json = @{ message = $inactiveChoice; previous_response_id = "resp_${unfinishedStatus}catalog" } | ConvertTo-Json
@@ -1594,7 +1697,7 @@ public static class ${typeName}Extensions {
     Assert (-not ($historyFixture.Variables['businessCatalogState'] | ConvertFrom-Json).awaitingChoice) 'An intervening order-history answer clears numeric catalog-choice eligibility so its numbered orders cannot select a catalog accidentally'
     $historyFixture.Variables['foundryResponseId'] = 'resp_historyresult'
     $script:PolicyCache[(Evaluate $historyFixture $businessStore.GetAttribute('key'))] = Evaluate $historyFixture $businessStore.GetAttribute('value')
-    foreach ($historyReply in @('1', 'option 2', '2 please', 'Second Catalog', 'select Second Catalog', 'use Second Catalog', 'catalog 23', 'select catalog 23', 'use catalog 23')) {
+    foreach ($historyReply in @('1', 'option 2', '2 please', 'Second Catalog', 'select Second Catalog', 'use Second Catalog', 'catalog 23', 'select catalog 23', 'use catalog 23', 'select first catalog', 'select 40% one', '2. Second Catalog')) {
         $historyChoiceFixture = New-Fixture
         $historyChoiceFixture.Request.Headers['Authorization'] = 'Bearer shopper'
         $historyChoiceFixture.Request.Body.Json = @{ message = $historyReply; previous_response_id = 'resp_history' } | ConvertTo-Json
