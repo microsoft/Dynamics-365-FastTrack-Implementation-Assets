@@ -24,3 +24,16 @@ Save the final output. Use `apimGatewayUrl` as the assistant endpoint in POS.
 A deployment creates billable Azure resources. If a connection is interrupted, check the deployment status in Azure before rerunning with the same values.
 
 Continue with the [POS extension build and deployment](../Extensions/README.md) using the returned `apimGatewayUrl`. See the [post-deployment guides](docs/README.md) for assistant, model, authentication, and knowledge-source configuration.
+
+## Optional: e-commerce chat API
+
+The same `deploy.ps1` can add an e-commerce chat API to this APIM for an online storefront. It runs only when you pass `-EcommerceConfigFile`:
+
+```powershell
+# Existing backend: adds only the e-commerce API
+.\deploy.ps1 -EcommerceConfigFile ".\ecommerce.local.json"
+# New install: shared resources and POS, then the e-commerce API on the same APIM
+.\deploy.ps1 -ParametersFile ".\azuredeploy.parameters.json" -EcommerceConfigFile ".\ecommerce.local.json"
+```
+
+Setup steps, Site Builder configuration and screenshots: [ecommerce-assistant](../ecommerce-assistant/README.md).

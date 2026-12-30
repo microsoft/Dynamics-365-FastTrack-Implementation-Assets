@@ -1,0 +1,14 @@
+{
+	"id": "commerce-assistant__0",
+	"typeName": "commerce-assistant",
+	"config": {
+		"heading": {
+			"text": "Need help?",
+			"tag": "h2"
+		},
+		"apimChatEndpoint": "",
+		"openByDefault": true,
+		"className": "",
+		"clientRender": true
+	}
+}
