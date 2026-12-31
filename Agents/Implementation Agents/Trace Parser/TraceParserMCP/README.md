@@ -122,7 +122,7 @@ there. Native historical versions are not classified by these changes.
 
 ## Prerequisites
 
-- [.NET SDK](https://dotnet.microsoft.com/download) for local tool restore, plus the .NET 8 / ASP.NET Core 8 runtimes for the pinned DAB tool
+- [.NET SDK](https://dotnet.microsoft.com/download) for local tool restore, plus the .NET 10 / ASP.NET Core 10 runtimes for the pinned DAB tool
 - SQL Server (local or Azure SQL)
 - The `AxTrace` database populated with trace data
 
@@ -184,12 +184,12 @@ The server will be available at:
 
 ### DAB version contract
 
-The local tool manifest and Azure deployment image both pin DAB `2.0.12`.
+The local tool manifest and Azure deployment image both pin DAB `2.1.7`.
 Use `dotnet tool run dab` to select the local manifest rather than a separately
 installed global `dab`. Do not replace the version with `latest` or install an
 unspecified prerelease.
 
-The configuration schema is pinned to the `v2.0.12` release asset
+The configuration schema is pinned to the `v2.1.7` release asset
 (`dab.draft.schema.json`). Keep the schema, tool manifest and container image
 aligned when reviewing a future upgrade.
 
@@ -241,7 +241,7 @@ The included `deploy-to-azure.ps1` script provisions all Azure resources and dep
 
 ### Architecture
 
-- Uses the official DAB Docker image: `mcr.microsoft.com/azure-databases/data-api-builder:2.0.12`
+- Uses the official DAB Docker image: `mcr.microsoft.com/azure-databases/data-api-builder:2.1.7`
 - The `dab-config.json` is deployed via zip to `/home/site/wwwroot/`
 - DAB reads the config via startup command: `--ConfigFileName /home/site/wwwroot/dab-config.json`
 - Connection string is set via the `AZURE_SQL_CONNECTION_STRING` app setting
@@ -357,7 +357,7 @@ MCP clients can use the `read-records`, `describe-entities`, and `execute-entity
 
 ```
 TraceParserMCP/
-  .config/dotnet-tools.json                   # Data API Builder tool definition (v2.0.12)
+  .config/dotnet-tools.json                   # Data API Builder tool definition (v2.1.7)
   .env                                        # Database connection string (AZURE_SQL_CONNECTION_STRING)
   dab-config.json                             # Data API Builder configuration (entities, permissions, endpoints)
   DAB_ParseEtl.ps1                             # Legacy headless ETL importer for isolated direct-import databases
