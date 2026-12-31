@@ -22,17 +22,29 @@ Copilot Studio agents.
 
 ## Architecture
 
-```
-Power Platform (UI + orchestration)
-  ├─ Power App    file upload + results dashboard
-  ├─ Agent        Payment Recon — reconciliation engine
-  ├─ Agent        Payment Recon — Admin (manage reconciliation rules)
-  └─ Cloud Flow   triggers Azure Data Factory + invokes the agent
+```mermaid
+flowchart LR
+    subgraph PowerPlatform["Power Platform (UI + orchestration)"]
+        App["Power App<br/>file upload + results dashboard"]
+        Flow["Cloud Flow<br/>triggers Data Factory + invokes the agent"]
+        Agent["Copilot Studio agent<br/>Payment Recon: reconciliation engine"]
+        Admin["Copilot Studio agent<br/>Payment Recon Admin: rules"]
+    end
 
-Azure (data layer)
-  ├─ Azure Data Factory    CSV ingestion (Blob → SQL staging)
-  ├─ Azure Blob Storage    4 containers (commerce/payment, in/out)
-  └─ Azure SQL Database    staging, active, history tables + reconciliation rules
+    subgraph Azure["Azure (data layer)"]
+        Blob["Azure Blob Storage<br/>4 containers: commerce/payment, in/out"]
+        ADF["Azure Data Factory<br/>CSV ingestion: Blob to SQL staging"]
+        SQL[("Azure SQL Database<br/>staging, active, history + rules")]
+    end
+
+    App -->|"commerce + PSP CSV files"| Blob
+    Flow -->|"triggers ingestion"| ADF
+    Blob --> ADF
+    ADF -->|"staging"| SQL
+    Flow -->|"invokes"| Agent
+    Agent -->|"reconcile: settled Policy-1, refunds Policy-2"| SQL
+    Admin -->|"manage reconciliation rules"| SQL
+    SQL -->|"matched / unmatched / exceptions"| App
 ```
 
 **Data flow:** Upload → Ingest (ADF) → Preprocess → Reconcile → Archive → Report.
