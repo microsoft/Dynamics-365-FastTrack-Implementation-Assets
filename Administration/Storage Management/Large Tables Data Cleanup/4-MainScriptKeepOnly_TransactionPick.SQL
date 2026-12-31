@@ -107,6 +107,7 @@ BEGIN
         -- Call stored procedure to archive records for the current table
         PRINT 'Table : ' + @TableName + ' totalspace : ' + CONVERT(NVARCHAR, @TotalSpace) + ' Rowcounts : ' + CONVERT(NVARCHAR, @RowCounts) + ' Rowsize : ' + CONVERT(NVARCHAR, @RowSize) + ' BatchSize : ' + CONVERT(NVARCHAR, @BatchSize)
         BEGIN TRY
+            SET @semaacquired = -999
 
 			-- Check for CreatedDateTime and ModifiedDateTime fields
 			DECLARE @DateField NVARCHAR(255) = ''
@@ -160,6 +161,7 @@ BEGIN
 					PRINT 'Keeponlyrecords sp execution complete for table '+@TableName
 					-- Release the semaphore
 					EXEC sp_releaseapplock @Resource = @TableName, @LockOwner = 'Session'
+					SET @semaacquired = -999
 					PRINT 'Semaphore released'
 				END
 				ELSE
@@ -175,13 +177,16 @@ BEGIN
 			EXEC sp_executesql @SQL, N'@TableName NVARCHAR(255) OUTPUT, @TotalSpace BIGINT OUTPUT, @RowCounts BIGINT OUTPUT, @RowSize BIGINT OUTPUT, @BatchSize BIGINT OUTPUT', @TableName OUTPUT, @TotalSpace OUTPUT, @RowCounts OUTPUT,@RowSize OUTPUT, @BatchSize OUTPUT
         END TRY
         BEGIN CATCH
-            PRINT ('Error while processing Table ' + @TableName)
+            PRINT ('Error while processing Table ' + @TableName + ': ' + ERROR_MESSAGE())
             IF @semaacquired >= 0
             BEGIN
                 EXEC sp_releaseapplock @Resource = @TableName, @LockOwner = 'Session'
+                SET @semaacquired = -999
             END
-			IF @@TRANCOUNT > 0
-				COMMIT TRANSACTION
+            IF XACT_STATE() = -1
+                ROLLBACK TRANSACTION
+            ELSE IF @@TRANCOUNT > 0
+                COMMIT TRANSACTION
 			SET @SQL = 'FETCH NEXT FROM Cursor' + CONVERT(NVARCHAR, @@SPID) + ' INTO @TableName, @TotalSpace, @RowCounts, @RowSize, @BatchSize'
 			EXEC sp_executesql @SQL, N'@TableName NVARCHAR(255) OUTPUT, @TotalSpace BIGINT OUTPUT, @RowCounts BIGINT OUTPUT, @RowSize BIGINT OUTPUT, @BatchSize BIGINT OUTPUT', @TableName OUTPUT, @TotalSpace OUTPUT, @RowCounts OUTPUT,@RowSize OUTPUT, @BatchSize OUTPUT
 
