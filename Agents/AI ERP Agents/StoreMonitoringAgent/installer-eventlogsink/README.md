@@ -36,7 +36,7 @@ For a specific configuration:
    dotnet build -c Release -p:Platform=x64
    ```
 
-The MSI output will be in `WixProject\bin\Release\x64\`.
+The MSI output will be in `WixProject\bin\x64\Release\` (or `WixProject\bin\x64\Debug\` for Debug builds).
 
 ## Installing
 

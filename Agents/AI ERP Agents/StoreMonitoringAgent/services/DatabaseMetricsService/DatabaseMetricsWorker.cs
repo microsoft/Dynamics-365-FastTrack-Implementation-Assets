@@ -7,6 +7,7 @@
  * NO TECHNICAL SUPPORT IS PROVIDED.  YOU MAY NOT DISTRIBUTE THIS CODE UNLESS YOU HAVE A LICENSE AGREEMENT WITH MICROSOFT THAT ALLOWS YOU TO DO SO.
  */
 using System.Text;
+using System.Globalization;
 using Microsoft.Data.SqlClient;
 namespace DatabaseMetricsService;
 
@@ -24,6 +25,7 @@ public class DatabaseMetricsWorker : BackgroundService
     private static readonly EventId MetricsReportEvent = new(3000, "MetricsReport");
     private static readonly EventId SqlErrorEvent = new(4000, "SqlError");
     private static readonly EventId GeneralErrorEvent = new(4001, "GeneralError");
+    private static readonly EventId MetricUnavailableEvent = new(4002, "MetricUnavailable");
 
     public DatabaseMetricsWorker(ILogger<DatabaseMetricsWorker> logger, IConfiguration configuration)
     {
@@ -88,7 +90,8 @@ public class DatabaseMetricsWorker : BackgroundService
     {
         var connectionString = _configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
-        var databaseName = _configuration.GetValue<string>("DatabaseName") ?? "RetailOfflineDatabase"; var metrics = new DatabaseMetrics
+        var databaseName = _configuration.GetValue<string>("DatabaseName") ?? "RetailOfflineDatabase";
+        var metrics = new DatabaseMetrics
         {
             DatabaseName = databaseName,
             CollectionTime = DateTime.Now
@@ -96,9 +99,10 @@ public class DatabaseMetricsWorker : BackgroundService
 
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(stoppingToken);
+        await connection.ChangeDatabaseAsync(databaseName, stoppingToken);
 
         // Get database size
-        metrics.DatabaseSizeMB = await GetDatabaseSizeAsync(connection, databaseName, stoppingToken);
+        await CollectDatabaseFileSizesAsync(connection, metrics, stoppingToken);
 
         // Get table sizes
         metrics.TableMetrics = await GetTableSizesAsync(connection, stoppingToken);
@@ -107,58 +111,43 @@ public class DatabaseMetricsWorker : BackgroundService
         metrics.IndexMetrics = await GetIndexSizesAsync(connection, stoppingToken);
 
         // Get additional database properties
-        metrics.DataFileSizeMB = await GetDataFileSizeAsync(connection, databaseName, stoppingToken);
-        metrics.LogFileSizeMB = await GetLogFileSizeAsync(connection, databaseName, stoppingToken);
         metrics.UnallocatedSpaceMB = await GetUnallocatedSpaceAsync(connection, databaseName, stoppingToken);
 
         return metrics;
     }
 
-    private async Task<decimal> GetDatabaseSizeAsync(SqlConnection connection, string databaseName, CancellationToken stoppingToken)
+    private async Task CollectDatabaseFileSizesAsync(SqlConnection connection, DatabaseMetrics metrics, CancellationToken stoppingToken)
     {
         const string query = @"
-            SELECT 
-                SUM(size * 8.0 / 1024) AS DatabaseSizeMB
-            FROM sys.master_files
-            WHERE database_id = DB_ID(@DatabaseName)";
+            SELECT
+                SUM(size * 8.0 / 1024) AS DatabaseSizeMB,
+                SUM(CASE WHEN type = 0 THEN size * 8.0 / 1024 END) AS DataFileSizeMB,
+                SUM(CASE WHEN type = 1 THEN size * 8.0 / 1024 END) AS LogFileSizeMB
+            FROM sys.database_files";
 
         await using var command = new SqlCommand(query, connection);
-        command.Parameters.AddWithValue("@DatabaseName", databaseName);
+        await using var reader = await command.ExecuteReaderAsync(stoppingToken);
+        if (!await reader.ReadAsync(stoppingToken))
+        {
+            throw new InvalidOperationException("The database file-size aggregate query returned no result row.");
+        }
 
-        var result = await command.ExecuteScalarAsync(stoppingToken);
-        return result != DBNull.Value ? Convert.ToDecimal(result) : 0;
+        metrics.DatabaseSizeMB = ReadFileSize(reader.GetValue(0), "Total Database Size", metrics.DatabaseName);
+        metrics.DataFileSizeMB = ReadFileSize(reader.GetValue(1), "Data File Size", metrics.DatabaseName);
+        metrics.LogFileSizeMB = ReadFileSize(reader.GetValue(2), "Log File Size", metrics.DatabaseName);
     }
 
-    private async Task<decimal> GetDataFileSizeAsync(SqlConnection connection, string databaseName, CancellationToken stoppingToken)
+    private decimal? ReadFileSize(object? value, string metricName, string databaseName)
     {
-        const string query = @"
-            SELECT 
-                SUM(size * 8.0 / 1024) AS DataFileSizeMB
-            FROM sys.master_files
-            WHERE database_id = DB_ID(@DatabaseName)
-            AND type = 0";
+        if (value is null or DBNull)
+        {
+            _logger.LogWarning(MetricUnavailableEvent,
+                "{MetricName} is unavailable for database {DatabaseName}; reporting Unknown rather than zero.",
+                metricName, databaseName);
+            return null;
+        }
 
-        await using var command = new SqlCommand(query, connection);
-        command.Parameters.AddWithValue("@DatabaseName", databaseName);
-
-        var result = await command.ExecuteScalarAsync(stoppingToken);
-        return result != DBNull.Value ? Convert.ToDecimal(result) : 0;
-    }
-
-    private async Task<decimal> GetLogFileSizeAsync(SqlConnection connection, string databaseName, CancellationToken stoppingToken)
-    {
-        const string query = @"
-            SELECT 
-                SUM(size * 8.0 / 1024) AS LogFileSizeMB
-            FROM sys.master_files
-            WHERE database_id = DB_ID(@DatabaseName)
-            AND type = 1";
-
-        await using var command = new SqlCommand(query, connection);
-        command.Parameters.AddWithValue("@DatabaseName", databaseName);
-
-        var result = await command.ExecuteScalarAsync(stoppingToken);
-        return result != DBNull.Value ? Convert.ToDecimal(result) : 0;
+        return Convert.ToDecimal(value, CultureInfo.InvariantCulture);
     }
 
     private async Task<decimal> GetUnallocatedSpaceAsync(SqlConnection connection, string databaseName, CancellationToken stoppingToken)
@@ -281,9 +270,9 @@ public class DatabaseMetricsWorker : BackgroundService
         sb.AppendLine($"Server: {_configuration.GetValue<string>("ServerName", "localhost")}");
         sb.AppendLine();
         sb.AppendLine("DATABASE SIZE SUMMARY");
-        sb.AppendLine($"Total Database Size: {metrics.DatabaseSizeMB:F2} MB");
-        sb.AppendLine($"Data File Size: {metrics.DataFileSizeMB:F2} MB");
-        sb.AppendLine($"Log File Size: {metrics.LogFileSizeMB:F2} MB");
+        sb.AppendLine($"Total Database Size: {FormatFileSize(metrics.DatabaseSizeMB)}");
+        sb.AppendLine($"Data File Size: {FormatFileSize(metrics.DataFileSizeMB)}");
+        sb.AppendLine($"Log File Size: {FormatFileSize(metrics.LogFileSizeMB)}");
         sb.AppendLine($"Unallocated Space: {metrics.UnallocatedSpaceMB:F2} MB");
         sb.AppendLine();
         sb.Append(metrics.TableMetrics);
@@ -293,13 +282,16 @@ public class DatabaseMetricsWorker : BackgroundService
         return sb.ToString();
     }
 
+    private static string FormatFileSize(decimal? value) =>
+        value.HasValue ? value.Value.ToString("F2", CultureInfo.InvariantCulture) + " MB" : "Unknown";
+
     private class DatabaseMetrics
     {
         public string DatabaseName { get; set; } = string.Empty;
         public DateTime CollectionTime { get; set; }
-        public decimal DatabaseSizeMB { get; set; }
-        public decimal DataFileSizeMB { get; set; }
-        public decimal LogFileSizeMB { get; set; }
+        public decimal? DatabaseSizeMB { get; set; }
+        public decimal? DataFileSizeMB { get; set; }
+        public decimal? LogFileSizeMB { get; set; }
         public decimal UnallocatedSpaceMB { get; set; }
         public string TableMetrics { get; set; } = string.Empty;
         public string IndexMetrics { get; set; } = string.Empty;

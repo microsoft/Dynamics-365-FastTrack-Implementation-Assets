@@ -13,6 +13,7 @@ The DatabaseMetricsService writes metrics reports to the Windows Event Viewer (A
 - **3000**: Metrics report (main data)
 - **4000**: SQL error
 - **4001**: General error
+- **4002**: Database file-size measurement unavailable (warning)
 
 These events will be captured and stored in a custom table in Log Analytics.
 
@@ -52,7 +53,7 @@ These events will be captured and stored in a custom table in Log Analytics.
    Or to filter specific Event IDs:
 
    ```xpath
-   Application!*[System[Provider[@Name='DatabaseMetricsService'] and (EventID=3000 or EventID=4000 or EventID=4001)]]
+   Application!*[System[Provider[@Name='DatabaseMetricsService'] and (EventID=3000 or EventID=4000 or EventID=4001 or EventID=4002)]]
    ```
 
 5. Click **Next: Destination**
