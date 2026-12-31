@@ -156,10 +156,13 @@ public partial class SqlImporter
     {
         // Shared content-addressed dimensions are safe to replay. Trace-owned dimensions
         // and the immutable mapping publish atomically, so an uncertain commit resumes Ready.
-        BulkUpsertHashDim(conn, dims.GetAllMethodNames(), "MethodNames", "MethodHash", "Name", 500, true);
+        // Each column keeps its old limit until sql\full-sql-text.sql widens it to
+        // nvarchar(max); the COL_LENGTH check is per column, so a database that has
+        // only widened some columns still imports without truncation errors (#571).
+        BulkUpsertHashDim(conn, dims.GetAllMethodNames(), "MethodNames", "MethodHash", "Name", ColumnSupportsFullText(conn, "MethodNames", "Name") ? -1 : 500, true);
         BulkUpsertHashDim(conn, dims.GetAllQueryStatements(), "QueryStatements", "QueryStatementHash", "Statement", QueryStatementsSupportFullText(conn) ? -1 : 4000, false);
-        BulkUpsertHashDim(conn, dims.GetAllQueryTables(), "QueryTables", "QueryTableHash", "TableNames", 1000, false);
-        BulkUpsertHashDim(conn, dims.GetAllMessages(), "Messages", "MessageHash", "MessageText", 4000, false);
+        BulkUpsertHashDim(conn, dims.GetAllQueryTables(), "QueryTables", "QueryTableHash", "TableNames", ColumnSupportsFullText(conn, "QueryTables", "TableNames") ? -1 : 1000, false);
+        BulkUpsertHashDim(conn, dims.GetAllMessages(), "Messages", "MessageHash", "MessageText", ColumnSupportsFullText(conn, "Messages", "MessageText") ? -1 : 4000, false);
         ImportCancellation.ThrowIfCancellationRequested();
         using var transaction = conn.BeginTransaction();
         _dimensionTransaction = transaction;

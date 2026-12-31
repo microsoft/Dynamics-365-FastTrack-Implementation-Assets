@@ -106,8 +106,10 @@ public class InMemoryDimensions
     public long EnsureQueryStatement(string stmt)
     {
         if (string.IsNullOrWhiteSpace(stmt)) return 0L;
-        stmt = stmt.ToUpperInvariant();
-        var h = SqlImporter.ComputeHash(stmt);
+        // Hash on the normalized (upper-cased) form so the same statement maps to one
+        // row, but keep the original text: upper-casing here used to silently discard
+        // the original casing (see #571).
+        var h = SqlImporter.ComputeHash(stmt.ToUpperInvariant());
         _queryStatements.TryAdd(h, stmt);
         return h;
     }

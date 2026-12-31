@@ -306,15 +306,15 @@ Ownership contention waits inside the invocation's 110-minute budget instead of 
 
 **Rollback is not a schema drop or old-importer redeployment.** Stop admitting new protocol uploads through the approved operational process, establish a quiet window, and retain every receipt, tombstone and staged row. Do not run old importer binaries against queued protocol uploads: they ignore this protocol and can duplicate data. Restoring an old deletion definition changes its fingerprint and intentionally blocks new imports. Restore only a reviewed compatible application/procedure pair; any committed deletion remains deleted. Do not automate cleanup/adoption of historical partial data.
 
-### Optional: keep full SQL statement text (#571)
+### Optional: keep full dimension text (#571)
 
-By default `QueryStatements.Statement` is `nvarchar(4000)`, so the web importer stores only the first 4,000 characters of long SQL. To keep the full text for future imports, apply `sql/full-sql-text.sql` once, in a quiet window:
+By default the dimension text columns have fixed widths (`QueryStatements.Statement` and `Messages.MessageText` are `nvarchar(4000)`, `QueryTables.TableNames` is `nvarchar(1000)`, `MethodNames.Name` is `nvarchar(500)`), so the web importer stores only the first characters of longer values. To keep the full text for future imports, apply `sql/full-sql-text.sql` once, in a quiet window:
 
 ```powershell
 sqlcmd -S "<approved-server>" -d "<approved-database>" -G -b -i ".\sql\full-sql-text.sql"
 ```
 
-The script widens only that column to `nvarchar(max)`, keeps its nullability, and does nothing if it is already widened. No binary redeployment is needed: the Function checks the column width at import time and stops truncating once the column is widened. Statements that were already stored truncated stay truncated; re-import the trace to get the full text. `Messages`, `MethodNames` and `QueryTables` limits are unchanged.
+The script widens those four columns to `nvarchar(max)`, keeps each column's nullability, checks for indexes, user statistics and schema-bound objects before widening, and does nothing for a column that is already widened, so it is safe to run again, including on a database where an earlier version of the script already widened `Statement`. No binary redeployment is needed: the Function checks each column's width at import time (`COL_LENGTH`) and stops truncating a column once it is widened, while a column that has not been widened yet keeps its old limit instead of failing the import. Values that were already stored truncated stay truncated until the same value is imported again, which repairs the stored text in place. SQL statements also keep their original casing; the hash still uses the upper-cased form, so the same statement in a different case maps to the same row.
 
 ### Isolated importer validation and limits
 
