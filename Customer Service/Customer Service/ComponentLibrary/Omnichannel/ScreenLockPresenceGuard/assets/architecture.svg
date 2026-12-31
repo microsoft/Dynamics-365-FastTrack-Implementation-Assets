@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 420" width="1080" height="420" role="img" aria-label="Architecture and Guarded State Machine for Dynamics 365 Contact Center Screen-Lock Presence Guard">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F9F5EE"/>
+      <stop offset="100%" stop-color="#EFE7D8"/>
+    </linearGradient>
+    <linearGradient id="vault" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0D192B"/>
+      <stop offset="100%" stop-color="#142640"/>
+    </linearGradient>
+    <marker id="arrDark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L10,5 L0,9 Z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L10,5 L0,9 Z" fill="#E04F26"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L10,5 L0,9 Z" fill="#0369A1"/>
+    </marker>
+  </defs>
+
+  <rect width="1080" height="420" rx="18" fill="url(#bg)" stroke="#D5CDC0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="32" y="42" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#0D192B">Browser-Native OS Lock Detection to Dynamics 365 Contact Center Presence (Pulse)</text>
+  <text x="32" y="64" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#525D6B">Zero desktop tray agent · Agent-scoped CCaaS APIs · 6 Contact Center routing &amp; break guardrails</text>
+
+  <!-- Stage 1: Windows + Edge -->
+  <rect x="32" y="92" width="224" height="196" rx="14" fill="#FFFFFF" stroke="#D5CDC0" stroke-width="1.5"/>
+  <rect x="32" y="92" width="6" height="196" rx="3" fill="#E04F26"/>
+  <text x="52" y="120" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#E04F26">LAYER 1 · CLIENT OS &amp; EDGE</text>
+  <text x="52" y="144" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#0D192B">Win+L / Unlock Signal</text>
+  <text x="52" y="168" font-family="Segoe UI, sans-serif" font-size="12" fill="#475569">• W3C IdleDetector API</text>
+  <text x="52" y="188" font-family="Segoe UI, sans-serif" font-size="12" fill="#475569">  (screenState: locked/unlocked)</text>
+  <text x="52" y="212" font-family="Segoe UI, sans-serif" font-size="12" fill="#475569">• Edge GPO Pre-Grant:</text>
+  <text x="52" y="230" font-family="Consolas, monospace" font-size="10.5" fill="#0F766E">  IdleDetectionAllowedForUrls</text>
+  <text x="52" y="252" font-family="Segoe UI, sans-serif" font-size="12" fill="#475569">• Anti-Disconnect Policy:</text>
+  <text x="52" y="270" font-family="Consolas, monospace" font-size="10.5" fill="#0F766E">  SleepingTabsBlockedForUrls</text>
+
+  <!-- Stage 2: CSW Singleton & Guardrails -->
+  <rect x="298" y="92" width="430" height="196" rx="14" fill="#FFFFFF" stroke="#D5CDC0" stroke-width="1.5"/>
+  <rect x="298" y="92" width="6" height="196" rx="3" fill="#0F766E"/>
+  <text x="318" y="120" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#0F766E">LAYER 2 · COPILOT SERVICE WORKSPACE (window.top SINGLETON)</text>
+  <text x="318" y="144" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#0D192B">PCF Global Productivity Tool + 6 Safety Guardrails</text>
+
+  <rect x="318" y="158" width="190" height="52" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="328" y="176" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#0D192B">G1 · Active Voice Guard</text>
+  <text x="328" y="194" font-family="Segoe UI, sans-serif" font-size="11" fill="#475569">Skips lock if voice call &gt; 0</text>
+
+  <rect x="520" y="158" width="190" height="52" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="530" y="176" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#0D192B">G2 · Manual Break Guard</text>
+  <text x="530" y="194" font-family="Segoe UI, sans-serif" font-size="11" fill="#475569">Never resets lunch / DND</text>
+
+  <rect x="318" y="220" width="190" height="52" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="328" y="238" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#0D192B">G3/G4 · Leader + 4h TTL</text>
+  <text x="328" y="256" font-family="Segoe UI, sans-serif" font-size="11" fill="#475569">BroadcastChannel &amp; crash-safe</text>
+
+  <rect x="520" y="220" width="190" height="52" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="530" y="238" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#0D192B">G5/G6 · Override + 10s Grace</text>
+  <text x="530" y="256" font-family="Segoe UI, sans-serif" font-size="11" fill="#475569">Headset toast + supv check</text>
+
+  <!-- Stage 3: Dataverse & Pulse -->
+  <rect x="770" y="92" width="278" height="196" rx="14" fill="url(#vault)" stroke="#1E3A5F" stroke-width="1.5"/>
+  <text x="790" y="120" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#38BDF8">LAYER 3 · DOCUMENTED PUBLIC SDKS</text>
+  <text x="790" y="144" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#FAF7F2">CCaaS &amp; CIF Presence APIs</text>
+  <text x="790" y="170" font-family="Consolas, monospace" font-size="11" fill="#E2E8F0">StandaloneSDK.presence.*</text>
+  <text x="790" y="192" font-family="Consolas, monospace" font-size="11" fill="#4ADE80">CIFramework.setPresence()</text>
+  <text x="790" y="214" font-family="Consolas, monospace" font-size="11" fill="#E2E8F0">GET msdyn_ocliveworkitems</text>
+  <text x="790" y="242" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#94A3B8">• 100% documented client SDKs</text>
+  <text x="790" y="262" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#94A3B8">• No Supervisor role needed</text>
+
+  <!-- Connectors -->
+  <line x1="256" y1="185" x2="292" y2="185" stroke="#E04F26" stroke-width="2.5" marker-end="url(#arrOrange)"/>
+  <line x1="728" y1="175" x2="764" y2="175" stroke="#0F766E" stroke-width="2.5" marker-end="url(#arrDark)"/>
+  <line x1="764" y1="205" x2="734" y2="205" stroke="#0369A1" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrBlue)"/>
+
+  <!-- Bottom State Timeline Strip -->
+  <rect x="32" y="310" width="1016" height="82" rx="12" fill="#0D192B"/>
+  <text x="54" y="338" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#FBBF24">LIFECYCLE</text>
+  <text x="54" y="366" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="600" fill="#FAF7F2">
+    Available (0 Voice)  ──[ Win+L ]──▶  Away - Workstation Locked (Routing Paused)  ──[ Unlock ]──▶  10s Headset Grace Toast  ──▶  Available Restored
+  </text>
+</svg>

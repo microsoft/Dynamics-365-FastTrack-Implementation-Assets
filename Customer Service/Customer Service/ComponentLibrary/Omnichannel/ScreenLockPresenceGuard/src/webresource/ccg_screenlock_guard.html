@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("scoutTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Screen-Lock Presence Guard</title>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 8px;
+  background: var(--cp-surface);
+  color: var(--cp-text);
+  font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12.5px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 0.625rem;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-bg-elevated);
+  flex-wrap: wrap;
+}
+.status-left { display: flex; align-items: center; gap: 10px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cp-warning); flex-shrink: 0; }
+.dot.armed { background: var(--cp-success); }
+.dot.error { background: var(--cp-danger); }
+.title { font-weight: 600; color: var(--cp-text); }
+.meta { color: var(--cp-text-muted); font-size: 12px; }
+.btn {
+  appearance: none;
+  border: 1px solid var(--cp-accent);
+  background: var(--cp-accent);
+  color: var(--cp-accent-fg);
+  padding: 5px 12px;
+  border-radius: 0.625rem;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:hover { background: var(--cp-accent-hover); }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="status-left">
+      <span id="statusDot" class="dot"></span>
+      <div>
+        <div id="statusTitle" class="title">Screen-Lock Presence Guard: Initializing...</div>
+        <div id="statusMeta" class="meta">Attaching persistent listener to Copilot Service workspace shell...</div>
+      </div>
+    </div>
+    <button id="armBtn" class="btn hidden" type="button">Enable OS Lock Detection</button>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const topWin = window.top || window;
+  const xrm = window.Xrm || window.parent?.Xrm || topWin.Xrm;
+
+  const DEFAULT_CONFIG = {
+    lockedPresenceText: "Away - Workstation Locked",
+    unlockGraceSeconds: 10,
+    allowLockDuringAsyncChat: false,
+    idleThresholdMs: 60000,
+    snapshotTtlMs: 4 * 3600 * 1000
+  };
+
+  const BASE = { AVAILABLE: 192360000, BUSY: 192360001, DND: 192360002, AWAY: 192360003, OFFLINE: 192360004 };
+  const VOICE_CHANNEL = 192370000;
+
+  const dotEl = document.getElementById("statusDot");
+  const titleEl = document.getElementById("statusTitle");
+  const metaEl = document.getElementById("statusMeta");
+  const armBtn = document.getElementById("armBtn");
+
+  function renderUI(state) {
+    if (!dotEl) return;
+    if (state.status === "armed" || state.status === "grace_countdown") {
+      dotEl.className = "dot armed";
+      titleEl.textContent = `Screen-Lock Presence Guard: Armed (${state.isLeaderTab ? "Primary Tab" : "Standby Tab"})`;
+      metaEl.textContent = `Target: "${state.targetAwayText}" | Grace: ${state.graceSeconds}s | ${state.lastEvent}`;
+      armBtn.classList.add("hidden");
+    } else if (state.status === "needs_gesture") {
+      dotEl.className = "dot";
+      titleEl.textContent = "Screen-Lock Presence Guard: Waiting for one-time permission";
+      metaEl.textContent = "Click once (or deploy Edge policy IdleDetectionAllowedForUrls) to enable automatic lock detection.";
+      armBtn.classList.remove("hidden");
+    } else {
+      dotEl.className = "dot error";
+      titleEl.textContent = "Screen-Lock Presence Guard: Inactive";
+      metaEl.textContent = state.lastEvent || "IdleDetector unavailable.";
+      armBtn.classList.add("hidden");
+    }
+  }
+
+  async function ensureSingleton() {
+    if (topWin.__ccgScreenLockSingleton) {
+      topWin.__ccgScreenLockSingleton.subscribe(renderUI);
+      return topWin.__ccgScreenLockSingleton;
+    }
+
+    const clientUrl = xrm?.Utility?.getGlobalContext?.()?.getClientUrl?.() || topWin.location.origin;
+    const whoRes = await topWin.fetch(`${clientUrl}/api/data/v9.2/WhoAmI`, {
+      headers: { Accept: "application/json", "OData-Version": "4.0" }
+    });
+    if (!whoRes.ok) {
+      renderUI({ status: "error", lastEvent: `WhoAmI HTTP ${whoRes.status}` });
+      return null;
+    }
+    const who = await whoRes.json();
+    const userId = String(who.UserId || "").replace(/[{}]/g, "").toLowerCase();
+    const orgId = String(who.OrganizationId || "default").replace(/[{}]/g, "").toLowerCase();
+    const tabId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const storageKey = `ccg_screenlock_snapshot_${orgId}_${userId}`;
+
+    const config = { ...DEFAULT_CONFIG };
+    // Optional URL ?data= JSON override + Dataverse Environment Variable lookup
+    try {
+      const rawData = new URLSearchParams(window.location.search).get("data");
+      if (rawData) Object.assign(config, JSON.parse(rawData));
+    } catch (_) {}
+
+    try {
+      const evRes = await topWin.fetch(
+        `${clientUrl}/api/data/v9.2/environmentvariabledefinitions?$select=schemaname,defaultvalue&$expand=environmentvariabledefinition_environmentvariablevalue($select=value)&$filter=startswith(schemaname,'ccg_ScreenLock')`,
+        { headers: { Accept: "application/json", "OData-Version": "4.0" } }
+      );
+      if (evRes.ok) {
+        for (const r of (await evRes.json()).value || []) {
+          const val = r.environmentvariabledefinition_environmentvariablevalue?.[0]?.value ?? r.defaultvalue;
+          if (val === undefined || val === null || val === "") continue;
+          if (r.schemaname === "ccg_ScreenLockTargetPresence") config.lockedPresenceText = String(val).trim();
+          if (r.schemaname === "ccg_ScreenLockUnlockGraceSeconds") config.unlockGraceSeconds = Math.max(0, Number(val) || 0);
+          if (r.schemaname === "ccg_ScreenLockAllowAsyncChat") config.allowLockDuringAsyncChat = String(val).toLowerCase() === "true";
+        }
+      }
+    } catch (_) {}
+
+    const guard = {
+      state: {
+        status: "initializing",
+        isLeaderTab: true,
+        targetAwayText: config.lockedPresenceText,
+        graceSeconds: config.unlockGraceSeconds,
+        lastEvent: "Ready"
+      },
+      subscribers: new Set([renderUI]),
+      presCatalog: [],
+      targetAway: null,
+      abortCtrl: null,
+      graceInterval: null,
+
+      subscribe(fn) {
+        this.subscribers.add(fn);
+        try { fn(this.state); } catch (_) {}
+      },
+      emit(patch) {
+        this.state = { ...this.state, ...patch };
+        for (const fn of [...this.subscribers]) {
+          try { fn(this.state); } catch (_) { this.subscribers.delete(fn); }
+        }
+      },
+      readSnap() {
+        try {
+          const raw = topWin.localStorage.getItem(storageKey);
+          if (!raw) return null;
+          const s = JSON.parse(raw);
+          if (!s.expiresAt || Date.now() > s.expiresAt) {
+            topWin.localStorage.removeItem(storageKey);
+            return null;
+          }
+          return s;
+        } catch (_) { return null; }
+      },
+      writeSnap(s) {
+        try {
+          if (!s) topWin.localStorage.removeItem(storageKey);
+          else topWin.localStorage.setItem(storageKey, JSON.stringify(s));
+        } catch (_) {}
+      },
+      setupLeader() {
+        if (!("BroadcastChannel" in topWin)) return;
+        const bc = new topWin.BroadcastChannel(`ccg_screenlock_leader_${orgId}_${userId}`);
+        let leader = tabId;
+        let lastSeen = Date.now();
+        bc.onmessage = (ev) => {
+          if (ev.data?.type === "HB") {
+            if (!leader || ev.data.tabId < leader || Date.now() - lastSeen > 12000) leader = ev.data.tabId;
+            if (ev.data.tabId === leader) lastSeen = Date.now();
+            this.emit({ isLeaderTab: leader === tabId });
+          }
+        };
+        const beat = () => {
+          if (Date.now() - lastSeen > 12000) { leader = tabId; lastSeen = Date.now(); }
+          if (leader === tabId) lastSeen = Date.now();
+          bc.postMessage({ type: "HB", tabId });
+          this.emit({ isLeaderTab: leader === tabId });
+        };
+        beat();
+        topWin.setInterval(beat, 5000);
+      },
+      resolveSdks() {
+        const wins = [topWin, window];
+        try { if (window.parent && !wins.includes(window.parent)) wins.push(window.parent); } catch (_) {}
+        let ccaas = null;
+        let cif = null;
+        for (const w of wins) {
+          try {
+            if (!ccaas) ccaas = w?.Microsoft?.CCaaS?.StandaloneSDK?.presence || w?.Microsoft?.CCaaS?.EmbedSDK?.presence || null;
+            if (!cif && w?.Microsoft?.CIFramework) cif = w.Microsoft.CIFramework;
+          } catch (_) {}
+        }
+        return { ccaas, cif };
+      },
+      mapBase(b) {
+        if (typeof b === "number") return b;
+        const s = String(b || "").toUpperCase();
+        if (s === "AVAILABLE") return BASE.AVAILABLE;
+        if (s === "BUSY") return BASE.BUSY;
+        if (s === "BUSY_DO_NOT_DISTURB" || s === "DND") return BASE.DND;
+        if (s === "AWAY") return BASE.AWAY;
+        if (s === "OFFLINE") return BASE.OFFLINE;
+        return -1;
+      },
+      async initCatalog() {
+        const { ccaas } = this.resolveSdks();
+        if (ccaas?.getPresenceOptions) {
+          try {
+            const opts = await ccaas.getPresenceOptions();
+            if (Array.isArray(opts) && opts.length > 0) {
+              this.presCatalog = opts.map((o) => ({
+                id: String(o.presenceId || "").toLowerCase(),
+                text: String(o.presenceText || o.presenceName || ""),
+                base: this.mapBase(o.basePresenceStatus)
+              }));
+            }
+          } catch (_) {}
+        }
+        if (this.presCatalog.length === 0) {
+          const res = await topWin.fetch(
+            `${clientUrl}/api/data/v9.2/msdyn_presences?$select=msdyn_presenceid,msdyn_name,msdyn_presencestatustext,msdyn_basepresencestatus&$filter=statecode eq 0`,
+            { headers: { Accept: "application/json", "OData-Version": "4.0" } }
+          );
+          const data = await res.json();
+          this.presCatalog = (data.value || []).map((r) => ({
+            id: String(r.msdyn_presenceid).toLowerCase(),
+            text: String(r.msdyn_presencestatustext || r.msdyn_name || ""),
+            base: Number(r.msdyn_basepresencestatus)
+          }));
+        }
+        this.targetAway =
+          this.presCatalog.find((p) => p.text.toLowerCase() === config.lockedPresenceText.toLowerCase()) ||
+          this.presCatalog.find((p) => p.text.toLowerCase() === "appear away") ||
+          this.presCatalog.find((p) => p.base === BASE.AWAY);
+        this.emit({ targetAwayText: this.targetAway?.text || "Appear away" });
+      },
+      async getLive() {
+        const { ccaas, cif } = this.resolveSdks();
+        const wPromise = topWin.fetch(
+          `${clientUrl}/api/data/v9.2/msdyn_ocliveworkitems?$select=msdyn_ocliveworkitemid,msdyn_channel&$filter=_msdyn_activeagentid_value eq ${userId} and statecode eq 0`,
+          { headers: { Accept: "application/json", "OData-Version": "4.0" } }
+        );
+
+        let cur = null;
+        if (ccaas?.getPresence) {
+          try {
+            const p = await ccaas.getPresence();
+            if (p) {
+              const pid = String(p.presenceId || "").toLowerCase();
+              cur = this.presCatalog.find((x) => x.id === pid) || {
+                id: pid,
+                text: String(p.presenceText || p.presenceName || "Unknown"),
+                base: this.mapBase(p.basePresenceStatus)
+              };
+            }
+          } catch (_) {}
+        }
+        if (!cur && cif?.getPresence) {
+          try {
+            const txt = await cif.getPresence();
+            if (txt && txt !== "FAILED") {
+              cur = this.presCatalog.find((x) => x.text.toLowerCase() === String(txt).trim().toLowerCase()) || null;
+            }
+          } catch (_) {}
+        }
+        if (!cur) {
+          const sRes = await topWin.fetch(
+            `${clientUrl}/api/data/v9.2/msdyn_agentstatuses?$select=msdyn_agentstatusid&$expand=msdyn_currentpresenceid($select=msdyn_presenceid,msdyn_name,msdyn_presencestatustext,msdyn_basepresencestatus)&$filter=_msdyn_agentid_value eq ${userId}`,
+            { headers: { Accept: "application/json", "OData-Version": "4.0" } }
+          );
+          if (sRes.ok) {
+            const row = (await sRes.json()).value?.[0]?.msdyn_currentpresenceid;
+            if (row?.msdyn_presenceid) {
+              const pid = String(row.msdyn_presenceid).toLowerCase();
+              cur = this.presCatalog.find((x) => x.id === pid) || {
+                id: pid,
+                text: String(row.msdyn_presencestatustext || row.msdyn_name || "Unknown"),
+                base: Number(row.msdyn_basepresencestatus)
+              };
+            }
+          }
+        }
+
+        const wRes = await wPromise;
+        const items = wRes.ok ? ((await wRes.json()).value || []) : [];
+        const activeVoice = items.filter((i) => i.msdyn_channel === VOICE_CHANNEL).length;
+        return { cur: cur || { id: "", text: "Unknown", base: -1 }, activeVoice, activeOther: items.length - activeVoice };
+      },
+      async setPresence(pres) {
+        const { ccaas, cif } = this.resolveSdks();
+        if (ccaas?.setPresence && pres.id) {
+          await ccaas.setPresence(pres.id);
+          return;
+        }
+        if (cif?.setPresence && pres.text) {
+          const ok = await cif.setPresence(pres.text);
+          if (!ok) throw new Error(`CIFramework.setPresence("${pres.text}") returned false`);
+          return;
+        }
+        throw new Error("Public presence SDK unavailable (expected CCaaS.StandaloneSDK.presence or CIFramework).");
+      },
+      clearGrace() {
+        if (this.graceInterval) { topWin.clearInterval(this.graceInterval); this.graceInterval = null; }
+        topWin.document.getElementById("ccg-unlock-grace-toast")?.remove();
+      },
+      showToast(snap) {
+        this.clearGrace();
+        const doc = topWin.document;
+        const t = doc.createElement("div");
+        t.id = "ccg-unlock-grace-toast";
+        t.style.cssText = "position:fixed;top:58px;right:18px;z-index:999998;width:340px;background:#fff;color:#242424;border:1px solid #d1d5db;border-left:4px solid #0f766e;border-radius:10px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.16);font:13px 'Segoe UI',sans-serif";
+        t.innerHTML = `<div style="font-weight:600;margin-bottom:4px">Workstation Unlocked — Restoring Presence</div><div id="ccg-toast-sub" style="font-size:12px;color:#5c5c5c;margin-bottom:10px"></div><div style="display:flex;gap:8px"><button id="ccg-btn-now" type="button" style="padding:5px 11px;border-radius:6px;border:none;background:#0f766e;color:#fff;font-size:12px;font-weight:600;cursor:pointer">Resume Now</button><button id="ccg-btn-stay" type="button" style="padding:5px 11px;border-radius:6px;border:1px solid #d1d5db;background:#f9fafb;color:#242424;font-size:12px;font-weight:600;cursor:pointer">Stay Away</button></div>`;
+        t.querySelector("#ccg-toast-sub").textContent = `Returning to "${snap.text}"...`;
+        doc.body.appendChild(t);
+        t.querySelector("#ccg-btn-now").onclick = () => this.restoreNow();
+        t.querySelector("#ccg-btn-stay").onclick = () => {
+          this.clearGrace();
+          this.writeSnap(null);
+          this.emit({ status: "armed", lastEvent: "Stayed Away by agent choice" });
+        };
+      },
+      async restoreNow() {
+        this.clearGrace();
+        const snap = this.readSnap();
+        if (!snap) return;
+        const live = await this.getLive();
+        if (live.cur.id !== snap.appliedTargetId) {
+          this.writeSnap(null);
+          this.emit({ status: "armed", lastEvent: `External override ("${live.cur.text}") kept` });
+          return;
+        }
+        await this.setPresence(snap);
+        this.writeSnap(null);
+        this.emit({ status: "armed", lastEvent: `Restored "${snap.text}" (${new Date().toLocaleTimeString()})` });
+      },
+      async armDetector(fromGesture) {
+        if (!("IdleDetector" in topWin) || !topWin.isSecureContext) {
+          this.emit({ status: "error", lastEvent: "Chromium IdleDetector requires Edge/Chrome HTTPS." });
+          return;
+        }
+        if (fromGesture) {
+          const perm = await topWin.IdleDetector.requestPermission();
+          if (perm !== "granted") {
+            this.emit({ status: "error", lastEvent: `Permission "${perm}"` });
+            return;
+          }
+        } else if (topWin.navigator.permissions?.query) {
+          const st = await topWin.navigator.permissions.query({ name: "idle-detection" });
+          if (st.state !== "granted") {
+            this.emit({ status: "needs_gesture" });
+            topWin.document.addEventListener("pointerdown", () => this.armDetector(true), { once: true });
+            return;
+          }
+        }
+
+        this.abortCtrl?.abort();
+        this.abortCtrl = new topWin.AbortController();
+        const det = new topWin.IdleDetector();
+        let lastScreen = null;
+
+        det.addEventListener("change", async () => {
+          const scr = det.screenState;
+          if (lastScreen === null || scr === lastScreen) { lastScreen = scr; return; }
+          lastScreen = scr;
+          if (!this.state.isLeaderTab) return;
+
+          if (scr === "locked") {
+            if (this.graceInterval) {
+              this.clearGrace();
+              this.emit({ status: "armed", lastEvent: "Re-locked during grace; staying Away" });
+              return;
+            }
+            const live = await this.getLive();
+            if (live.activeVoice > 0) return;
+            if (live.activeOther > 0 && !config.allowLockDuringAsyncChat) return;
+            const okBases = config.allowLockDuringAsyncChat ? [BASE.AVAILABLE, BASE.BUSY] : [BASE.AVAILABLE];
+            if (!okBases.includes(live.cur.base)) { this.writeSnap(null); return; }
+
+            this.writeSnap({
+              id: live.cur.id,
+              text: live.cur.text,
+              base: live.cur.base,
+              appliedTargetId: this.targetAway.id,
+              expiresAt: Date.now() + config.snapshotTtlMs
+            });
+            await this.setPresence(this.targetAway);
+            this.emit({ lastEvent: `Locked -> "${this.targetAway.text}" (${new Date().toLocaleTimeString()})` });
+          } else if (scr === "unlocked") {
+            const snap = this.readSnap();
+            if (!snap) return;
+            const live = await this.getLive();
+            if (live.cur.id !== snap.appliedTargetId) { this.writeSnap(null); return; }
+            if (config.unlockGraceSeconds <= 0) { await this.restoreNow(); return; }
+
+            const endsAt = Date.now() + config.unlockGraceSeconds * 1000;
+            this.showToast(snap);
+            this.graceInterval = topWin.setInterval(() => {
+              const rem = Math.max(0, (endsAt - Date.now()) / 1000);
+              const sub = topWin.document.getElementById("ccg-toast-sub");
+              if (sub) sub.textContent = `Returning to "${snap.text}" in ${rem.toFixed(1)}s...`;
+              if (rem <= 0) this.restoreNow();
+            }, 150);
+          }
+        });
+
+        await det.start({ threshold: config.idleThresholdMs, signal: this.abortCtrl.signal });
+        lastScreen = det.screenState;
+        this.emit({ status: "armed", lastEvent: `Watching Win+L (${new Date().toLocaleTimeString()})` });
+      }
+    };
+
+    topWin.__ccgScreenLockSingleton = guard;
+    guard.setupLeader();
+    await guard.initCatalog();
+    await guard.armDetector(false);
+    return guard;
+  }
+
+  armBtn.addEventListener("click", () => topWin.__ccgScreenLockSingleton?.armDetector(true));
+  ensureSingleton();
+})();
+</script>
+</body>
+</html>
